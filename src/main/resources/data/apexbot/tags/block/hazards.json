@@ -1,0 +1,13 @@
+{
+	"values": [
+		"#minecraft:fire",
+		"#minecraft:campfires",
+		"minecraft:lava",
+		"minecraft:magma_block",
+		"minecraft:cactus",
+		"minecraft:sweet_berry_bush",
+		"minecraft:powder_snow",
+		"minecraft:wither_rose",
+		"minecraft:pointed_dripstone"
+	]
+}

@@ -1,0 +1,186 @@
+{
+  "minecraft": "26.3",
+  "size": "5 5 8",
+  "palette": [
+    "minecraft:grass_block",
+    "minecraft:dirt",
+    {
+      "properties": {
+        "facing": "south",
+        "extended": "false"
+      },
+      "id": "minecraft:sticky_piston"
+    },
+    {
+      "properties": {
+        "facing": "east",
+        "extended": "false"
+      },
+      "id": "minecraft:sticky_piston"
+    },
+    "minecraft:smooth_stone",
+    "minecraft:sticky_piston",
+    {
+      "properties": {
+        "west": "none",
+        "south": "side",
+        "power": "0",
+        "north": "none",
+        "east": "side"
+      },
+      "id": "minecraft:redstone_wire"
+    },
+    {
+      "properties": {
+        "west": "side",
+        "south": "none",
+        "power": "0",
+        "north": "none",
+        "east": "side"
+      },
+      "id": "minecraft:redstone_wire"
+    },
+    {
+      "properties": {
+        "powered": "false",
+        "locked": "false",
+        "facing": "south",
+        "delay": "2"
+      },
+      "id": "minecraft:repeater"
+    },
+    {
+      "properties": {
+        "west": "none",
+        "south": "side",
+        "power": "0",
+        "north": "side",
+        "east": "none"
+      },
+      "id": "minecraft:redstone_wire"
+    },
+    {
+      "properties": {
+        "west": "none",
+        "south": "side",
+        "power": "0",
+        "north": "side",
+        "east": "side"
+      },
+      "id": "minecraft:redstone_wire"
+    },
+    {
+      "properties": {
+        "powered": "false",
+        "facing": "east",
+        "face": "wall"
+      },
+      "id": "minecraft:lever"
+    },
+    {
+      "properties": {
+        "powered": "false",
+        "locked": "false",
+        "facing": "north",
+        "delay": "2"
+      },
+      "id": "minecraft:repeater"
+    },
+    {
+      "properties": {
+        "west": "none",
+        "south": "none",
+        "power": "0",
+        "north": "side",
+        "east": "side"
+      },
+      "id": "minecraft:redstone_wire"
+    }
+  ],
+  "blocks": [
+    "-1 0 -3 0",
+    "0 0 -3 0",
+    "1 0 -3 0",
+    "2 0 -3 0",
+    "-2 0 -2 0",
+    "-1 0 -2 1",
+    "0 0 -2 1",
+    "1 0 -2 0",
+    "2 0 -2 0",
+    "-2 0 -1 0",
+    "-1 0 -1 1",
+    "0 0 -1 1",
+    "1 0 -1 0",
+    "2 0 -1 0",
+    "-2 0 0 0",
+    "-1 0 0 0",
+    "0 0 0 0",
+    "1 0 0 0",
+    "2 0 0 0",
+    "-2 0 1 0",
+    "-1 0 1 0",
+    "0 0 1 0",
+    "1 0 1 0",
+    "2 0 1 0",
+    "-2 0 2 0",
+    "-1 0 2 1",
+    "0 0 2 1",
+    "1 0 2 1",
+    "2 0 2 0",
+    "-2 0 3 0",
+    "-1 0 3 0",
+    "0 0 3 0",
+    "1 0 3 0",
+    "2 0 3 0",
+    "-2 0 4 0",
+    "-1 0 4 0",
+    "0 0 4 0",
+    "1 0 4 0",
+    "2 0 4 0",
+    "-1 1 -2 2",
+    "0 1 -2 2",
+    "-1 1 -1 3",
+    "0 1 -1 4",
+    "1 1 -1 4",
+    "-1 1 2 3",
+    "0 1 2 4",
+    "1 1 2 4",
+    "-1 1 3 5",
+    "0 1 3 5",
+    "-1 2 -2 2",
+    "0 2 -2 2",
+    "-1 2 -1 3",
+    "0 2 -1 4",
+    "1 2 -1 4",
+    "-1 2 2 3",
+    "0 2 2 4",
+    "1 2 2 4",
+    "-1 2 3 5",
+    "0 2 3 5",
+    "-1 3 -2 4",
+    "0 3 -2 4",
+    "-1 3 -1 4",
+    "1 3 -1 4",
+    "-1 3 0 4",
+    "1 3 0 4",
+    "-1 3 1 4",
+    "0 3 1 4",
+    "1 3 1 4",
+    "-1 3 2 4",
+    "1 3 2 4",
+    "-1 3 3 4",
+    "0 3 3 4",
+    "-1 4 -2 6",
+    "0 4 -2 7",
+    "-1 4 -1 8",
+    "-1 4 0 9",
+    "-1 4 1 10",
+    "0 4 1 7",
+    "1 4 1 4",
+    "2 4 1 11",
+    "-1 4 2 12",
+    "1 4 2 4",
+    "-1 4 3 13",
+    "0 4 3 7"
+  ]
+}

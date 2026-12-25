@@ -1,0 +1,267 @@
+{
+  "minecraft": "26.3",
+  "size": "7 7 7",
+  "palette": [
+    "minecraft:oak_log",
+    "minecraft:cobblestone",
+    "minecraft:mossy_cobblestone",
+    {
+      "properties": {
+        "waterlogged": "false",
+        "powered": "false",
+        "open": "true",
+        "half": "top",
+        "facing": "west"
+      },
+      "id": "minecraft:oak_trapdoor"
+    },
+    "minecraft:grass_block",
+    "minecraft:cobblestone_stairs",
+    {
+      "properties": {
+        "waterlogged": "false",
+        "powered": "false",
+        "open": "true",
+        "half": "top",
+        "facing": "east"
+      },
+      "id": "minecraft:oak_trapdoor"
+    },
+    {
+      "properties": {
+        "waterlogged": "false",
+        "powered": "false",
+        "open": "true",
+        "half": "top",
+        "facing": "south"
+      },
+      "id": "minecraft:oak_trapdoor"
+    },
+    "minecraft:oak_planks",
+    {
+      "properties": {
+        "part": "foot",
+        "occupied": "false",
+        "facing": "east"
+      },
+      "id": "minecraft:white_bed"
+    },
+    "minecraft:oak_door",
+    "minecraft:poppy",
+    {
+      "properties": {
+        "west": "true",
+        "waterlogged": "false",
+        "south": "false",
+        "north": "false",
+        "east": "true"
+      },
+      "id": "minecraft:glass_pane"
+    },
+    "minecraft:torch",
+    {
+      "properties": {
+        "facing": "south"
+      },
+      "id": "minecraft:wall_torch"
+    },
+    {
+      "properties": {
+        "waterlogged": "false",
+        "shape": "straight",
+        "half": "bottom",
+        "facing": "east"
+      },
+      "id": "minecraft:oak_stairs"
+    },
+    {
+      "properties": {
+        "waterlogged": "false",
+        "shape": "straight",
+        "half": "top",
+        "facing": "west"
+      },
+      "id": "minecraft:oak_stairs"
+    },
+    {
+      "properties": {
+        "waterlogged": "false",
+        "shape": "straight",
+        "half": "top",
+        "facing": "east"
+      },
+      "id": "minecraft:oak_stairs"
+    },
+    {
+      "properties": {
+        "waterlogged": "false",
+        "shape": "straight",
+        "half": "bottom",
+        "facing": "west"
+      },
+      "id": "minecraft:oak_stairs"
+    },
+    {
+      "properties": {
+        "axis": "x"
+      },
+      "id": "minecraft:oak_log"
+    },
+    {
+      "properties": {
+        "axis": "z"
+      },
+      "id": "minecraft:oak_log"
+    }
+  ],
+  "blocks": [
+    "3 0 -3 0",
+    "-2 0 -2 0",
+    "-1 0 -2 1",
+    "0 0 -2 1",
+    "1 0 -2 1",
+    "2 0 -2 0",
+    "-2 0 -1 1",
+    "-1 0 -1 1",
+    "0 0 -1 1",
+    "1 0 -1 1",
+    "2 0 -1 1",
+    "-2 0 0 2",
+    "-1 0 0 1",
+    "0 0 0 1",
+    "1 0 0 1",
+    "2 0 0 1",
+    "-2 0 1 0",
+    "-1 0 1 1",
+    "0 0 1 1",
+    "1 0 1 2",
+    "2 0 1 0",
+    "-2 0 2 3",
+    "-1 0 2 4",
+    "0 0 2 5",
+    "1 0 2 4",
+    "2 0 2 6",
+    "-1 0 3 7",
+    "1 0 3 7",
+    "-2 1 -2 0",
+    "-1 1 -2 8",
+    "0 1 -2 8",
+    "1 1 -2 8",
+    "2 1 -2 0",
+    "-2 1 -1 8",
+    "-1 1 -1 8",
+    "0 1 -1 9",
+    "2 1 -1 8",
+    "-2 1 0 8",
+    "2 1 0 8",
+    "-2 1 1 0",
+    "-1 1 1 8",
+    "0 1 1 10",
+    "1 1 1 8",
+    "2 1 1 0",
+    "-1 1 2 11",
+    "1 1 2 11",
+    "-2 2 -2 0",
+    "-1 2 -2 8",
+    "0 2 -2 12",
+    "1 2 -2 8",
+    "2 2 -2 0",
+    "-2 2 -1 8",
+    "-1 2 -1 13",
+    "2 2 -1 8",
+    "-2 2 0 8",
+    "2 2 0 8",
+    "-2 2 1 0",
+    "-1 2 1 8",
+    "1 2 1 8",
+    "2 2 1 0",
+    "-2 3 -2 0",
+    "-1 3 -2 8",
+    "0 3 -2 8",
+    "1 3 -2 8",
+    "2 3 -2 0",
+    "-2 3 -1 8",
+    "2 3 -1 8",
+    "-2 3 0 8",
+    "2 3 0 8",
+    "-2 3 1 0",
+    "-1 3 1 8",
+    "0 3 1 8",
+    "1 3 1 8",
+    "2 3 1 0",
+    "0 3 2 14",
+    "-3 4 -3 15",
+    "-2 4 -3 16",
+    "2 4 -3 17",
+    "3 4 -3 18",
+    "-3 4 -2 15",
+    "-2 4 -2 0",
+    "-1 4 -2 19",
+    "0 4 -2 19",
+    "1 4 -2 19",
+    "2 4 -2 0",
+    "3 4 -2 18",
+    "-3 4 -1 15",
+    "-2 4 -1 20",
+    "2 4 -1 20",
+    "3 4 -1 18",
+    "-3 4 0 15",
+    "-2 4 0 20",
+    "2 4 0 20",
+    "3 4 0 18",
+    "-3 4 1 15",
+    "-2 4 1 0",
+    "-1 4 1 19",
+    "0 4 1 19",
+    "1 4 1 19",
+    "2 4 1 0",
+    "3 4 1 18",
+    "-3 4 2 15",
+    "-2 4 2 16",
+    "2 4 2 17",
+    "3 4 2 18",
+    "-2 5 -3 15",
+    "-1 5 -3 16",
+    "1 5 -3 17",
+    "2 5 -3 18",
+    "-2 5 -2 15",
+    "-1 5 -2 8",
+    "0 5 -2 8",
+    "1 5 -2 8",
+    "2 5 -2 18",
+    "-2 5 -1 15",
+    "2 5 -1 18",
+    "-2 5 0 15",
+    "2 5 0 18",
+    "-2 5 1 15",
+    "-1 5 1 8",
+    "0 5 1 8",
+    "1 5 1 8",
+    "2 5 1 18",
+    "-3 5 2 19",
+    "-2 5 2 15",
+    "-1 5 2 16",
+    "1 5 2 17",
+    "2 5 2 18",
+    "-1 6 -3 15",
+    "0 6 -3 8",
+    "1 6 -3 18",
+    "-1 6 -2 15",
+    "0 6 -2 8",
+    "1 6 -2 18",
+    "-1 6 -1 15",
+    "0 6 -1 8",
+    "1 6 -1 18",
+    "-1 6 0 15",
+    "0 6 0 8",
+    "1 6 0 18",
+    "-1 6 1 15",
+    "0 6 1 8",
+    "1 6 1 18",
+    "-3 6 2 0",
+    "-1 6 2 15",
+    "0 6 2 8",
+    "1 6 2 18",
+    "-3 6 3 20"
+  ]
+}

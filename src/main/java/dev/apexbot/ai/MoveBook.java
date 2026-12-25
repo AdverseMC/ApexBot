@@ -1,0 +1,92 @@
+package dev.apexbot.ai;
+
+import dev.apexbot.teach.Recording;
+import dev.apexbot.teach.Recordings;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import net.minecraft.world.item.ItemStack;
+import org.jspecify.annotations.Nullable;
+
+/** All recorded moves, made ready for fights. Shared by all bots, which only know the names of theirs. */
+public final class MoveBook {
+	/** Ticks between looks whether a file has changed. */
+	private static final int CHECK_TICKS = 100;
+
+	private final Recordings recordings;
+	private final Map<String, Entry> entries = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+	private static final class Entry {
+		private long checkAt = Long.MIN_VALUE;
+		private @Nullable Recording recording;
+		private @Nullable MovePlan plan;
+		private @Nullable String problem;
+	}
+
+	MoveBook(final Recordings recordings) {
+		this.recordings = recordings;
+	}
+
+	private Entry entry(final String name, final long now) {
+		Entry entry = this.entries.computeIfAbsent(name, key -> new Entry());
+		if (now >= entry.checkAt) {
+			entry.checkAt = now + CHECK_TICKS;
+			Recording recording = this.recordings.get(name);
+			if (recording != entry.recording || recording == null) {
+				entry.recording = recording;
+				entry.plan = null;
+				entry.problem = recording == null ? this.recordings.problem(name) : null;
+				if (recording != null) {
+					try {
+						entry.plan = MovePlan.of(name, recording);
+					} catch (IllegalArgumentException e) {
+						entry.problem = e.getMessage();
+					}
+				}
+			}
+		}
+
+		return entry;
+	}
+
+	@Nullable MovePlan get(final String name, final long now) {
+		return this.entry(name, now).plan;
+	}
+
+	/** Why a move is no use in a fight, or null if it is fine. Looks at the file again. */
+	public @Nullable String problem(final String name) {
+		this.entries.remove(name);
+		Entry entry = this.entry(name, 0L);
+		return entry.plan != null ? null : entry.problem != null ? entry.problem : "there is no such move";
+	}
+
+	/** What a bot needs for a move that is fine. */
+	public List<ItemStack> items(final String name) {
+		MovePlan plan = this.entry(name, 0L).plan;
+		return plan == null ? List.of() : List.copyOf(plan.items);
+	}
+
+	/** Every step in a few words, such as "hit from the air". */
+	public List<String> describe(final String name) {
+		MovePlan plan = this.entry(name, 0L).plan;
+		return plan == null ? List.of() : plan.steps.stream().map(MoveBook::describe).toList();
+	}
+
+	private static String describe(final MovePlan.Step step) {
+		String item = step.item().isEmpty() ? "" : step.item().getHoverName().getString();
+		String where = step.aroundFoe() ? " near the opponent" : "";
+		return switch (step.kind()) {
+			case HIT -> "hit with " + (item.isEmpty() ? "a bare hand" : item) + (step.falling() ? " while falling" : "");
+			case STAB -> "stab with " + item;
+			case HIT_OTHER -> "hit " + step.act().victim().type().replace("minecraft:", "");
+			case USE -> (step.act().ticks() > 1 ? "hold " : "use ") + item;
+			case WEAR -> "put on " + item;
+			case CHARGE -> "charge with " + item;
+			case CART -> "shoot a TNT minecart" + where;
+			case PLACE -> "place " + step.block().getName().getString() + where;
+			case CLICK -> (item.isEmpty() ? "click" : "use " + item) + " on " + step.block().getName().getString() + where;
+			case CLICK_ENTITY -> "use " + item + " on " + step.act().victim().type().replace("minecraft:", "");
+			case DIG -> "break " + step.block().getName().getString() + where;
+		};
+	}
+}

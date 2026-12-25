@@ -1,0 +1,80 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+// The few things that differ between Minecraft versions, see src/mc*
+def minecraftSeries = project.minecraft_version.split(/\./)[0..1].join('.')
+sourceSets.main.java.srcDir "src/mc${minecraftSeries == '26.3' ? '26.3' : '26.4'}/java"
+version = "${project.version}+mc${project.minecraft_version}"
+// Only for the configure button in Mod Menu. The mod works without it
+def modMenu = "com.terraformersmc:modmenu:${minecraftSeries == '26.3' ? '21.0.3' : '22.0.0-rc.3'}"
+
+repositories {
+	maven {
+		name = 'Terraformers'
+		url = 'https://maven.terraformersmc.com/releases/'
+		content { includeGroup 'com.terraformersmc' }
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	compileOnly(modMenu) { transitive = false }
+}
+
+// Automated checks, see README. Neither kind needs the Minecraft server EULA to be accepted.
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "apexbot-test"
+		eula = false
+	}
+}
+
+dependencies {
+	gametestImplementation(modMenu) { transitive = false }
+}
+
+// The physics comparison runs in real time. These three share it: gradlew physicsTest
+loom {
+	accessWidenerPath = file("src/main/resources/apexbot.classtweaker")
+	runs {
+		(1..3).each { part ->
+			register("physicsPart${part}") {
+				inherit clientGameTest
+				runDir "build/run/physicsPart${part}"
+				environmentVariable "APEXBOT_PART", "${part}/3"
+				// Games that start together would otherwise unpack the same files over each other in the shared temp folder
+				property "org.lwjgl.system.SharedLibraryExtractPath", file("build/run/physicsPart${part}/natives").absolutePath
+			}
+		}
+	}
+}
+
+tasks.register("physicsTest") {
+	group = "verification"
+	description = "Compares bots with a real client, tick by tick."
+	dependsOn "runPhysicsPart1", "runPhysicsPart2", "runPhysicsPart3"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	inputs.property "minecraft", minecraftSeries
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version, "minecraft": minecraftSeries
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	withSourcesJar()
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}

@@ -1,0 +1,127 @@
+package dev.apexbot.ai;
+
+import dev.apexbot.ai.nav.Terrain;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
+
+/** Finding cobwebs around someone, and the water used against them. */
+final class Webs {
+	/** Just under that of a player, so that one right next to a cobweb does not count as touching it. */
+	private static final double HALF_WIDTH = 0.29999;
+	private static final double[] HEIGHTS = {0.1, 1.0, 1.7};
+
+	private Webs() {
+	}
+
+	/** The highest cobweb touching someone, or null. */
+	static @Nullable BlockPos highest(final Terrain terrain, final Entity entity) {
+		for (int i = HEIGHTS.length - 1; i >= 0; i--) {
+			List<BlockPos> webs = at(terrain, entity, entity.getY() + HEIGHTS[i]);
+			if (!webs.isEmpty()) {
+				return webs.getFirst();
+			}
+		}
+
+		return null;
+	}
+
+	/** All cobwebs touching someone. */
+	static List<BlockPos> touching(final Terrain terrain, final Entity entity) {
+		List<BlockPos> found = List.of();
+		for (double height : HEIGHTS) {
+			List<BlockPos> webs = at(terrain, entity, entity.getY() + height);
+			if (found.isEmpty()) {
+				found = webs;
+			} else {
+				found.addAll(webs);
+			}
+		}
+
+		return found;
+	}
+
+	/** Whether someone is really inside a cobweb, and not just brushing against one beside them. */
+	static boolean isInside(final List<BlockPos> touching, final Entity entity) {
+		return touching.stream().anyMatch(web -> web.getX() == Mth.floor(entity.getX()) && web.getZ() == Mth.floor(entity.getZ()));
+	}
+
+	static @Nullable BlockPos atFeet(final Terrain terrain, final Entity entity) {
+		List<BlockPos> webs = at(terrain, entity, entity.getY() + HEIGHTS[0]);
+		return webs.isEmpty() ? null : webs.getFirst();
+	}
+
+	static boolean aboveFeet(final Terrain terrain, final Entity entity) {
+		return !at(terrain, entity, entity.getY() + HEIGHTS[1]).isEmpty() || !at(terrain, entity, entity.getY() + HEIGHTS[2]).isEmpty();
+	}
+
+	/** All cobwebs touching someone at one height, the one below their middle first. */
+	static List<BlockPos> at(final Terrain terrain, final Entity entity, final double height) {
+		int y = Mth.floor(height);
+		int middleX = Mth.floor(entity.getX());
+		int middleZ = Mth.floor(entity.getZ());
+		List<BlockPos> found = List.of();
+		if (terrain.isWeb(middleX, y, middleZ)) {
+			found = new ArrayList<>(4);
+			found.add(new BlockPos(middleX, y, middleZ));
+		}
+
+		for (int x = Mth.floor(entity.getX() - HALF_WIDTH); x <= Mth.floor(entity.getX() + HALF_WIDTH); x++) {
+			for (int z = Mth.floor(entity.getZ() - HALF_WIDTH); z <= Mth.floor(entity.getZ() + HALF_WIDTH); z++) {
+				if ((x != middleX || z != middleZ) && terrain.isWeb(x, y, z)) {
+					if (found.isEmpty()) {
+						found = new ArrayList<>(4);
+					}
+
+					found.add(new BlockPos(x, y, z));
+				}
+			}
+		}
+
+		return found;
+	}
+
+	/** Can a bucket be emptied at that point: close enough, no wall in between, and no higher cobweb that would catch it? */
+	static boolean canPourAt(final ApexBot bot, final BlockPos cell, final Vec3 point) {
+		Vec3 eye = bot.player().getEyePosition();
+		if (eye.distanceTo(point) > bot.tuning().webWaterReach || !bot.terrain().isClear(eye, point, 6)) {
+			return false;
+		}
+
+		for (int i = 1; i <= 30; i++) {
+			Vec3 spot = eye.lerp(point, i / 30.0);
+			if (Mth.floor(spot.y) > cell.getY() && bot.terrain().isWeb(Mth.floor(spot.x), Mth.floor(spot.y), Mth.floor(spot.z))) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/** Water source blocks near a cell. */
+	static List<BlockPos> waterSources(final Terrain terrain, final BlockPos around) {
+		List<BlockPos> found = new ArrayList<>();
+		for (BlockPos pos : BlockPos.betweenClosed(around.offset(-2, -2, -2), around.offset(2, 3, 2))) {
+			if (terrain.isWaterSource(pos)) {
+				found.add(pos.immutable());
+			}
+		}
+
+		return found;
+	}
+
+	static @Nullable BlockPos nearest(final List<BlockPos> cells, final Vec3 to) {
+		BlockPos nearest = null;
+		for (BlockPos cell : cells) {
+			if (nearest == null || cell.distToCenterSqr(to) < nearest.distToCenterSqr(to)) {
+				nearest = cell;
+			}
+		}
+
+		return nearest;
+	}
+}

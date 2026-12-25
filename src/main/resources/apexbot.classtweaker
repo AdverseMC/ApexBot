@@ -1,0 +1,17 @@
+classTweaker	v1	official
+# A player's name and skin, and who can currently see an entity: for /nick
+accessible	field	net/minecraft/world/entity/player/Player	gameProfile	Lcom/mojang/authlib/GameProfile;
+mutable	field	net/minecraft/world/entity/player/Player	gameProfile	Lcom/mojang/authlib/GameProfile;
+accessible	class	net/minecraft/server/level/ChunkMap$TrackedEntity
+accessible	field	net/minecraft/server/level/ChunkMap	entityMap	Lit/unimi/dsi/fastutil/ints/Int2ObjectMap;
+# Who Tab completions are for
+accessible	field	net/minecraft/server/network/ServerGamePacketListenerImpl	commandSuggestionsProvider	Lnet/minecraft/server/network/ServerCommandSuggestionsProvider;
+accessible	field	net/minecraft/server/network/ServerCommandSuggestionsProvider	player	Lnet/minecraft/server/level/ServerPlayer;
+# So that no chunks are sent to bots, and no entities are tracked for them
+accessible	field	net/minecraft/server/network/PlayerChunkSender	maxUnacknowledgedBatches	I
+# So that spawning a bot does not prepare over a thousand advancements it never works towards
+accessible	field	net/minecraft/server/players/PlayerList	advancements	Ljava/util/Map;
+# The yellow text on the title screen
+accessible	field	net/minecraft/client/gui/screens/TitleScreen	splash	Lnet/minecraft/client/gui/components/SplashRenderer;
+# Whether a torch or sign would end up on the wall or on the ground, before a bot places it
+accessible	method	net/minecraft/world/item/BlockItem	getPlacementState	(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/level/block/state/BlockState;

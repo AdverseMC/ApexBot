@@ -1,0 +1,1144 @@
+{
+  "kind": "move",
+  "minecraft": "26.3",
+  "facing": "east",
+  "frames": [
+    "0.4568 0.0000 0.1523 -57.6 10.0 rg 4.6585 0.0000 -2.0328",
+    "0.5644 0.0000 0.2205 -57.6 10.0 wrg 4.6585 0.0000 -2.0328",
+    "0.7308 0.0000 0.3259 -57.6 10.0 wrg 4.6585 0.0000 -2.0328",
+    "0.9171 0.0000 0.4679 -48.5 13.8 wrg 4.6585 0.0000 -2.0328",
+    "1.0783 0.0000 0.6580 -27.9 21.5 wrg 4.6585 0.0000 -2.0328",
+    "1.1922 0.0000 0.8866 -11.7 20.8 wrg 4.6585 0.0000 -2.0328",
+    "1.2345 0.0000 1.1372 9.0 18.4 wrg 4.6585 0.0000 -2.0328",
+    "1.2081 0.0000 1.3914 22.9 15.2 wrg 4.6585 0.0000 -2.0328",
+    "1.1409 0.0000 1.6462 24.5 14.0 wrg 4.6585 0.0000 -2.0328",
+    "1.0520 0.0000 1.9015 24.2 13.7 wrg 4.6585 0.0000 -2.0328",
+    "0.9513 0.0000 2.1571 24.1 13.7 wrg 4.6585 0.0000 -2.0328",
+    "0.8445 0.0000 2.4131 24.0 13.8 wrg 4.6585 0.0000 -2.0328",
+    "0.7348 0.0000 2.6694 23.8 14.0 wrg 4.6585 0.0000 -2.0328",
+    "0.6236 0.0000 2.9260 23.8 14.0 wrg 4.6585 0.0000 -2.0328",
+    "0.5115 0.0000 3.1826 23.8 14.0 wrg 4.6585 0.0000 -2.0328",
+    "0.3989 0.0000 3.4394 23.8 14.0 wrg 4.6585 0.0000 -2.0328",
+    "0.2860 0.0000 3.6961 23.8 14.0 wrg 4.6585 0.0000 -2.0328",
+    "0.1737 0.0000 3.9532 23.4 14.0 wrg 4.6585 0.0000 -2.0328",
+    "-0.0154 0.4200 4.3950 23.0 14.0 wjr 4.6585 0.0000 -2.0328",
+    "-0.1284 0.7532 4.6597 22.4 12.3 wjr 4.6585 0.0000 -2.0328",
+    "-0.2407 1.0013 4.9243 21.8 2.9 wr 4.6585 0.0000 -2.0328",
+    "-0.3404 1.1476 5.1611 21.2 -12.6 wjr 4.6585 0.0000 -2.0328",
+    "-0.4371 1.2736 5.3917 22.0 -27.7 wjr 4.6585 0.0000 -2.0328",
+    "-0.5309 1.3780 5.6159 22.3 -31.0 wjr 4.6585 0.0000 -2.0328",
+    "-0.6220 1.4609 5.8337 22.3 -31.0 wr 4.6585 0.0000 -2.0328",
+    "-0.9348 1.9496 6.5948 22.3 -31.0 wr 4.6585 0.0000 -2.0328",
+    "-1.3555 2.6561 7.6198 22.3 -31.0 wr 4.6585 0.0000 -2.0328",
+    "-1.8287 3.4783 8.7729 22.4 -30.9 wr 4.6585 0.0000 -2.0328",
+    "-2.3510 4.3252 10.0417 23.0 -26.3 wr 4.6585 0.0000 -2.0328",
+    "-2.8319 5.0769 11.2212 12.6 -13.0 wr 4.6585 0.0000 -2.0328",
+    "-3.2545 5.7351 12.3151 -36.0 6.2 wr 4.6585 0.0000 -2.0328",
+    "-3.6390 6.3017 13.3105 -106.6 17.8 r 4.6585 0.0000 -2.0328",
+    "-3.9890 6.7786 14.2164 -151.7 21.0 r 4.6585 0.0000 -2.0328",
+    "-4.3075 7.1676 15.0407 -158.3 20.9 r 4.6585 0.0000 -2.0328",
+    "-4.5973 7.4704 15.7909 -158.8 21.0 r 4.6585 0.0000 -2.0328",
+    "-4.8069 7.6566 16.3313 -159.5 21.8 jr 4.6585 0.0000 -2.0328",
+    "-4.6303 7.4292 15.8496 -159.9 24.2 jr 4.6585 0.0000 -2.0328",
+    "-4.2654 6.9854 14.8572 -159.1 25.1 r 4.6585 0.0000 -2.0328",
+    "-3.7765 6.4316 13.6225 -151.6 26.2 r 4.6585 0.0000 -2.0328",
+    "-3.1360 5.8155 12.3128 -148.4 26.4 r 4.6585 0.0000 -2.0328",
+    "-2.3874 5.1729 10.9820 -147.5 23.8 r 4.6585 0.0000 -2.0328",
+    "-1.5690 4.5539 9.6319 -146.9 21.3 r 4.6585 0.0000 -2.0328",
+    "-0.7121 3.9783 8.2614 -148.9 19.7 r 4.6585 0.0000 -2.0328",
+    "0.1426 3.4426 6.8614 -149.8 19.1 r 4.6585 0.0000 -2.0328",
+    "0.9804 2.9328 5.4368 -152.1 18.3 r 4.6585 0.0000 -2.0328",
+    "1.7772 2.4455 3.9798 -155.1 17.4 r 4.6585 0.0000 -2.0328",
+    "2.5221 1.9798 2.4891 -155.1 17.4 r 4.6585 0.0000 -2.0328",
+    "3.2442 1.5240 0.9838 -155.0 16.9 wr 4.6585 0.0000 -2.0328",
+    "3.9585 1.0802 -0.5289 -154.9 15.2 wr 4.7598 0.2008 -2.2504",
+    "4.6712 0.6655 -2.0501 -155.5 12.4 wr 4.8151 0.3192 -2.3692",
+    "5.3777 0.2820 -3.6058 -161.0 1.6 wrg 4.8782 0.3569 -2.5055",
+    "6.0492 0.0000 -5.1792 -167.3 -11.4 wrg 4.9356 0.3153 -2.6296",
+    "6.6586 0.0592 -6.7279 -175.7 -23.6 wr 4.9878 0.1962 -2.7425",
+    "7.2680 0.1184 -8.2913 180.0 -28.1 wr 5.0354 0.0011 -2.8452",
+    "7.8226 0.0980 -9.7395 180.0 -28.1 wr 5.0786 0.0000 -2.9387",
+    "8.3273 0.0000 -11.0828 180.0 -28.1 wr 5.1180 0.0000 -3.0238",
+    "8.7866 0.0000 -12.4326 180.0 -28.1 wr 5.1395 0.0000 -3.0702",
+    "9.0373 0.0000 -13.2970 180.0 -28.1 wr 5.1512 0.0000 -3.0956",
+    "9.1742 0.4200 -14.0964 180.0 -28.1 wjr 5.1576 0.0000 -3.1094",
+    "9.2491 0.7532 -14.5583 -179.8 -28.1 wjr 5.1611 0.0000 -3.1170",
+    "9.3174 1.0013 -15.0041 -179.5 -28.0 wjr 5.1631 0.0000 -3.1211",
+    "9.3798 1.1661 -15.4353 -179.4 -27.9 wr 5.1631 0.0000 -3.1211",
+    "9.4369 1.2492 -15.8532 -179.4 -27.9 wr 5.1631 0.0000 -3.1211",
+    "9.4891 1.2522 -16.2589 -179.4 -27.9 wr 5.1631 0.0000 -3.1211",
+    "9.5318 1.1760 -16.6261 -179.4 -27.9 wjr 5.1631 0.0000 -3.1211",
+    "9.5702 1.0988 -16.9913 -179.4 -27.9 wjr 5.1631 0.0000 -3.1211",
+    "9.6048 1.0208 -17.3546 -179.4 -27.9 wr 5.1631 0.0000 -3.1211",
+    "9.6360 0.9417 -17.7161 -179.4 -27.9 wr 5.1631 0.0000 -3.1211",
+    "9.6574 1.3149 -18.6232 -179.4 -27.9 wr 5.1631 0.0000 -3.1211",
+    "9.6737 1.9279 -19.7948 -179.9 -29.5 wr 5.1631 0.0000 -3.1211",
+    "9.6813 2.6948 -21.0800 179.4 -35.1 wr 5.1631 0.0000 -3.1211",
+    "9.6771 3.6146 -22.3735 179.2 -41.2 wr 5.1631 0.0000 -3.1211",
+    "9.6682 4.6347 -23.6784 -173.7 -43.4 wr 5.1631 0.0000 -3.1211",
+    "9.6797 5.5561 -24.8822 -129.9 -29.8 wr 5.1631 0.0000 -3.1211",
+    "9.7117 6.3805 -25.9642 -58.2 -5.2 wr 5.1631 0.0000 -3.1211",
+    "9.7474 7.1101 -26.9242 -14.9 10.4 wr 5.1631 0.0000 -3.1211",
+    "9.7793 7.7467 -27.7724 1.4 17.2 wr 5.1631 0.0000 -3.1211",
+    "9.8075 8.2922 -28.5188 1.9 17.3 wr 5.1631 0.0000 -3.1211",
+    "9.8324 8.7483 -29.1725 1.7 17.4 wr 5.1631 0.0000 -3.1211",
+    "9.8508 9.0846 -29.6436 1.7 17.7 wjr 5.1631 0.0000 -3.1211",
+    "9.8325 8.9779 -29.0667 5.0 22.1 wjr 5.1631 0.0000 -3.1211",
+    "9.7428 8.6167 -27.9754 8.7 23.8 wjr 5.1631 0.0000 -3.1211",
+    "9.5715 8.1202 -26.6338 8.7 23.8 wr 5.1631 0.0000 -3.1211",
+    "9.3591 7.5657 -25.1620 9.3 21.8 wr 5.1631 0.0000 -3.1211",
+    "9.1173 7.0101 -23.6154 9.6 21.0 wr 5.1631 0.0000 -3.1211",
+    "8.8572 6.4639 -22.0290 9.6 21.0 wr 5.1631 0.0000 -3.1211",
+    "8.5885 5.9224 -20.4228 9.6 20.7 wr 5.1631 0.0000 -3.1211",
+    "8.3153 5.3873 -18.8057 9.8 20.6 wr 5.1631 0.0000 -3.1211",
+    "8.0359 4.8581 -17.1829 10.4 19.3 wr 5.1631 0.0000 -3.1211",
+    "7.7431 4.3485 -15.5538 10.8 18.2 wr 5.1631 0.0000 -3.1211",
+    "7.4388 3.8625 -13.9190 11.0 17.6 wr 5.1631 0.0000 -3.1211",
+    "7.1245 3.3948 -12.2808 11.5 16.9 wr 5.1631 0.0000 -3.1211",
+    "6.7991 2.9444 -10.6407 11.7 16.6 wr 5.1631 0.0000 -3.1211",
+    "6.4656 2.5058 -8.9997 11.7 16.6 wr 5.1631 0.0000 -3.1211",
+    "6.1276 2.0726 -7.3590 12.0 16.6 wr 5.1144 0.2008 -2.8861",
+    "5.7811 1.6433 -5.7193 12.6 15.0 wr 5.0878 0.3192 -2.7578",
+    "5.4217 1.2421 -4.0754 12.8 3.4 wr 5.0637 0.3569 -2.6410",
+    "5.0600 0.9119 -2.4256 12.6 -12.5 wr 5.0417 0.3153 -2.5348",
+    "4.6950 0.6646 -0.7565 13.2 -19.3 wr 5.0189 0.1962 -2.4546",
+    "4.3271 0.4962 0.8935 14.7 -21.3 wr 4.9982 0.0011 -2.3817",
+    "3.9584 0.3974 2.5190 14.8 -21.3 wr 4.9793 0.0000 -2.3153",
+    "3.5908 0.3599 4.1155 14.8 -21.3 wjr 4.9621 0.0000 -2.2549",
+    "3.2260 0.3759 5.6793 14.8 -21.3 wjr 4.9528 0.0000 -2.2219",
+    "2.8656 0.4383 7.2071 14.8 -21.3 wjr 4.9476 0.0000 -2.2039",
+    "2.5100 0.5441 8.6989 14.8 -21.5 wr 4.9448 0.0000 -2.1940",
+    "2.1587 0.6930 10.1544 15.2 -22.4 wjr 4.9433 0.0000 -2.1887",
+    "1.8120 0.8827 11.5745 15.3 -22.5 wjr 4.9425 0.0000 -2.1857",
+    "1.4700 1.1106 12.9602 15.3 -22.5 wr 4.9425 0.0000 -2.1857",
+    "1.0990 1.5908 14.3733 15.5 -25.0 wr 4.9425 0.0000 -2.1857",
+    "0.7162 2.2395 15.7805 16.6 -30.5 wr 4.9425 0.0000 -2.1857",
+    "0.3232 3.0509 17.1395 18.6 -37.8 wr 4.9425 0.0000 -2.1857",
+    "-0.0929 3.9777 18.4691 19.3 -41.0 wr 4.9425 0.0000 -2.1857",
+    "-0.4748 4.8076 19.7043 7.4 -39.6 wr 4.9425 0.0000 -2.1857",
+    "-0.8041 5.5424 20.8462 -45.7 -22.9 wr 4.9425 0.0000 -2.1857",
+    "-1.0836 6.1842 21.8697 -127.7 -0.5 wr 4.9425 0.0000 -2.1857",
+    "-1.3297 6.7347 22.7770 -161.0 13.2 wr 4.9425 0.0000 -2.1857",
+    "-1.5470 7.1958 23.5780 -165.1 21.8 wr 4.9425 0.0000 -2.1857",
+    "-1.7379 7.5693 24.2824 -164.5 22.4 wr 4.9425 0.0000 -2.1857",
+    "-1.8741 7.8244 24.7905 -163.5 20.5 wjr 4.9425 0.0000 -2.1857",
+    "-1.7059 7.6488 24.2739 -156.9 19.9 wjr 4.9425 0.0000 -2.1857",
+    "-1.2926 7.2878 23.2641 -154.9 20.0 wjr 4.9425 0.0000 -2.1857",
+    "-0.7406 6.8429 22.0106 -157.4 19.8 wr 4.9425 0.0000 -2.1857",
+    "-0.1703 6.3644 20.6113 -164.5 18.8 wr 4.9425 0.0000 -2.1857",
+    "0.3120 5.8859 19.1021 -169.4 16.9 wr 4.9425 0.0000 -2.1857",
+    "0.6956 5.4309 17.5201 -169.9 16.2 wr 4.9425 0.0000 -2.1857",
+    "1.0298 4.9951 15.9011 -170.0 16.2 wr 4.9425 0.0000 -2.1857",
+    "1.3418 4.5682 14.2650 -169.6 15.8 wr 4.9425 0.0000 -2.1857",
+    "1.6549 4.1525 12.6211 -167.8 14.2 wr 4.9425 0.0000 -2.1857",
+    "1.9941 3.7626 10.9747 -167.2 13.4 wr 4.9425 0.0000 -2.1857",
+    "2.3531 3.3946 9.3276 -167.0 13.2 wr 4.9425 0.0000 -2.1857",
+    "2.7242 3.0394 7.6812 -166.9 12.9 wr 4.9425 0.0000 -2.1857",
+    "3.1020 2.6927 6.0354 -166.9 12.9 wr 4.9425 0.0000 -2.1857",
+    "3.4833 2.3649 4.3756 -167.0 12.9 wr 4.9425 0.0000 -2.1857",
+    "3.8649 2.0541 2.7028 -167.8 12.4 wr 4.9425 0.0000 -2.1857",
+    "4.2393 1.7609 1.0164 -170.1 7.3 wr 4.9932 0.2008 -2.4203",
+    "4.5989 1.5118 -0.6748 -172.1 -7.6 wr 5.0209 0.3192 -2.5484",
+    "4.9428 1.3338 -2.3544 -172.2 -18.0 wr 5.0461 0.3569 -2.6649",
+    "5.2618 1.2318 -3.9981 -172.4 -23.2 wr 5.0783 0.3153 -2.7989",
+    "5.5659 1.2034 -5.6106 -172.4 -26.0 wr 5.1076 0.1962 -2.9207",
+    "5.8546 1.2483 -7.1839 -172.6 -29.7 wr 5.1343 0.0011 -3.0316",
+    "6.1252 1.3698 -8.7100 -173.8 -35.8 wr 5.1585 0.0000 -3.1326",
+    "6.3219 1.9889 -10.1124 -174.8 -39.1 wr 5.1806 0.0000 -3.2244",
+    "6.4725 2.8829 -11.4268 -175.0 -39.5 wr 5.1927 0.0000 -3.2745",
+    "6.5993 3.9127 -12.6944 -175.1 -39.5 wr 5.1993 0.0000 -3.3019",
+    "6.7216 4.9685 -13.9959 -168.8 -31.3 wr 5.2028 0.0000 -3.3169",
+    "6.8533 5.9248 -15.1955 -126.6 -2.8 wr 5.2048 0.0000 -3.3250",
+    "6.9966 6.7835 -16.2769 -66.4 20.6 wr 5.2059 0.0000 -3.3295",
+    "7.1375 7.5467 -17.2378 -24.5 29.0 wr 5.2059 0.0000 -3.3295",
+    "7.2706 8.2162 -18.0872 -11.1 30.7 wr 5.2059 0.0000 -3.3295",
+    "7.3961 8.7939 -18.8350 -9.7 34.4 wr 5.2059 0.0000 -3.3295",
+    "7.5139 9.2817 -19.4903 -8.3 37.7 wr 5.2059 0.0000 -3.3295",
+    "7.6144 9.6300 -19.9619 -4.7 39.4 wjr 5.2059 0.0000 -3.3295",
+    "7.7101 9.2516 -19.5246 -2.4 40.1 wjr 5.2059 0.0000 -3.3295",
+    "7.7806 8.5326 -18.6228 -1.4 39.3 wjr 5.2059 0.0000 -3.3295",
+    "7.8212 7.6688 -17.4729 1.9 37.8 wr 5.2059 0.0000 -3.3295",
+    "7.8100 6.7558 -16.1831 3.0 37.2 wr 5.2059 0.0000 -3.3295",
+    "7.7572 5.8293 -14.8173 4.9 36.1 wr 5.2059 0.0000 -3.3295",
+    "7.6556 4.9130 -13.4044 7.7 34.5 wr 5.2059 0.0000 -3.3295",
+    "7.4933 4.0285 -11.9551 9.4 30.5 wr 5.2059 0.0000 -3.3295",
+    "7.2696 3.2142 -10.4602 12.3 25.5 wr 5.2059 0.0000 -3.3295",
+    "6.9713 2.5003 -8.9188 14.4 19.6 wr 5.2059 0.0000 -3.3295",
+    "6.6002 1.9100 -7.3370 16.5 14.1 wr 5.2059 0.0000 -3.3295",
+    "6.1580 1.4452 -5.7329 19.3 12.1 wr 5.1378 0.2008 -3.0994",
+    "5.6460 1.0617 -4.1303 20.2 10.5 wr 5.1007 0.3192 -2.9737",
+    "5.0937 0.7377 -2.5306 19.6 2.6 wr 5.0668 0.3569 -2.8594",
+    "4.5366 0.4686 -0.8915 19.1 -9.8 wr 5.0337 0.3153 -2.7840",
+    "3.9801 0.2833 0.7291 20.6 -22.0 wr 5.0036 0.1962 -2.7154",
+    "3.4216 0.1999 2.3079 24.9 -34.5 wr 4.9762 0.0011 -2.6530",
+    "2.8616 0.2246 3.8279 28.8 -45.2 wr 4.9512 0.0000 -2.5962",
+    "2.3051 0.3559 5.2818 30.1 -53.7 wr 4.9285 0.0000 -2.5445",
+    "1.7545 0.5872 6.6698 30.6 -56.9 wr 4.9161 0.0000 -2.5163",
+    "1.2557 1.4640 7.7163 30.6 -56.9 wr 4.9093 0.0000 -2.5009",
+    "0.7857 2.6398 8.6010 30.6 -56.9 wr 4.9056 0.0000 -2.4925",
+    "0.3067 3.9393 9.4561 29.7 -55.1 wr 4.9036 0.0000 -2.4879",
+    "-0.1348 5.1345 10.2590 12.7 -38.7 wr 4.9036 0.0000 -2.4879",
+    "-0.5176 6.2273 11.0067 -48.1 -4.9 wr 4.9036 0.0000 -2.4879",
+    "-0.8444 7.2199 11.6735 -122.3 26.3 wr 4.9036 0.0000 -2.4879",
+    "-1.1337 8.1143 12.2562 -161.4 45.6 wr 4.9036 0.0000 -2.4879",
+    "-1.3893 8.9123 12.7621 -162.6 48.6 wr 4.9036 0.0000 -2.4879",
+    "-1.6143 9.6160 13.1981 -162.7 48.6 wr 4.9036 0.0000 -2.4879",
+    "-1.7831 10.1628 13.5096 -162.0 48.2 wjr 4.9036 0.0000 -2.4879",
+    "-1.6818 9.7773 13.1159 -158.8 47.3 wjr 4.9036 0.0000 -2.4879",
+    "-1.4089 8.9730 12.3518 -159.1 43.8 wjr 4.9036 0.0000 -2.4879",
+    "-1.0356 8.0158 11.3579 -158.2 40.6 wr 4.9036 0.0000 -2.4879",
+    "-0.5905 7.0265 10.2191 -158.0 38.5 wr 4.9036 0.0000 -2.4879",
+    "-0.1021 6.0518 8.9862 -158.9 36.0 wr 4.9036 0.0000 -2.4879",
+    "0.4075 5.1210 7.6790 -159.0 32.0 wr 4.9036 0.0000 -2.4879",
+    "0.9380 4.2645 6.3031 -159.2 27.6 wr 4.9036 0.0000 -2.4879",
+    "1.4880 3.4987 4.8659 -158.9 24.0 wr 4.9036 0.0000 -2.4879",
+    "2.0621 2.8211 3.3846 -157.8 21.7 wr 4.9036 0.0000 -2.4879",
+    "2.6666 2.2127 1.8803 -156.9 20.5 wr 4.9036 0.0000 -2.4879",
+    "3.3019 1.6537 0.3670 -155.5 18.0 wr 4.9980 0.2008 -2.7085",
+    "3.9749 1.1500 -1.1495 -154.0 16.4 wr 5.0495 0.3192 -2.8290",
+    "4.6822 0.6955 -2.6652 -154.6 10.7 wr 5.0964 0.3569 -2.9386",
+    "5.3438 0.2981 -4.2037 -163.6 -6.1 wrg 5.1712 0.3153 -3.0597",
+    "5.9502 0.0000 -5.7499 -174.5 -22.0 wrg 5.2394 0.1962 -3.1698",
+    "6.4872 0.0766 -7.2630 178.6 -31.9 wr 5.3013 0.0011 -3.2700",
+    "7.0235 0.1532 -8.7908 177.6 -33.8 wr 5.3577 0.0000 -3.3612",
+    "7.5106 0.1499 -10.2066 177.6 -33.8 wr 5.4091 0.0000 -3.4442",
+    "7.9527 0.0683 -11.5204 177.6 -33.8 wr 5.4371 0.0000 -3.4895",
+    "8.3540 0.0000 -12.7414 177.6 -33.8 wr 5.4524 0.0000 -3.5142",
+    "8.7138 0.0000 -13.9798 177.6 -33.8 wr 5.4607 0.0000 -3.5277",
+    "8.9050 0.0000 -14.7832 177.6 -33.7 wrg 5.4653 0.0000 -3.5351",
+    "9.0162 0.0000 -15.3492 -176.9 -26.6 wrg 5.4678 0.0000 -3.5391",
+    "9.0769 0.0000 -15.6581 -139.5 -7.9 rg 5.4678 0.0000 -3.5391",
+    "9.1101 0.0000 -15.8268 -77.1 7.2 rg 5.4678 0.0000 -3.5391",
+    "9.1282 0.0000 -15.9190 -34.5 11.1 rg 5.4678 0.0000 -3.5391",
+    "9.1381 0.0000 -15.9692 -28.4 11.5 rg 5.4678 0.0000 -3.5391",
+    "9.1435 0.0000 -15.9967 -28.4 11.5 rg 5.4678 0.0000 -3.5391"
+  ],
+  "actions": [
+    {
+      "tick": 0,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:firework_rocket",
+        "count": 1
+      }
+    },
+    {
+      "tick": 10,
+      "do": "use",
+      "look": "24.1 13.7",
+      "offhand": true,
+      "item": {
+        "id": "minecraft:totem_of_undying",
+        "count": 1
+      }
+    },
+    {
+      "tick": 14,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "do": "use",
+      "look": "23.8 14.0",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 18,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:firework_rocket",
+        "count": 1
+      }
+    },
+    {
+      "tick": 23,
+      "do": "use",
+      "look": "22.3 -31.0",
+      "item": {
+        "id": "minecraft:firework_rocket",
+        "count": 1
+      }
+    },
+    {
+      "tick": 25,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 26,
+      "do": "use",
+      "look": "22.3 -31.0",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 26,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      }
+    },
+    {
+      "tick": 34,
+      "do": "use",
+      "look": "-158.8 21.0",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      }
+    },
+    {
+      "tick": 34,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 39,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          }
+        }
+      }
+    },
+    {
+      "tick": 39,
+      "do": "use",
+      "look": "-148.4 26.4",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          }
+        }
+      },
+      "ticks": 13
+    },
+    {
+      "tick": 39,
+      "do": "attack",
+      "look": "-148.4 26.4",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          }
+        }
+      },
+      "charge": 0.8
+    },
+    {
+      "tick": 58,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:firework_rocket",
+        "count": 1
+      }
+    },
+    {
+      "tick": 66,
+      "do": "use",
+      "look": "-179.4 -27.9",
+      "item": {
+        "id": "minecraft:firework_rocket",
+        "count": 1
+      }
+    },
+    {
+      "tick": 69,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 70,
+      "do": "use",
+      "look": "179.4 -35.1",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 70,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      }
+    },
+    {
+      "tick": 77,
+      "do": "use",
+      "look": "1.9 17.3",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          }
+        }
+      }
+    },
+    {
+      "tick": 77,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 81,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          },
+          "minecraft:damage": 1
+        }
+      }
+    },
+    {
+      "tick": 81,
+      "do": "use",
+      "look": "8.7 23.8",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          },
+          "minecraft:damage": 1
+        }
+      },
+      "ticks": 17
+    },
+    {
+      "tick": 81,
+      "do": "attack",
+      "look": "8.7 23.8",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          },
+          "minecraft:damage": 1
+        }
+      },
+      "charge": 0.6
+    },
+    {
+      "tick": 98,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:firework_rocket",
+        "count": 1
+      }
+    },
+    {
+      "tick": 106,
+      "do": "use",
+      "look": "15.3 -22.5",
+      "item": {
+        "id": "minecraft:firework_rocket",
+        "count": 1
+      }
+    },
+    {
+      "tick": 109,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 109,
+      "do": "use",
+      "look": "16.6 -30.5",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 109,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:damage": 1
+        }
+      }
+    },
+    {
+      "tick": 117,
+      "do": "use",
+      "look": "-164.5 22.4",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:damage": 1
+        }
+      }
+    },
+    {
+      "tick": 117,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 120,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          },
+          "minecraft:damage": 1
+        }
+      }
+    },
+    {
+      "tick": 120,
+      "do": "use",
+      "look": "-154.9 20.0",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          },
+          "minecraft:damage": 1
+        }
+      },
+      "ticks": 17
+    },
+    {
+      "tick": 120,
+      "do": "attack",
+      "look": "-154.9 20.0",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          },
+          "minecraft:damage": 1
+        }
+      },
+      "charge": 0.4
+    },
+    {
+      "tick": 137,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:firework_rocket",
+        "count": 1
+      }
+    },
+    {
+      "tick": 139,
+      "do": "use",
+      "look": "-172.6 -29.7",
+      "item": {
+        "id": "minecraft:firework_rocket",
+        "count": 1
+      }
+    },
+    {
+      "tick": 142,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 142,
+      "do": "use",
+      "look": "-175.0 -39.5",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 142,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:damage": 2
+        }
+      }
+    },
+    {
+      "tick": 149,
+      "do": "use",
+      "look": "-9.7 34.4",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:damage": 2
+        }
+      }
+    },
+    {
+      "tick": 149,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 152,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          },
+          "minecraft:damage": 1
+        }
+      }
+    },
+    {
+      "tick": 152,
+      "do": "use",
+      "look": "-2.4 40.1",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          },
+          "minecraft:damage": 1
+        }
+      },
+      "ticks": 14
+    },
+    {
+      "tick": 152,
+      "do": "attack",
+      "look": "-2.4 40.1",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          },
+          "minecraft:damage": 1
+        }
+      },
+      "charge": 0.4
+    },
+    {
+      "tick": 166,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:firework_rocket",
+        "count": 1
+      }
+    },
+    {
+      "tick": 169,
+      "do": "use",
+      "look": "30.1 -53.7",
+      "item": {
+        "id": "minecraft:firework_rocket",
+        "count": 1
+      }
+    },
+    {
+      "tick": 171,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 171,
+      "do": "use",
+      "look": "30.6 -56.9",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 171,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:damage": 2
+        }
+      }
+    },
+    {
+      "tick": 178,
+      "do": "use",
+      "look": "-162.6 48.6",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:damage": 2
+        }
+      }
+    },
+    {
+      "tick": 178,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 182,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          },
+          "minecraft:damage": 1
+        }
+      }
+    },
+    {
+      "tick": 182,
+      "do": "use",
+      "look": "-159.1 43.8",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          },
+          "minecraft:damage": 1
+        }
+      },
+      "ticks": 15
+    },
+    {
+      "tick": 182,
+      "do": "attack",
+      "look": "-159.1 43.8",
+      "item": {
+        "id": "minecraft:netherite_spear",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:lunge": 3,
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 5
+          },
+          "minecraft:damage": 1
+        }
+      },
+      "charge": 0.6
+    },
+    {
+      "tick": 197,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:firework_rocket",
+        "count": 1
+      }
+    },
+    {
+      "tick": 201,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 201,
+      "do": "use",
+      "look": "177.6 -33.8",
+      "item": {
+        "id": "minecraft:netherite_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:protection": 4,
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:trim": {
+            "material": "minecraft:diamond",
+            "pattern": "minecraft:dune"
+          }
+        }
+      }
+    },
+    {
+      "tick": 201,
+      "do": "hold",
+      "item": {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:unbreaking": 3,
+            "minecraft:mending": 1
+          },
+          "minecraft:damage": 2
+        }
+      }
+    }
+  ]
+}

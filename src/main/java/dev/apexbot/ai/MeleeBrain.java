@@ -1,0 +1,281 @@
+package dev.apexbot.ai;
+
+import dev.apexbot.config.Gamerule;
+import net.minecraft.world.entity.LivingEntity;
+
+/**
+ * Sword and diamond_smp, and what {@link MaceBrain} does on the ground. Each tick the first behaviour with something to do gets the bot, in order of urgency:
+ * getting unstuck, repairing, staying alive, preparing, and only then fighting.
+ */
+class MeleeBrain implements Brain {
+	private final ApexBot bot;
+	/** Whether the bot gets itself out of cobwebs. */
+	private final boolean escapesWebs;
+	/** Whether it also gets its targets out, to hit them. */
+	private final boolean breaksWebs;
+
+	private final Sorter sorter;
+	private final Junk junk;
+	private final Climb climb;
+	private final Parkour parkour;
+	private final WaterPickup waterPickup;
+	private final WebEscape webEscape;
+	private final Pearls pearls;
+	private final WebDrop webDrop;
+	private final Eating eating;
+	private final TotemSwap totem;
+	private final Mending mending;
+	private final Buffs buffs;
+	private final Brace brace;
+	private final WebBreak webBreak;
+	private final Melee melee;
+
+	MeleeBrain(final ApexBot bot, final boolean escapesWebs, final boolean breaksWebs, final Sorter sorter) {
+		this.bot = bot;
+		this.escapesWebs = escapesWebs;
+		this.breaksWebs = breaksWebs;
+		this.sorter = sorter;
+		this.junk = new Junk(bot);
+		Footwork footwork = new Footwork(bot);
+		this.climb = new Climb(bot, footwork);
+		this.parkour = new Parkour(bot, footwork);
+		this.waterPickup = new WaterPickup(bot);
+		this.webEscape = new WebEscape(bot, footwork, this.waterPickup);
+		this.pearls = new Pearls(bot, this.webEscape);
+		this.webEscape.setPearls(this.pearls);
+		this.webDrop = new WebDrop(bot, this.pearls);
+		this.eating = new Eating(bot);
+		this.totem = new TotemSwap(bot);
+		this.mending = new Mending(bot, this.pearls, this.webDrop, this.eating, this.totem);
+		this.buffs = new Buffs(bot);
+		this.brace = new Brace(bot);
+		this.webBreak = new WebBreak(bot, this.webEscape, this.waterPickup);
+		this.melee = new Melee(bot, this.totem, this.webBreak);
+	}
+
+	// ---- For modes that add something of their own ----
+
+	/** Goes on with an attack that needs the bot's full attention. @return true while that is so */
+	protected boolean continueSpecialAttack() {
+		return false;
+	}
+
+	/** Called whenever the bot is free to attack. @return false to fight normally */
+	protected boolean startSpecialAttack(final LivingEntity target) {
+		return false;
+	}
+
+	/** Called before the bot blocks, drinks, eats or runs away. @return true if this is better than all of that */
+	protected boolean startUrgentAttack(final LivingEntity target) {
+		return false;
+	}
+
+	/** Items must stay where they are during one. */
+	protected boolean isInSpecialAttack() {
+		return false;
+	}
+
+	protected final Buffs buffs() {
+		return this.buffs;
+	}
+
+	protected final Pearls pearls() {
+		return this.pearls;
+	}
+
+	protected final boolean isEating() {
+		return this.eating.isActive();
+	}
+
+	// ---- The tick ----
+
+	@Override
+	public void tick() {
+		this.act();
+		this.climb.endTick();
+		this.parkour.endTick();
+	}
+
+	private void act() {
+		this.pearls.watchFlight();
+		if (!this.isUsingSlots()) {
+			this.sorter.tick();
+			this.junk.tick();
+		}
+
+		// Nothing is so urgent that it is worth falling down for
+		if (this.parkour.isCommitted() && this.parkour.tick() || this.doSomethingUrgent()) {
+			this.melee.interrupt();
+			return;
+		}
+
+		LivingEntity target = this.bot.target();
+		if (target != null) {
+			if (!this.totem.isActive() && this.startSpecialAttack(target)) {
+				this.melee.reset();
+				return;
+			}
+
+			if (!this.totem.isActive() && this.bot.rule(Gamerule.PATHFINDING) && (this.parkour.tick() || this.climb.tick(target.position(), this.bot.tuning().reach))) {
+				this.melee.interrupt();
+				return;
+			}
+
+			this.melee.tick(target);
+		} else if (this.bot.isFighting()) {
+			// Everyone is dead or gone
+			this.bot.stopFighting();
+		} else {
+			this.idle();
+			this.bot.orders().travel();
+		}
+	}
+
+	/** Items must stay where they are. */
+	private boolean isUsingSlots() {
+		return this.isInSpecialAttack() || this.eating.isActive() || this.totem.isActive() || this.mending.isActive() || this.webEscape.isActive() || this.webDrop.isActive() || this.webBreak.isActive()
+			|| this.climb.isActive();
+	}
+
+	@Override
+	public boolean isBusy() {
+		return this.isUsingSlots() || this.parkour.isCommitted() || this.pearls.isInFlight();
+	}
+
+	@Override
+	public int finished() {
+		return this.melee.hits();
+	}
+
+	private boolean doSomethingUrgent() {
+		if (this.escapesWebs && this.webEscape.tick()) {
+			this.eating.stop();
+			return true;
+		}
+
+		if (this.continueSpecialAttack()) {
+			return true;
+		}
+
+		if (!this.eating.isActive() && (this.webDrop.tick() || this.waterPickup.tick() || this.mending.tick())) {
+			return true;
+		}
+
+		if (this.pearls.placeWebs()) {
+			return true;
+		}
+
+		boolean recovering = this.totem.isActive();
+		LivingEntity target = this.bot.target();
+		if (target != null && !recovering && this.startUrgentAttack(target)) {
+			this.eating.stop();
+			return true;
+		}
+
+		double hp = this.bot.health();
+		boolean wantsRetreat = target != null && this.pearls.wantsRetreat();
+		// Landing hurts, and could kill
+		boolean totemFirst = wantsRetreat && !recovering && this.totem.hasTotem() && hp <= this.bot.tuning().pearlDamage;
+		boolean retreat = wantsRetreat && !totemFirst;
+
+		if (target != null
+			&& !recovering
+			&& hp < this.bot.tuning().retreatHp
+			&& hp > this.bot.tuning().totemHp
+			&& this.bot.targetWithin(this.bot.tuning().retreatEnemyDist)
+			&& this.webDrop.isPossible()) {
+			this.eating.stop();
+			this.webDrop.start(this.bot.tuning().webRunTime);
+			return true;
+		}
+
+		if (this.totem.tick(retreat, totemFirst, this.eating.isActive())) {
+			this.eating.stop();
+			return true;
+		}
+
+		if (!this.eating.isActive() && this.brace.tick()) {
+			return true;
+		}
+
+		if (this.bot.isFighting() && !recovering && !this.eating.isActive() && this.buffs.tick()) {
+			return true;
+		}
+
+		if (retreat) {
+			this.eating.stop();
+			this.pearls.retreatBehindWebs(target);
+			return true;
+		}
+
+		if (this.eating.tick()) {
+			return true;
+		}
+
+		if (target == null) {
+			return false;
+		}
+
+		if (!recovering && this.pearls.chase(target, this.melee.aimPoint(target))) {
+			return true;
+		}
+
+		return this.breaksWebs && this.webBreak.tick(target);
+	}
+
+	private void idle() {
+		boolean recovering = this.totem.isActive();
+		this.bot.controls().selectSlot(recovering ? Hotbar.TOTEM : Hotbar.SWORD);
+		if (recovering) {
+			this.bot.holdUse();
+		}
+	}
+
+	@Override
+	public BotState state() {
+		if (this.webEscape.isActive()) {
+			return BotState.REJECTING;
+		} else if (this.mending.isActive()) {
+			return BotState.MENDING;
+		} else if (this.eating.isActive()) {
+			return BotState.EATING;
+		} else if (this.totem.isActive()) {
+			return BotState.RECOVERING;
+		} else if (this.climb.isActive()) {
+			return BotState.CLIMBING;
+		}
+
+		return this.bot.isFighting() ? BotState.FIGHTING : BotState.IDLE;
+	}
+
+	@Override
+	public void reset() {
+		this.climb.reset();
+		this.parkour.reset();
+		this.mending.reset();
+		this.webEscape.reset();
+		this.webDrop.reset();
+		this.waterPickup.reset();
+		this.webBreak.reset();
+		this.pearls.reset();
+		this.eating.stop();
+		this.melee.reset();
+	}
+
+	@Override
+	public void describe(final BotReport report) {
+		this.melee.describe(report);
+		this.climb.describe(report);
+		this.parkour.describe(report);
+		this.eating.describe(report);
+		this.totem.describe(report);
+		this.pearls.describe(report);
+		this.webEscape.describe(report);
+		this.webDrop.describe(report);
+		this.webBreak.describe(report);
+		this.waterPickup.describe(report);
+		this.buffs.describe(report);
+		this.brace.describe(report);
+		this.mending.describe(report);
+	}
+}

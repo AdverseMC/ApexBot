@@ -1,0 +1,33 @@
+{
+	"schemaVersion": 1,
+	"id": "apexbot",
+	"version": "${version}",
+	"name": "ApexBot",
+	"description": "Server-side fake players with real player physics, for PvP bots. Needs nothing on the client.",
+	"license": "All-Rights-Reserved",
+	"icon": "assets/apexbot/icon.png",
+	"environment": "*",
+	"mixins": ["apexbot.mixins.json"],
+	"accessWidener": "apexbot.classtweaker",
+	"entrypoints": {
+		"main": [
+			"dev.apexbot.FakePlayersMod"
+		],
+		"client": [
+			"dev.apexbot.gui.ServerConfig",
+			"dev.apexbot.gui.TitleSplash"
+		],
+		"modmenu": [
+			"dev.apexbot.gui.ModMenuIntegration"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~${minecraft}",
+		"java": ">=25",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
+	}
+}
