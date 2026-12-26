@@ -171,7 +171,7 @@ With [Mod Menu](https://modrinth.com/mod/modmenu) installed: Mods, ApexBot, and 
 - **Difficulty** chooses whose values you change: those of all bots, or only of one difficulty. A value for one mode and difficulty wins over one for all. `Mixed` means that the
   value now differs between them; setting one there makes it the same for all that have no value of their own.
 - **Sliders** have a box next to them to type a number. What is not allowed, such as -1 or a speed above 100, turns red and cannot be saved. Only the settings for the server as a whole also take higher numbers than their sliders, in red as a warning. With the slider selected, the arrow keys move it in single steps.
-- **Disable ApexBot** turns the whole mod off when you save, and **Enable ApexBot** on again, also in an open world. While it is off, there are no bots and none of its commands, for example to
+- **ApexBot: Enabled** (green) or **ApexBot: Disabled** (red) says whether the mod is on. Click it to turn the whole mod off or on again when you save, also in an open world. While it is off, there are no bots and none of its commands, for example to
   try out `apexbot.sc` from the `carpet-script` folder, which has an `/apexbot` command too. Bots, teams and settings are kept, and come back. If the script did not load because the mod was on, use
   `/script load apexbot` afterwards, and `/script unload apexbot` before you turn the mod on again.
   Without Mod Menu, and on a server, turn it on again with `"enabled": true` under `server` in `config.json` and `/reload`.
@@ -471,7 +471,7 @@ have to match to a millionth of a block in every tick, along with ground contact
 Reports are written to `build/run/physicsPart*/parity-report.txt`. It also runs
 `/bot verify`, checks the Tab list, `/list` and a skin (needs internet), has a bot attack the player,
 closes and reopens a world with bots in it, uses `/nick` and `/skin` on bots and the player (needs internet), checks the health below names, what Tab offers, and clicks
-around in `/invsee`, and uses the settings screen with mouse and keyboard (`APEXBOT_ONLY=config-screen` for just that). These have an allowance:
+around in `/invsee`, and uses the settings screen with mouse and keyboard (`APEXBOT_ONLY=config-screen` for just that, `APEXBOT_ONLY=config-on-off` for only turning the mod off and on). These have an allowance:
 
 - *Another player walking into you* may differ by 0.2 blocks. A real client sees other players about 3 ticks in the past on
   26.3 and 4 on 26.4, so it is pushed later. A bot sees them where they are. Measured: 0.04 blocks on 26.3, 0.19 on 26.4.1.

@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -27,7 +28,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Edits {@code config.json}, here or on a server. Made only of Minecraft's own widgets, without own textures, so that
- * resource packs change it like every other menu. The only color is red, for warnings.
+ * resource packs change it like every other menu. The only colors are red for warnings,
+ * and green or red for whether the mod is on.
  */
 public final class ConfigScreen extends Screen {
 	private static final String ALL = ConfigEditor.ALL;
@@ -178,7 +180,8 @@ public final class ConfigScreen extends Screen {
 	/** Call after every change. */
 	void updateButtons() {
 		if (this.enableButton != null) {
-			this.enableButton.setMessage(Component.literal(this.editor.isModEnabled() ? "Disable ApexBot" : "Enable ApexBot"));
+			boolean isEnabled = this.editor.isModEnabled();
+			this.enableButton.setMessage(Component.literal(isEnabled ? "ApexBot: Enabled" : "ApexBot: Disabled").withStyle(isEnabled ? ChatFormatting.GREEN : ChatFormatting.RED));
 		}
 
 		if (this.saveButton != null && this.closeButton != null && this.resetAllButton != null && this.list != null) {

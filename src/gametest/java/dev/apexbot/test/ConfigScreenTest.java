@@ -18,7 +18,10 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -32,18 +35,28 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 
-/** Uses the config screen with mouse and keyboard, as it opens from Mod Menu. Alone: APEXBOT_ONLY=config-screen */
+/** Uses the config screen with mouse and keyboard, as it opens from Mod Menu. Alone: APEXBOT_ONLY=config-screen, or only the button that turns the mod off and on: APEXBOT_ONLY=config-on-off */
 public final class ConfigScreenTest implements FabricClientGameTest {
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("apexbot/config.json");
 
+	private static final String ONLY = System.getenv().getOrDefault("APEXBOT_ONLY", "");
+	private static final boolean ONLY_ON_AND_OFF = ONLY.equals("config-on-off");
+
 	@Override
 	public void runTest(final ClientGameTestContext context) {
-		if (!System.getenv().getOrDefault("APEXBOT_PART", "1/1").startsWith("1/") || !"config-screen".startsWith(System.getenv().getOrDefault("APEXBOT_ONLY", ""))) {
+		if (!System.getenv().getOrDefault("APEXBOT_PART", "1/1").startsWith("1/") || !ONLY_ON_AND_OFF && !"config-screen".startsWith(ONLY)) {
 			return;
 		}
 
 		try {
 			Files.deleteIfExists(FILE);
+			if (ONLY_ON_AND_OFF) {
+				this.whileBotsAreThere(context);
+				Files.deleteIfExists(FILE);
+				System.out.println("[config-on-off] all checks passed");
+				return;
+			}
+
 			this.fromTheTitleScreen(context);
 			this.whileBotsAreThere(context);
 			Files.writeString(FILE, "{ broken");
@@ -200,18 +213,21 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 			check(safeDistance(world) == 2.2, "the bot does not use it");
 			context.runOnClient(client -> client.gui.setScreen(null));
 			this.onAndOff(context, world);
-			this.withTheCommand(context, world);
+			if (!ONLY_ON_AND_OFF) {
+				this.withTheCommand(context, world);
+			}
 		}
 	}
 
 	/** Without the mod, the world is as if it was not installed. With it, everybody is back. */
 	private void onAndOff(final ClientGameTestContext context, final TestSingleplayerContext world) throws IOException {
-		for (String next : List.of("Disable ApexBot", "Enable ApexBot", "Disable ApexBot", "Enable ApexBot")) {
-			boolean on = next.startsWith("Enable");
+		for (boolean on : List.of(false, true, false, true)) {
 			this.open(context);
-			this.click(context, this.button(context, next));
+			this.checkSwitch(context, !on);
+			this.click(context, this.button(context, "ApexBot: "));
 			context.takeScreenshot("config-" + (on ? "on" : "off"));
-			check(this.button(context, "Save").active() && !this.button(context, on ? "Disable" : "Enable").text().isEmpty(), "the button does nothing");
+			this.checkSwitch(context, on);
+			check(this.button(context, "Save").active(), "the button does nothing");
 			this.click(context, this.button(context, "Save"));
 			context.waitFor(client -> client.level.players().size() == (on ? 2 : 1), 200);
 			context.waitTicks(10);
@@ -226,6 +242,14 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 
 		check(safeDistance(world) == 2.2, "lost the settings");
 		context.runOnClient(client -> client.gui.setScreen(null));
+	}
+
+	/** The button says whether the mod is on, in green or red. */
+	private void checkSwitch(final ClientGameTestContext context, final boolean on) {
+		Component text = context.computeOnClient(client -> client.gui.screen().children().stream()
+			.filter(child -> child instanceof Button button && button.getMessage().getString().startsWith("ApexBot: ")).map(child -> ((Button)child).getMessage()).findFirst().orElseThrow());
+		check(text.getString().equals(on ? "ApexBot: Enabled" : "ApexBot: Disabled"), "the button says " + text.getString());
+		check(text.getStyle().equals(Style.EMPTY.withColor(on ? ChatFormatting.GREEN : ChatFormatting.RED)), "the button is " + text.getStyle());
 	}
 
 	/** {@code /apexbot config}, where the settings come from the server and go back there. */
