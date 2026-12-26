@@ -24,7 +24,8 @@
 			"dev.apexbot.test.MassSpawnGameTest",
 			"dev.apexbot.test.InvseeGameTest",
 			"dev.apexbot.test.SavingGameTest",
-			"dev.apexbot.test.ConfigGameTest"
+			"dev.apexbot.test.ConfigGameTest",
+			"dev.apexbot.test.HelpGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.apexbot.test.ConfigScreenTest",

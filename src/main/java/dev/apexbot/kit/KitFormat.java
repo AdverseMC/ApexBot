@@ -15,7 +15,7 @@ import net.minecraft.nbt.TagParser;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Kits as {@code pvpbot.sc} saved them, so its {@code pvpbot_kits.json} works unchanged: a list with one entry per slot,
+ * How kits are written to {@code kits.json}: a list with one entry per slot,
  * which is {@code []} if the slot is empty, or else {@code ["item", count, "all of its data" or null]}.
  */
 final class KitFormat {

@@ -223,7 +223,7 @@ final class Melee {
 				this.aim = point;
 			}
 
-			// Two steps, as in the script this is ported from
+			// Two steps, so that the aim keeps up with a fast target
 			for (int i = 0; i < 2; i++) {
 				Vec3 noisy = point.add(this.jitter(), this.jitter(), this.jitter());
 				this.aim = this.aim.lerp(noisy, tuning.aimSpeed);

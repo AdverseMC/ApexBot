@@ -56,11 +56,11 @@ public final class ConfigGameTest {
 	}
 
 	/** What a command answers. */
-	private static String run(final GameTestHelper helper, final String command) {
+	static String run(final GameTestHelper helper, final String command) {
 		return answers(helper, command).stream().map(answer -> answer.getString() + "\n").collect(Collectors.joining());
 	}
 
-	private static List<Component> answers(final GameTestHelper helper, final String command) {
+	static List<Component> answers(final GameTestHelper helper, final String command) {
 		MinecraftServer server = helper.getLevel().getServer();
 		List<Component> answers = new ArrayList<>();
 		server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withLevel(helper.getLevel()).withSource(new CommandSource() {
@@ -88,7 +88,7 @@ public final class ConfigGameTest {
 	}
 
 	/** Fails unless some part of the answer has exactly this text and this color. */
-	private static void checkColor(final GameTestHelper helper, final List<Component> answers, final String text, final ChatFormatting color) {
+	static void checkColor(final GameTestHelper helper, final List<Component> answers, final String text, final ChatFormatting color) {
 		TextColor wanted = TextColor.fromLegacyFormat(color);
 		boolean found = answers.stream().anyMatch(answer -> answer.getSiblings().stream().anyMatch(part -> {
 			TextColor own = part.getStyle().getColor();

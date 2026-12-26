@@ -49,6 +49,7 @@ public final class BotCommand {
 			.then(Commands.literal("removeall").executes(BotCommand::removeAll))
 			.then(Commands.literal("list").executes(BotCommand::list))
 			.then(BuildCommand.create())
+			.then(HelpCommand.create("/bot", HelpCommand.BOT))
 			.then(Commands.literal("verify").executes(context -> MirrorCheck.start(context.getSource())));
 		OrderCommands.addTo(command);
 		dispatcher.register(command);

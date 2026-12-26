@@ -32,7 +32,7 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
-/** Mace mode, with the script's own kit. */
+/** Mace mode, with its test kit. */
 public final class MaceGameTest {
 	private static final int CHEST = 38;
 

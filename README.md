@@ -1,12 +1,14 @@
 # ApexBot for Fabric
 
-A rewrite of `pvpbot.sc` as a standalone Fabric mod, tested on Minecraft 26.3 and 26.4.1. It runs on the server; players don't
+PvP bots with real player physics, tested on Minecraft 26.3 and 26.4.1. The mod runs on the server; players don't
 need it installed. The only dependency is Fabric API; with Mod Menu there is also a [settings screen](#the-settings-screen). There is one small mixin, which leaves bots out when
 Minecraft checks whether the server is full, and a class tweaker of a few lines, which opens what `/nick` needs and what makes large crowds cheap.
 
-Bots fight in all modes of the script: sword, diamond SMP, mace, crystal and TNT minecart. They choose by
+Bots fight in five modes: sword, diamond SMP, mace, crystal and TNT minecart. They choose by
 their items, and with items for several modes they mix them in one fight. Kits, teams, settings and the bots
 themselves survive restarts, and every number of the AI can be changed on a settings screen or in a config file.
+
+The original version, a script for Carpet Mod also made by AdverseYT, is in [carpet-script](carpet-script). You don't need it to use the mod.
 
 ## Try it
 
@@ -31,6 +33,7 @@ The mod comes without kits. Put on what a bot should have, then:
 
 | Command | What it does |
 | --- | --- |
+| `/apexbot help [command]` | All commands of the mod. With a command, such as `/apexbot help team`: everything it can do |
 | `/apexbot spawn <name>` | Spawns a bot on the block you look at, with the skin of the account of that name, and the name as its owner writes it: `dream` becomes `Dream`. Replaces a bot of that name. Upper and lower case do not matter in any command |
 | `/apexbot mass_spawn <number_of_bots>` | Spawns up to 1000 bots in a square around you, one on each block, with the names and skins of random Minecraft accounts. Nothing is left of them once they die or are removed |
 | `/apexbot start <bot> <targets>` | Fights the targets one after the other, nearest first (`focus_time`, `focus_dist`) |
@@ -73,6 +76,7 @@ These work like Carpet's `/player`. Bots go at the end, as names, selectors and 
 
 | Command | What it does |
 | --- | --- |
+| `/bot help [command]` | All `/bot` commands. With a command, such as `/bot help build`: everything it can do |
 | `/bot follow <player> [bots]` | Follows a player or another bot and stops 2 to 4 blocks away. Waits if they die or change dimension |
 | `/bot go <x y z> [bots]` | Walks there, and tells you when it has arrived. Gives up after 30 seconds without getting closer |
 | `/bot stop [bots]` | Ends everything: these commands, and fighting |
@@ -203,7 +207,7 @@ Without the mod in your game, edit the file on the server and run `/apexbot conf
 | `<world>/apexbot/teams.json` | Members of each team, online or not, and its own `friendly_fire` and `difficulty` |
 | `<world>/apexbot/bots.json` | Gamerules, and for each bot: whether it has a brain, difficulty, combat mode, own gamerules, moves it was taught, position, skin, nickname. Also whether the health display is on |
 
-**Kits from `pvpbot.sc`:** copy its `pvpbot_kits.json` to `config/apexbot/kits.json`. The format is the same. You may edit or
+**Kits** are all in one file, `config/apexbot/kits.json`, which can be copied to others. You may edit or
 replace the file while the server runs; the next kit command uses the new one. Kits that cannot be read (say, an item from
 another version) are refused with the reason, but stay in the file.
 
@@ -370,11 +374,10 @@ The `entity` and `network` packages:
 - `FakePlayerManager`: logs bots in and cleans up after them.
 - `SkinLookup`: asks Mojang for the account of a given name and its skin, without holding up the server.
 
-## Two differences from the original request
+## Two decisions about what a bot is
 
-**Bots extend `ServerPlayer`, not `Player`.** The request asked for both "not a `ServerPlayer`, no `PlayerList`" and
-"shows up in `/list`, `@a` and `@p`". Those exclude each other: the lists behind `/list`, `@a` and `level.players()` can
-only hold `ServerPlayer`. So the bot is one, with a connection that has no socket behind it.
+**Bots extend `ServerPlayer`, not `Player`.** They have to show up in `/list`, `@a` and `@p`, and the lists behind those and
+`level.players()` can only hold `ServerPlayer`. So the bot is one, with a connection that has no socket behind it.
 
 **No custom entity type.** `FabricDefaultAttributeRegistry` is for new entity types. A new type would not be a player to
 the game, and everyone would need the mod on their client to see it. Bots use the vanilla player type, which already has
@@ -398,51 +401,22 @@ For a real player, some things exist twice, and PvP depends on the difference. B
 - **Reaction time.** A bot starts to move one tick after a hit, like a player without lag. It also means the order in
   which bots are processed gives nobody an advantage.
 
-## How it maps to the CarpetScript
+## Details of how bots fight
 
-| `pvpbot.sc` | Here |
-| --- | --- |
-| `spawn_bot` → `do_spawn` → `finish_spawn`, with delays and retries | `BotBodies.spawn`. Immediate, so no retries |
-| `/player X kill`, `kill_all` | `BotBody.despawn`, `BotBodies.despawnAll` |
-| `/player X move forward`, `sprint`, `sneak`, `jump`, `stop` | `BotControls.setInput`, `releaseAll` |
-| `/player X look at ...` | `BotControls.look`, `lookAt` |
-| `is_fake(player)` | `player instanceof FakeServerPlayer` or `BotBodies.get(name)` |
-| `__on_player_dies` removing the bot | Automatic, after the 20-tick death animation |
-| `attack`, `use`, `hotbar`, `swapHands` | The same names in `BotControls` |
-| `tick_bot` | `ApexBot.tick`, then `MeleeBrain.tick` |
-| `mace_start`, `mace_air` with `mc_phase` 1 to 5, `mace_smash`, `mace_end` | `MaceAttack`: `start`, `tick` with `Phase`, `smash`, `end` |
-| `mace_totem`, `pb_layout` | `MaceBrain.keepTotem`, `Sorter.Layout` |
-| `mace_wear`, `mace_restock` | `ApexBot.fetch`, right before the item is used |
-| `cpvp_tick`, `cp_combo`, `cp_safe`, `cp_aim_block` | `CrystalBrain`, `CrystalAttack.act`, `Blasts.isWorthIt`, `Blasts.canClick` |
-| `cp_totem`, `cp_restock`, the crossbow part of `cpvp_tick` | `ExplosiveBrain.keepTotem`, `ApexBot.fetch`, `SlowFallingShot` |
-| `tm_tick`, `tm_may_chase`, `tm_pearl_clear` | `MinecartBrain` |
-| `tm_plan`, `tm_candidates`, `tm_step`, `tm_cover_cell`, `tm_fire_cell` | `MinecartAttack`: `findPlan`, `findCells`, `tick`, `coverCell`, `fireCell` |
-| `tm_needed`, `tm_find_box`, `tr_start`, `tr_tick`, `tr_spot`, `tr_take` | `Restock`: `start`, `tick`, `findPlace`, `takeNext` |
-| `pb_climb`, `pb_climb_start`, `pb_climb_end` | `Climb`: `tick`, `start`, `finish` |
-| `throw_junk`, `is_junk` | `Junk`, and `BotControls.dropStack` |
-| Web, water, pearl, totem, eating, buff, brace and mending code | One class each in `ai` |
-| `global_...` numbers and difficulty tables | `Tuning` and `profiles.json` (`all` there is for every mode, unless the mode has its own value), and `config.json` for changes |
-| `debug_bot`, `show_stats` | `ApexBot.describe` and `Brain.describe`; `StatusCommand` |
-| `nav_...` | `ai.nav` |
-| `pvpbot_kits.json`, `_pvp_kit_snapshot`, `_pvp_kit_apply` | `Kits` and `KitFormat`, `Kit.copyOf`, `Kit.giveTo` |
-| `pvpbot_teams.json`, `pb_sync_player_team` | `TeamFile`. Offline members can be removed directly, so nothing has to be synced later |
-| `pvpbot_bots.json`, `save_bots`, `restore_bots`, `adopt_bot` | `BotFile`. The script only restored settings; this also brings the bots back |
-
-Deliberate changes: the script had no mode `auto`, and chose the mode by the name of a kit. The shield comes down when a critical jump starts instead of halfway through, the bot stops sprinting
+The shield comes down when a critical jump starts, the bot stops sprinting
 before it falls (the game allows no critical hits while sprinting), hard and extreme bots chain critical hits, and it only picks up water it has poured itself. In mace mode:
 
-- Carpet's bots hit from 4.5 blocks away, these from 3 like players. So they steer towards where the target will be when they
-  arrive, and there is no `global_mace_reach_bonus`.
+- Bots hit from 3 blocks away, like players. So they steer towards where the target will be when they arrive.
 - Whether a hit is a smash attack depends on the game's own fall distance, not on an estimate from the highest point.
 - The axe comes first only against a shield that is actually raised. Otherwise it would just weaken the mace.
 - With no targets left, a bot high up opens its elytra again instead of falling.
 
 In crystal mode:
 
-- The sword hits only when it is charged, and only while there is nothing to blow up. In the script it hit right after switching to it, which does next to no damage.
-- If nothing can be reached or seen for a second, the bot closes in for the sword and may place more obsidian. It used to wait.
+- The sword hits only when it is charged, and only while there is nothing to blow up. Right after switching to it, a hit does next to no damage.
+- If nothing can be reached or seen for a second, the bot closes in for the sword and may place more obsidian.
 - A click that does nothing, as under spawn protection, is not repeated in the same place for two seconds.
-- Anchors stay unused with a teammate within 8 blocks of the target, because they hurt everyone. Crystals keep to the script's 5 blocks.
+- Anchors stay unused with a teammate within 8 blocks of the target, because they hurt everyone. For crystals, 5 blocks are enough.
 - Explosions that cannot reach the target, because a block or the edge of a crater is in between, are not worth a crystal.
 - A bot stuck in a crater throws a pearl to get out, because it cannot dig, and builds only with blocks it has picked up. If no pearl helps, it walks about, takes a drop that its health or a totem allows, or blasts a way to the target.
 - A crossbow that is already loaded is fired at once.
@@ -457,7 +431,7 @@ In TNT minecart mode:
 In all modes:
 
 - Junk is thrown away only in a fight, so that a bot keeps what you give it for `/bot use`.
-- Building blocks are no junk as long as the gamerule `building` is on: a bot keeps two stacks. In the script, the cleanup threw away what the bridges needed.
+- Building blocks are no junk as long as the gamerule `building` is on: a bot keeps two stacks for its bridges.
 - Planks and logs of any wood are kept, not only oak.
 - A pillar is started only with enough blocks to get up, and a bridge not above a target further down, which would only wall it in.
 - After a try that led nowhere, the bot waits 10 seconds before the next one.

@@ -91,6 +91,7 @@ public final class ApexBotCommand {
 				.then(KitCommand.giving("kit"))
 				.then(GameruleCommand.create())
 				.then(MoveCommand.create())
+				.then(HelpCommand.create("/apexbot", HelpCommand.APEXBOT))
 		);
 	}
 

@@ -98,7 +98,7 @@ public final class AutoModeGameTest {
 		return HITS.getOrDefault(victim.body().uuid(), List.of());
 	}
 
-	/** Something for every mode, out of the script's kits. */
+	/** Something for every mode, out of the test kits. */
 	static void giveEverything(final GameTestHelper helper, final ApexBot bot) {
 		SavingGameTest.installKits();
 		Inventory items = items(bot);

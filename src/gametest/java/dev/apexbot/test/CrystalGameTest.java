@@ -35,7 +35,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** Crystal mode, with the script's own kit. */
+/** Crystal mode, with its test kit. */
 public final class CrystalGameTest {
 	private static final int Z = 7000;
 	private static final int FLOOR = 100;

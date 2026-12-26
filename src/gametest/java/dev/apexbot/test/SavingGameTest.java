@@ -36,20 +36,20 @@ import net.minecraft.world.phys.Vec3;
 /** Checks the files. That bots come back when a world is opened again is checked in a real game, by {@link InGameTest}. */
 public final class SavingGameTest {
 	static final Path KITS_FILE = FabricLoader.getInstance().getConfigDir().resolve("apexbot/kits.json");
-	/** A file made by {@code pvpbot.sc}. */
-	private static final String SCRIPT_KITS = "/pvpbot_kits.json";
+	/** One kit for each combat mode. */
+	private static final String TEST_KITS = "/test_kits.json";
 	private static boolean kitsInstalled;
 
-	/** Puts the script's kits where a user would. */
+	/** Puts the test kits where a user would. */
 	static void installKits() {
 		if (!kitsInstalled) {
 			kitsInstalled = true;
-			copyScriptKits(KITS_FILE);
+			copyTestKits(KITS_FILE);
 		}
 	}
 
-	private static void copyScriptKits(final Path to) {
-		try (InputStream kits = SavingGameTest.class.getResourceAsStream(SCRIPT_KITS)) {
+	private static void copyTestKits(final Path to) {
+		try (InputStream kits = SavingGameTest.class.getResourceAsStream(TEST_KITS)) {
 			Files.createDirectories(to.getParent());
 			Files.copy(kits, to, StandardCopyOption.REPLACE_EXISTING);
 		} catch (IOException e) {
@@ -64,13 +64,13 @@ public final class SavingGameTest {
 	}
 
 	@GameTest
-	public void readsAndWritesKitsOfTheScript(final GameTestHelper helper) throws IOException {
+	public void readsAndWritesKits(final GameTestHelper helper) throws IOException {
 		Path file = folder("kits").resolve("kits.json");
 		Kits none = new Kits(file, helper.getLevel().registryAccess());
 		helper.assertTrue(none.names().isEmpty() && Files.notExists(file), "there must be no kits, and no file, until someone makes one");
 
 		// Appears while the server is running
-		copyScriptKits(file);
+		copyTestKits(file);
 		helper.assertValueEqual(List.copyOf(none.names()), List.of("CPVP", "diamond_smp", "Mace", "sword", "tnt_minecart"), "kits in the file");
 		for (String name : none.names()) {
 			helper.assertTrue(none.get(name) != null, name + ": " + none.problem(name));
@@ -97,7 +97,7 @@ public final class SavingGameTest {
 
 		JsonObject json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
 		JsonArray totem = json.getAsJsonArray("copy_CPVP").get(2).getAsJsonArray();
-		helper.assertTrue(totem.get(0).getAsString().equals("totem_of_undying") && totem.get(1).getAsInt() == 1, "not in the format of the script: " + totem);
+		helper.assertTrue(totem.get(0).getAsString().equals("totem_of_undying") && totem.get(1).getAsInt() == 1, "not in the format of kits.json: " + totem);
 		helper.succeed();
 	}
 

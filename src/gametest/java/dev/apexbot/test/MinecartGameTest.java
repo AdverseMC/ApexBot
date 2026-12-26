@@ -28,7 +28,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
-/** TNT minecart mode, with the script's own kit. */
+/** TNT minecart mode, with its test kit. */
 public final class MinecartGameTest {
 	private static final String KIT = "tnt_minecart";
 

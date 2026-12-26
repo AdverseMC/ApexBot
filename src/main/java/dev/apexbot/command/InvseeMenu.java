@@ -14,7 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * Somebody else's inventory, which looks like a large chest to the client. Laid out as in {@code invsee.sc}: three rows of
+ * Somebody else's inventory, which looks like a large chest to the client. From the top: three rows of
  * main inventory, the hotbar, then helmet, chestplate, leggings, boots, a gap and the offhand. The rest is filled with glass.
  *
  * <p>The slots are the target's own, not copies. So vanilla handles every kind of click, changes are seen by both sides at
