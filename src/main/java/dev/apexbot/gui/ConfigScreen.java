@@ -31,6 +31,9 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ConfigScreen extends Screen {
 	private static final String ALL = ConfigEditor.ALL;
+	/** Instead of a mode: only what matters in all of them. */
+	private static final String GLOBAL = "global";
+	private static final int SEARCH_WIDTH = 308;
 	private static final int HEADER_HEIGHT = 65;
 	private static final int FOOTER_HEIGHT = 33;
 	private static final int FOOTER_BUTTON_WIDTH = 98;
@@ -39,8 +42,9 @@ public final class ConfigScreen extends Screen {
 	private final ConfigEditor editor;
 	private final Consumer<ConfigScreen> saving;
 	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, HEADER_HEIGHT, FOOTER_HEIGHT);
-	private Place place = Place.EVERYWHERE;
-	private String group = ALL;
+	/** A combat mode, {@link #ALL} or {@link #GLOBAL}. */
+	private String mode = ALL;
+	private String difficulty = ALL;
 	private String search = "";
 	private @Nullable SettingList list;
 	private @Nullable Button resetAllButton;
@@ -98,13 +102,14 @@ public final class ConfigScreen extends Screen {
 		LinearLayout places = header.addChild(LinearLayout.horizontal().spacing(8));
 		places.addChild(this.modeButton());
 		places.addChild(this.difficultyButton());
-		LinearLayout filters = header.addChild(LinearLayout.horizontal().spacing(8));
-		filters.addChild(this.groupButton());
-		EditBox searchBox = filters.addChild(new EditBox(this.font, 150, 20, Component.literal("Search")));
+		EditBox searchBox = header.addChild(new EditBox(this.font, SEARCH_WIDTH, 20, Component.literal("Search")));
 		searchBox.setHint(Component.literal("Search...").withStyle(EditBox.SEARCH_HINT_STYLE));
 		searchBox.setResponder(text -> {
 			this.search = text.toLowerCase(Locale.ROOT).trim();
-			this.showFromTheTop();
+			this.showSettings();
+			if (this.list != null) {
+				this.list.setScrollAmount(0.0);
+			}
 		});
 
 		this.list = this.layout.addToContents(new SettingList(this, this.editor, this.width, this.layout));
@@ -120,56 +125,44 @@ public final class ConfigScreen extends Screen {
 	}
 
 	private CycleButton<String> modeButton() {
-		return CycleButton.<String>builder(mode -> Component.literal(mode.equals(ALL) ? "All" : SettingText.name(mode)), this.place.mode())
-			.withValues(Stream.concat(Stream.of(ALL), this.editor.modes().stream()).toList())
+		return CycleButton.<String>builder(mode -> Component.literal(mode.equals(ALL) ? "All" : SettingText.name(mode)), this.mode)
+			.withValues(Stream.concat(Stream.of(ALL, GLOBAL), this.editor.modes().stream()).toList())
 			.withTooltip(mode -> Tooltip.create(Component.literal(
-				"The combat mode to change. Bots in mode auto use the settings of whichever mode they are fighting in.\n\nA value set for one mode wins over one set for all."
+				"All: every setting there is.\nGlobal: what matters in every combat mode.\nThe others: only what matters in that mode. Bots in mode auto use the settings of whichever mode they are fighting in.\n\nA value set for one mode wins over one set for all."
 			)))
 			.create(Component.literal("Mode"), (button, mode) -> {
-				this.place = new Place(mode, this.place.difficulty());
+				this.mode = mode;
 				this.showSettings();
 			});
 	}
 
 	private CycleButton<String> difficultyButton() {
-		return CycleButton.<String>builder(level -> Component.literal(level.equals(ALL) ? "All" : SettingText.name(level)), this.place.difficulty())
+		return CycleButton.<String>builder(level -> Component.literal(level.equals(ALL) ? "All" : SettingText.name(level)), this.difficulty)
 			.withValues(Stream.concat(Stream.of(ALL), this.editor.difficulties().stream()).toList())
 			.withTooltip(level -> Tooltip.create(Component.literal("The difficulty to change.\n\nA value set for one difficulty wins over one set for all, but one set for a mode wins over one set for all modes.")))
 			.create(Component.literal("Difficulty"), (button, level) -> {
-				this.place = new Place(this.place.mode(), level);
+				this.difficulty = level;
 				this.showSettings();
 			});
 	}
 
-	private CycleButton<String> groupButton() {
-		return CycleButton.<String>builder(name -> Component.literal(name.equals(ALL) ? "All" : name), this.group)
-			.withValues(Stream.concat(Stream.of(ALL), this.editor.groups().stream()).toList())
-			.create(Component.literal("Category"), (button, name) -> {
-				this.group = name;
-				this.showFromTheTop();
-			});
-	}
-
-	/** After looking for something else. */
-	private void showFromTheTop() {
-		this.showSettings();
-		if (this.list != null) {
-			this.list.setScrollAmount(0.0);
-		}
+	/** Where changes apply. Global settings are for all modes. */
+	private Place place() {
+		return new Place(this.mode.equals(GLOBAL) ? ALL : this.mode, this.difficulty);
 	}
 
 	/** Fills the list anew. */
 	private void showSettings() {
 		if (this.list != null) {
 			List<SettingInfo> shown = this.editor.settings().stream().filter(this::isShown).toList();
-			this.list.show(shown, this.place);
+			this.list.show(shown, this.place());
 			this.updateButtons();
 		}
 	}
 
 	private boolean isShown(final SettingInfo setting) {
-		return setting.belongsTo(this.place)
-			&& (this.group.equals(ALL) || this.group.equals(setting.group()))
+		return setting.belongsTo(this.place())
+			&& (!this.mode.equals(GLOBAL) || setting.isGlobal())
 			&& Stream.of(setting.label(), setting.name(), setting.group(), setting.explanation()).anyMatch(text -> text.toLowerCase(Locale.ROOT).contains(this.search));
 	}
 

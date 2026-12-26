@@ -84,10 +84,6 @@ public final class ConfigEditor {
 		return this.settings;
 	}
 
-	public List<String> groups() {
-		return this.settings.stream().map(SettingInfo::group).distinct().toList();
-	}
-
 	public List<String> modes() {
 		return this.defaults.modes();
 	}
@@ -128,7 +124,7 @@ public final class ConfigEditor {
 			List<Place> places = this.places();
 			for (Place other : places.subList(places.indexOf(place) + 1, places.size())) {
 				String own = this.own(setting, other);
-				if (own != null && overlap(place, other)) {
+				if (own != null && overlap(place, other) && !isHidden(setting, other)) {
 					exceptions.put(other, own);
 				}
 			}
@@ -155,9 +151,7 @@ public final class ConfigEditor {
 	/** Forgets what is set for exactly this place. */
 	public void reset(final SettingInfo setting, final Place place) {
 		for (Place other : this.places(setting)) {
-			// The screen does not show what somebody has set for one mode although it is not meant to be, so it goes too
-			boolean isHidden = !setting.isPerMode() && !other.mode().equals(ALL) && contains(place, other);
-			JsonObject section = other.equals(place) || isHidden ? this.section(setting, other, false) : null;
+			JsonObject section = other.equals(place) || isHidden(setting, other) && contains(place, other) ? this.section(setting, other, false) : null;
 			if (section != null) {
 				section.remove(setting.name());
 			}
@@ -256,6 +250,11 @@ public final class ConfigEditor {
 		return Stream.concat(Stream.of(ALL), this.modes().stream())
 			.flatMap(mode -> Stream.concat(Stream.of(ALL), this.difficulties().stream()).map(level -> new Place(mode, level)))
 			.toList();
+	}
+
+	/** The screen does not show what the file sets for one mode if it is about all of them. So that goes when something is set for all. */
+	private static boolean isHidden(final SettingInfo setting, final Place place) {
+		return setting.isGlobal() && !place.mode().equals(ALL);
 	}
 
 	/** Whether there are bots that both apply to. */

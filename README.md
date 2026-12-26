@@ -166,10 +166,10 @@ bots still fight sensibly. What always has to be the same, such as the time to e
 
 With [Mod Menu](https://modrinth.com/mod/modmenu) installed: Mods, ApexBot, and the configure button at the top right.
 
-- **Mode** and **Difficulty** choose what you change, also one difficulty of all modes. A value for one mode and difficulty wins over one for all. `Mixed` means that the
+- **Mode** chooses which settings you see. `Global` has those that matter in every combat mode, such as attack speed, eating and retreating, and the ones for the server. A combat mode has only what is special about it: `Crystal speed` for crystals, `Elytra mace speed` for mace. `All` shows everything.
+- **Difficulty** chooses whose values you change: those of all bots, or only of one difficulty. A value for one mode and difficulty wins over one for all. `Mixed` means that the
   value now differs between them; setting one there makes it the same for all that have no value of their own.
 - **Sliders** have a box next to them to type a number. What is not allowed, such as -1 or a speed above 100, turns red and cannot be saved. Only the settings for the server as a whole also take higher numbers than their sliders, in red as a warning. With the slider selected, the arrow keys move it in single steps.
-- Only what makes a difference in a mode is shown for it: `Elytra mace speed` for mace, `Crystal speed` for crystals.
 - **Hover** over a setting to see what it does, what higher and lower values change, and the default. For `Mixed` ones, a warning comes first.
 - **Reset** puts one setting back, **Reset all** everything, for all modes and difficulties. Nothing is written before **Save**, which leaves the screen open. In an open world, bots use the new values at once.
 
@@ -191,7 +191,7 @@ Without the mod in your game, edit the file on the server and run `/apexbot conf
   "tuning": {
     "all": { "repot_speed": 80, "easy": { "style_speed": 10 } },
     "sword": {
-      "all": { "eat_hp": 12 },
+      "all": { "block_chance": 10 },
       "hard": { "critical_hits": 50, "attack_speed": 60 }
     }
   }
@@ -258,7 +258,7 @@ and line of sight, and either side can be replaced without touching the other:
 - **A new number for the AI:** add a field to `Tuning`, with other values for some difficulties in `profiles.json`. Players do not see it.
 - **A new setting:** add a field with `@Setting` to `Options` or `ServerSettings`. It is then in the config, the defaults file,
   the command and the settings screen. With `@Dial`, it goes from 0 to 100 and moves the fields of `Tuning` named there, along the difficulties in
-  `profiles.json` (`Ladder` does that; `slowest` there is what 0 means). Without, it sets the field of the same name. `@Group` on a field starts a new category (`perMode = false` if it should not differ between combat modes).
+  `profiles.json` (`Ladder` does that; `slowest` there is what 0 means). Without, it sets the field of the same name. `@Group` on a field starts a new heading. `modes` lists the combat modes it matters in, and so where the screen shows it; without, it is global.
 
 ### Combat mode auto
 

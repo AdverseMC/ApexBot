@@ -62,9 +62,9 @@ public final class SettingInfo {
 		return this.field.isAnnotationPresent(Dial.class);
 	}
 
-	/** Whether it is meant to differ between combat modes. */
-	public boolean isPerMode() {
-		return !this.isForServer() && this.group.perMode();
+	/** Whether it matters in every combat mode. Then the config screen only offers it for all of them together. */
+	public boolean isGlobal() {
+		return this.isForServer() || this.group.modes().length == 0 && this.setting.modes().length == 0;
 	}
 
 	/** Whether it makes any difference in this combat mode. */
@@ -78,7 +78,7 @@ public final class SettingInfo {
 			return place.equals(ConfigEditor.Place.EVERYWHERE);
 		}
 
-		return place.mode().equals(Profiles.ALL) || this.isPerMode() && this.matters(place.mode());
+		return place.mode().equals(Profiles.ALL) || !this.isGlobal() && this.matters(place.mode());
 	}
 
 	public boolean isSwitch() {

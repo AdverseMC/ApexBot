@@ -25,7 +25,7 @@ import org.joml.Vector2i;
 import org.joml.Vector2ic;
 import org.jspecify.annotations.Nullable;
 
-/** The settings on the {@link ConfigScreen}, under the name of their category. */
+/** The settings on the {@link ConfigScreen}, under their headings. */
 final class SettingList extends DrawnList {
 	private static final int ROW_HEIGHT = 24;
 	private static final int MAX_ROW_WIDTH = 400;
@@ -71,7 +71,7 @@ final class SettingList extends DrawnList {
 		}
 
 		if (settings.isEmpty()) {
-			this.addEntry(new TextRow(Component.literal("Nothing here for this mode, difficulty, category and search")));
+			this.addEntry(new TextRow(Component.literal("Nothing here for this mode, difficulty and search")));
 		}
 
 		// The first one in view that is still there keeps its place
@@ -83,7 +83,9 @@ final class SettingList extends DrawnList {
 			}
 		}
 
-		this.setScrollAmount(scroll);
+		// With nothing in common, such as another mode, there is no place to keep
+		boolean isNew = before.stream().noneMatch(row -> row instanceof SettingRow setting && this.indexOf(setting.setting) >= 0);
+		this.setScrollAmount(isNew ? 0.0 : scroll);
 	}
 
 	private int indexOf(final SettingInfo setting) {

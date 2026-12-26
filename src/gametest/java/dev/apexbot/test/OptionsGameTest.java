@@ -138,7 +138,7 @@ public final class OptionsGameTest {
 	}
 
 	private static List<SettingInfo> options(final ConfigEditor editor, final String mode) {
-		return editor.settings().stream().filter(setting -> setting.belongsTo(new Place(mode, ConfigEditor.ALL))).toList();
+		return editor.settings().stream().filter(setting -> !setting.isForServer() && (setting.isGlobal() || setting.belongsTo(new Place(mode, ConfigEditor.ALL)))).toList();
 	}
 
 	/** @param position 0 is the lowest, 1 the highest */

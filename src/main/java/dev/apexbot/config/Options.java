@@ -4,16 +4,16 @@ package dev.apexbot.config;
  * What players can change about how bots fight, for each combat mode and difficulty. No value that is allowed here can break a bot.
  *
  * <p>One with a {@link Dial} moves all the numbers in {@link Tuning} that belong together. The others set the field of the same name
- * in {@link Tuning}, percentages as a part of 1. The defaults come from {@code profiles.json}, so there are none here.
+ * in {@link Tuning}, percentages as a part of 1. Those without {@code modes} matter in every mode, and are under Global on the config screen. The defaults come from {@code profiles.json}, so there are none here.
  */
 public final class Options {
-	@Group(value = "Changing styles", perMode = false)
+	@Group("Changing styles")
 	@Setting(label = "Style change speed", value = "How fast it changes to another combat mode", max = 100, unit = Unit.PERCENT,
 		effect = "Higher: shorter pauses between styles.")
 	@Dial("modeDelay")
 	public int styleSpeed;
-	@Setting(label = "Taught move frequency", value = "How often it uses the moves you have taught it", max = 100, unit = Unit.PERCENT,
-		effect = "Higher: uses them more often.")
+	@Setting(label = "Taught move frequency", value = "How soon it uses a move you have taught it again. This is not a chance", max = 100, unit = Unit.PERCENT,
+		effect = "Higher: shorter pauses between two moves, about 15 seconds at 25 and 4 at 100. In between, it fights normally.")
 	@Dial("taughtMoveCd")
 	public int taughtMoveFrequency;
 
@@ -27,14 +27,14 @@ public final class Options {
 	@Dial({"aimSpeed", "aimJitter", "reach"})
 	public int aim;
 	@Setting(label = "Critical hits", modes = {"diamond_smp", "mace", "sword"}, value = "How often it jumps for critical hits, and how fast they follow each other", max = 100, unit = Unit.PERCENT,
-		effect = "0: never. 100: with every hit it can. Does nothing while Combos are on.")
+		effect = "0: never. 100: with every hit it can. In sword mode, does nothing while Combos are on.")
 	@Dial({"critChance", "critChain", "critJumpCdFar", "critJumpCdNear"})
 	public int criticalHits;
 	@Setting(label = "Shield breaking speed", value = "How fast and how often it breaks a shield with its axe", max = 100, unit = Unit.PERCENT,
 		effect = "Higher: your shield protects you less.")
 	@Dial({"axeSwapDelay", "axeLockout", "hitCheck"})
 	public int shieldBreaking;
-	@Setting(label = "Combos", modes = {"diamond_smp", "mace", "sword"}, value = "Keeps knocking the target back with sprint hits, instead of critical hits",
+	@Setting(label = "Combos", modes = "sword", value = "Keeps knocking the target back with sprint hits, instead of critical hits",
 		effect = "The gamerule combo overrides this, unless it is auto.")
 	public boolean comboByDefault;
 	@Setting(label = "Time with one target", value = "How long it stays with one target before it picks the closest", min = 20, max = 600, unit = Unit.TICKS,

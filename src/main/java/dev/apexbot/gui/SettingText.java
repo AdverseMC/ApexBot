@@ -38,10 +38,12 @@ final class SettingText {
 	static List<Component> tooltip(final ConfigEditor editor, final SettingInfo setting, final Place place, final boolean isWrong) {
 		List<Component> lines = new ArrayList<>();
 		if (editor.own(setting, place) == null && isMixed(editor.values(setting, place))) {
-			boolean needsMode = setting.isPerMode() && place.mode().equals(ConfigEditor.ALL);
+			boolean needsMode = !setting.isGlobal() && place.mode().equals(ConfigEditor.ALL);
 			boolean needsDifficulty = place.difficulty().equals(ConfigEditor.ALL);
 			String choose = needsMode && needsDifficulty ? "a mode and difficulty" : needsMode ? "a mode" : "a difficulty";
-			lines.add(Component.literal("Mixed: select " + choose + " at the top to see and change a single value."));
+			lines.add(Component.literal(needsMode || needsDifficulty
+				? "Mixed: select " + choose + " at the top to see and change a single value."
+				: "Mixed: not all combat modes have the same value."));
 			lines.add(warning("Warning: changing it here replaces all the different values with one."));
 			lines.add(Component.empty());
 		}

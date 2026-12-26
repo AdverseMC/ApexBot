@@ -246,13 +246,13 @@ public final class ConfigGameTest {
 	@GameTest
 	public void theEditorWritesWhatTheModReads(final GameTestHelper helper) throws IOException {
 		Path folder = folder();
-		Files.writeString(folder.resolve("config.json"), "{\"_note\": \"mine\", \"tuning\": {\"sword\": {\"hard\": {\"eat_hp\": 3, \"typo\": 1}}}}");
+		Files.writeString(folder.resolve("config.json"), "{\"_note\": \"mine\", \"tuning\": {\"sword\": {\"hard\": {\"block_chance\": 3, \"typo\": 1}}}}");
 		ConfigEditor editor = new ConfigEditor(folder);
-		SettingInfo eatHp = setting(editor, "eat_hp");
+		SettingInfo blockChance = setting(editor, "block_chance");
 		SettingInfo safeDistance = setting(editor, "cp_min_self");
 		SettingInfo attackSpeed = setting(editor, "attack_speed");
-		editor.set(eatHp, Place.EVERYWHERE, " 7.0 ");
-		helper.assertValueEqual(editor.exceptions(eatHp, Place.EVERYWHERE), Map.of(new Place("sword", "hard"), "3"), "exceptions");
+		editor.set(blockChance, Place.EVERYWHERE, " 7.0 ");
+		helper.assertValueEqual(editor.exceptions(blockChance, Place.EVERYWHERE), Map.of(new Place("sword", "hard"), "3"), "exceptions");
 		editor.set(safeDistance, new Place("cpvp", ConfigEditor.ALL), "2.25");
 		editor.set(setting(editor, "look_up_skins"), Place.EVERYWHERE, "false");
 		// What it is anyway does not belong in the file
@@ -270,8 +270,8 @@ public final class ConfigGameTest {
 		helper.assertTrue(editor.hasUnsavedChanges() && editor.save() && !editor.hasUnsavedChanges(), "saving");
 		Config config = new Config(folder);
 		helper.assertValueEqual(config.problems().size(), 1, "problems, the typo that was there");
-		helper.assertValueEqual(config.profiles().get("cpvp", "easy").eatHp, 7.0, "everywhere");
-		helper.assertValueEqual(config.profiles().get("sword", "hard").eatHp, 3.0, "the exception");
+		helper.assertValueEqual(config.profiles().get("mace", "easy").blockChance, 0.07, "everywhere");
+		helper.assertValueEqual(config.profiles().get("sword", "hard").blockChance, 0.03, "the exception");
 		helper.assertValueEqual(config.profiles().get("cpvp", "hard").cpMinSelf, 2.25, "for a mode");
 		helper.assertTrue(!config.server().lookUpSkins, "server setting");
 		helper.assertTrue(Files.readString(folder.resolve("config.json")).contains("mine"), "lost a comment");
@@ -282,7 +282,7 @@ public final class ConfigGameTest {
 		Files.writeString(folder.resolve("config.json"), "{ broken");
 		ConfigEditor broken = new ConfigEditor(folder);
 		helper.assertTrue(broken.problem() != null, "no problem");
-		broken.set(eatHp, Place.EVERYWHERE, "5");
+		broken.set(blockChance, Place.EVERYWHERE, "5");
 		helper.assertTrue(broken.save(), "saving over a broken file");
 		try (Stream<Path> files = Files.list(folder)) {
 			helper.assertTrue(files.anyMatch(file -> file.getFileName().toString().contains(".broken-")), "no copy of the broken file");
@@ -346,22 +346,38 @@ public final class ConfigGameTest {
 
 		helper.succeed();
 	}
+
+	/** A mode shows only what is special about it. Everything else is global. */
+	@GameTest
+	public void modesShowOnlyWhatMatters(final GameTestHelper helper) throws IOException {
+		ConfigEditor editor = new ConfigEditor(folder());
+		Place crystal = new Place("cpvp", ConfigEditor.ALL);
+		Set<String> shown = editor.settings().stream().filter(setting -> setting.belongsTo(crystal)).map(SettingInfo::name).collect(Collectors.toSet());
+		helper.assertValueEqual(shown, Set.of("totem_speed", "cp_min_self", "crystal_speed", "anchor_speed", "slow_falling_arrows"), "for crystals");
+		for (SettingInfo setting : editor.settings()) {
+			long modes = editor.modes().stream().filter(mode -> setting.belongsTo(new Place(mode, ConfigEditor.ALL))).count();
+			helper.assertTrue(setting.isGlobal() == (modes == 0) && modes < editor.modes().size(), setting.name() + " is shown for " + modes + " modes");
+		}
+
+		helper.succeed();
+	}
+
 	@GameTest
 	public void theEditorAgreesWithTheModAboutWhatWins(final GameTestHelper helper) throws IOException {
 		Path folder = folder();
 		ConfigEditor editor = new ConfigEditor(folder);
-		SettingInfo eatHp = setting(editor, "eat_hp");
+		SettingInfo blockChance = setting(editor, "block_chance");
 		Place allHard = new Place(ConfigEditor.ALL, "hard");
 		Place sword = new Place("sword", ConfigEditor.ALL);
-		editor.set(eatHp, Place.EVERYWHERE, "1");
-		editor.set(eatHp, allHard, "2");
-		editor.set(eatHp, sword, "3");
-		editor.set(eatHp, new Place("sword", "easy"), "4");
-		helper.assertValueEqual(editor.exceptions(eatHp, allHard), Map.of(sword, "3"), "what wins over a difficulty of all modes");
-		helper.assertValueEqual(editor.exceptions(eatHp, sword), Map.of(new Place("sword", "easy"), "4"), "what wins over a mode");
-		helper.assertValueEqual(editor.exceptions(eatHp, Place.EVERYWHERE).size(), 3, "what wins over all");
+		editor.set(blockChance, Place.EVERYWHERE, "1");
+		editor.set(blockChance, allHard, "2");
+		editor.set(blockChance, sword, "3");
+		editor.set(blockChance, new Place("sword", "easy"), "4");
+		helper.assertValueEqual(editor.exceptions(blockChance, allHard), Map.of(sword, "3"), "what wins over a difficulty of all modes");
+		helper.assertValueEqual(editor.exceptions(blockChance, sword), Map.of(new Place("sword", "easy"), "4"), "what wins over a mode");
+		helper.assertValueEqual(editor.exceptions(blockChance, Place.EVERYWHERE).size(), 3, "what wins over all");
 
-		// Changing styles depends on the difficulty only, and what was set for one mode anyway goes away
+		// What matters in every mode depends on the difficulty only, and what was set for one mode anyway goes away
 		SettingInfo modeDelay = setting(editor, "style_speed");
 		Place allEasy = new Place(ConfigEditor.ALL, "easy");
 		helper.assertValueEqual(Set.copyOf(editor.defaults(modeDelay, allEasy).values()), Set.of("25"), "the same for all modes");
@@ -373,7 +389,7 @@ public final class ConfigGameTest {
 		helper.assertTrue(editor.save(), "saving");
 		Config config = new Config(folder);
 		helper.assertTrue(config.problems().isEmpty(), "problems: " + config.problems());
-		for (SettingInfo setting : List.of(eatHp, modeDelay)) {
+		for (SettingInfo setting : List.of(blockChance, modeDelay)) {
 			for (Map.Entry<Place, String> value : editor.values(setting, Place.EVERYWHERE).entrySet()) {
 				String used = config.values(setting.name()).get(value.getKey().mode() + " " + value.getKey().difficulty());
 				helper.assertValueEqual(Double.parseDouble(used), Double.parseDouble(value.getValue()), setting.name() + " for " + value.getKey());

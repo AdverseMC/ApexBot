@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -80,11 +81,14 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 
 		// A mode, a difficulty, a number typed in
 		this.click(context, this.button(context, "Mode: All"));
+		context.takeScreenshot("config-global");
+		check(labels(context).contains("Retreat below") && !labels(context).contains("Crystal speed"), "global shows " + labels(context));
+		this.click(context, this.button(context, "Mode: Global"));
 		this.click(context, this.button(context, "Difficulty: All"));
 		String mode = this.button(context, "Mode: ").text();
 		String difficulty = this.button(context, "Difficulty: ").text();
 		check(!mode.endsWith("All") && difficulty.endsWith("Easy"), "chose " + mode + ", " + difficulty);
-		Spot box = this.row(context, "Attack speed", EditBox.class);
+		Spot box = this.row(context, "Repot speed", EditBox.class);
 		check(box.text().equals("25"), "shows " + box.text() + " for easy");
 		this.type(context, box, "30");
 		context.takeScreenshot("config-typed");
@@ -94,11 +98,11 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 		check(!this.button(context, "Save").active(), "can save a mistake");
 		this.type(context, box, "101");
 		check(!this.button(context, "Save").active(), "can save more than 100 %");
-		this.click(context, this.row(context, "Attack speed", Button.class));
-		check(this.row(context, "Attack speed", EditBox.class).text().equals("25"), "did not reset");
-		Spot whole = this.row(context, "Attack speed", AbstractSliderButton.class);
+		this.click(context, this.row(context, "Repot speed", Button.class));
+		check(this.row(context, "Repot speed", EditBox.class).text().equals("25"), "did not reset");
+		Spot whole = this.row(context, "Repot speed", AbstractSliderButton.class);
 		this.click(context, new Spot(whole.x() + whole.width() / 2.0 - 1, whole.y(), whole.width(), "", true));
-		check(this.row(context, "Attack speed", EditBox.class).text().equals("100"), "the slider ends at " + this.row(context, "Attack speed", EditBox.class).text());
+		check(this.row(context, "Repot speed", EditBox.class).text().equals("100"), "the slider ends at " + this.row(context, "Repot speed", EditBox.class).text());
 		this.type(context, box, "30");
 
 		// A slider, all the way to the left, and single steps with the arrow keys
@@ -126,18 +130,18 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		check(context.computeOnClient(client -> client.gui.screen() instanceof ConfirmScreen), "left without a question");
 		this.click(context, this.button(context, "No"));
-		check(this.row(context, "Attack speed", EditBox.class).text().equals("30"), "lost the changes");
+		check(this.row(context, "Repot speed", EditBox.class).text().equals("30"), "lost the changes");
 		this.click(context, this.button(context, "Save"));
 		check(context.computeOnClient(client -> client.gui.screen() instanceof ConfigScreen) && !this.button(context, "Save").active(), "closed, or not saved");
 		this.click(context, this.button(context, "Done"));
 		check(context.computeOnClient(client -> client.gui.screen() instanceof TitleScreen), "did not close");
 		JsonObject level = JsonParser.parseString(Files.readString(FILE)).getAsJsonObject().getAsJsonObject("tuning")
 			.entrySet().stream().filter(entry -> !entry.getKey().equals("all")).map(entry -> entry.getValue().getAsJsonObject().getAsJsonObject("easy")).filter(easy -> easy.size() > 0).findFirst().orElseThrow();
-		check(level.size() == 2 && level.get("attack_speed").getAsInt() == 30 && level.get("critical_hits").getAsDouble() == stepped, "saved " + level);
+		check(level.size() == 2 && level.get("repot_speed").getAsInt() == 30 && level.get("critical_hits").getAsDouble() == stepped, "saved " + level);
 
 		// All modes at once, with the exception made above
 		this.open(context);
-		Spot mixed = this.row(context, "Attack speed", EditBox.class);
+		Spot mixed = this.row(context, "Repot speed", EditBox.class);
 		check(mixed.text().isEmpty(), "shows " + mixed.text() + " although it differs");
 		this.moveTo(context, new Spot(20 + context.computeOnClient(client -> client.gui.screen().width) * 0.1, mixed.y(), 0, "", true));
 		context.waitTicks(3);
@@ -147,7 +151,7 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 		this.click(context, this.button(context, "Yes"));
 		check(!this.button(context, "Reset all").active(), "something is left");
 		this.click(context, this.button(context, "Save"));
-		check(!Files.readString(FILE).contains("attack_speed"), "still in the file");
+		check(!Files.readString(FILE).contains("repot_speed"), "still in the file");
 
 		// The list stays where it is, although the server settings at the top come and go
 		this.open(context);
@@ -158,8 +162,12 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 			check(after.y() == before.y(), "after " + next + " the list moved from " + before.y() + " to " + after.y());
 		}
 
-		this.click(context, this.button(context, "Category: All"));
-		check(context.computeOnClient(client -> list(client.gui.screen()).scrollAmount()) == 0.0, "another category does not start at the top");
+		while (!this.button(context, "Mode: ").text().endsWith("Crystal")) {
+			this.click(context, this.button(context, "Mode: "));
+		}
+
+		context.takeScreenshot("config-crystal");
+		check(labels(context).equals(List.of("Totem speed", "Safe distance from explosions", "Crystal speed", "Anchor speed", "Slow falling arrows")), "crystal shows " + labels(context));
 
 		// One difficulty of all modes
 		this.open(context);
@@ -185,10 +193,6 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 			context.waitFor(client -> client.level.players().size() == 2, 600);
 			this.open(context);
 			context.takeScreenshot("config-in-world");
-			this.click(context, this.button(context, "Category: All"));
-			this.click(context, this.button(context, "Category: Server"));
-			context.takeScreenshot("config-category");
-			this.open(context);
 			this.type(context, this.row(context, "Safe distance from explosions", EditBox.class), "2.2");
 			this.click(context, this.button(context, "Save"));
 			context.waitTicks(5);
@@ -286,6 +290,12 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 		});
 		context.waitTicks(2);
 		return this.spot(context, label, type);
+	}
+
+	/** Of all settings in the list. */
+	private static List<String> labels(final ClientGameTestContext context) {
+		return context.computeOnClient(client -> list(client.gui.screen()).children().stream()
+			.map(row -> find(row, EditBox.class)).filter(Objects::nonNull).map(box -> box.getMessage().getString()).toList());
 	}
 
 	/** The same without scrolling. */
