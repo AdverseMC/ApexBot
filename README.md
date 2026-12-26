@@ -6,7 +6,7 @@ Minecraft checks whether the server is full, and a class tweaker of a few lines,
 
 Bots fight in five modes: sword, diamond SMP, mace, crystal and TNT minecart. They choose by
 their items, and with items for several modes they mix them in one fight. Kits, teams, settings and the bots
-themselves survive restarts, and every number of the AI can be changed on a settings screen or in a config file.
+themselves survive restarts, and how they fight can be changed on a settings screen or in a config file.
 
 The original version, a script for Carpet Mod also made by AdverseYT, is in [carpet-script](carpet-script). You don't need it to use the mod.
 
@@ -36,7 +36,7 @@ The mod comes without kits. Put on what a bot should have, then:
 | `/apexbot help [command]` | All commands of the mod. With a command, such as `/apexbot help team`: everything it can do |
 | `/apexbot spawn <name>` | Spawns a bot on the block you look at, with the skin of the account of that name, and the name as its owner writes it: `dream` becomes `Dream`. Replaces a bot of that name. Upper and lower case do not matter in any command |
 | `/apexbot mass_spawn <number_of_bots>` | Spawns up to 1000 bots in a square around you, one on each block, with the names and skins of random Minecraft accounts. Nothing is left of them once they die or are removed |
-| `/apexbot start <bot> <targets>` | Fights the targets one after the other, nearest first (`focus_time`, `focus_dist`) |
+| `/apexbot start <bot> <targets>` | Fights the targets one after the other, nearest first (`focus_time` is how long it stays with one) |
 | `/apexbot stop [bots]`, `kill [bots]` | Without names: all bots that can fight, so not those from `/bot spawn`. `kill` also forgets the bot's settings |
 | `/apexbot difficulty <easy\|medium\|hard\|extreme> <bots>`, `difficulty list` | |
 | `/apexbot combat_mode <auto\|sword\|diamond_smp\|mace\|cpvp\|tnt_minecart> <bots>` | `auto` is the default: the bot goes by its items, see [below](#combat-mode-auto). Any other mode stays, whatever the bot is given |
@@ -138,7 +138,7 @@ A move, for example: stand where you would begin, look at the spot for your oppo
 
 - **Moves** should be short, a combo of 2 to 10 seconds. Bots keep the order and the rhythm, but aim at their own opponent, come closer if they are too far away, and wait with
   a hit until it can land. They begin only if the distance is about right and they have the items. An item can be replaced by one of its kind, such as another sword.
-  Moves that hurt somebody are used more often. `taught_move_cd` is the pause between two, and the gamerule `taught_moves` turns them off.
+  Moves that hurt somebody are used more often. `taught_move_frequency` says how often, and the gamerule `taught_moves` turns them off.
 - **When something goes wrong** in a move, the bot does that part again, up to three times: it flies another round if the spear missed, puts the anchor down again if it was blown up,
   or jumps again. If that does not help, it goes on without that part, and gives up only if nothing after it makes sense.
 - **With an elytra**, bots do not repeat the keys, because fireworks burn for a random time. They fly the recorded way out, and aim at the opponent on the way in.
@@ -148,9 +148,19 @@ A move, for example: stand where you would begin, look at the spot for your oppo
 
 Each difficulty is better than the one before it. **Easy** bots hit slowly, miss often, strafe in long predictable circles, react late to
 shields and dives, hide behind their own shield a lot, eat late, and flee early. **Extreme** bots hit at full charge, hardly ever miss, go for a critical hit every time and
-jump for the next one as soon as they land (`crit_chain`; **hard** bots do that less often),
+jump for the next one as soon as they land (**hard** bots do that less often),
 change direction constantly, react at once, rarely block (`block_chance`), and keep attacking after a totem saved them (`fight_with_totem`), as **hard** ones do too. More haste is not always better: a sword hit before 12 ticks is weak, and
 mace bots that dive without a pause lose to those that also use their sword.
+
+### Speeds instead of single numbers
+
+What belongs together is one setting: `Anchor speed` moves the time between placing, charging and blowing up an anchor and the pause before the
+next one. Such a setting goes from 0 to 100. Easy bots have 25, medium 50, hard 75 and extreme 100, and 0 is slower than easy. In between, all the
+numbers behind it are in between as well, so they always fit together, and no value can break a bot. An easy bot with a crystal speed of 100 is as fast with
+crystals as an extreme one, and still easy in everything else.
+
+Others have a unit of their own, such as the health below which a bot eats, or the durability below which it repairs its armor. They only go as far as
+bots still fight sensibly. What always has to be the same, such as the time to eat an apple or from a jump to its critical hit, cannot be changed.
 
 ### The settings screen
 
@@ -158,7 +168,8 @@ With [Mod Menu](https://modrinth.com/mod/modmenu) installed: Mods, ApexBot, and 
 
 - **Mode** and **Difficulty** choose what you change, also one difficulty of all modes. A value for one mode and difficulty wins over one for all. `Mixed` means that the
   value now differs between them; setting one there makes it the same for all that have no value of their own.
-- **Sliders** end where vanilla Minecraft does, such as at 20 health, or for times, where more makes no sense. The box next to one also takes higher numbers. They turn red, but can be saved. What the mod cannot use at all, such as -1 or a chance above 1, is red too and cannot be saved. With the slider selected, the arrow keys move it in single steps.
+- **Sliders** have a box next to them to type a number. What is not allowed, such as -1 or a speed above 100, turns red and cannot be saved. Only the settings for the server as a whole also take higher numbers than their sliders, in red as a warning. With the slider selected, the arrow keys move it in single steps.
+- Only what makes a difference in a mode is shown for it: `Elytra mace speed` for mace, `Crystal speed` for crystals.
 - **Hover** over a setting to see what it does, what higher and lower values change, and the default. For `Mixed` ones, a warning comes first.
 - **Reset** puts one setting back, **Reset all** everything, for all modes and difficulties. Nothing is written before **Save**, which leaves the screen open. In an open world, bots use the new values at once.
 
@@ -178,10 +189,10 @@ Without the mod in your game, edit the file on the server and run `/apexbot conf
 {
   "server": { "look_up_skins": false },
   "tuning": {
-    "all": { "reach": 2.9, "easy": { "mode_delay": 30 } },
+    "all": { "repot_speed": 80, "easy": { "style_speed": 10 } },
     "sword": {
       "all": { "eat_hp": 12 },
-      "hard": { "crit_chance": 0.5, "sword_cd": 15 }
+      "hard": { "critical_hits": 50, "attack_speed": 60 }
     }
   }
 }
@@ -243,9 +254,11 @@ and line of sight, and either side can be replaced without touching the other:
 
 - **Another physics backend:** implement `BotBackend`, and create it in the constructor of `ApexBots`.
 - **Another AI, or a new combat mode:** write a `Brain`, name it in `CombatMode`, add its numbers to
-  `resources/apexbot/profiles.json`, and what items it needs to `Arsenal`. `Director` then mixes it with the others.
-- **A new setting:** add a field with `@Setting` to `Tuning` or `ServerSettings`. It is then in the config, the defaults file,
-  the command and the settings screen. `@Group` on a field starts a new category there (`perMode = false` if it should not differ between combat modes), and `slider` is where its slider ends.
+  `resources/apexbot/profiles.json`, `slowest` included, and what items it needs to `Arsenal`. `Director` then mixes it with the others.
+- **A new number for the AI:** add a field to `Tuning`, with other values for some difficulties in `profiles.json`. Players do not see it.
+- **A new setting:** add a field with `@Setting` to `Options` or `ServerSettings`. It is then in the config, the defaults file,
+  the command and the settings screen. With `@Dial`, it goes from 0 to 100 and moves the fields of `Tuning` named there, along the difficulties in
+  `profiles.json` (`Ladder` does that; `slowest` there is what 0 means). Without, it sets the field of the same name. `@Group` on a field starts a new category (`perMode = false` if it should not differ between combat modes).
 
 ### Combat mode auto
 
@@ -266,7 +279,7 @@ turns, along with `diamond_smp` or `sword`. Each turn is a few attacks. What com
 - **What goes well together:** a minecart after the sword, crystals after the mace, the mace after crystals.
 - **Variety:** whatever has not been used for longest.
 
-Changing modes takes `mode_delay` ticks, 20 on easy and 4 on extreme, in which the bot only moves. The next attack also waits until the target
+Changing modes takes 20 ticks on easy and 4 on extreme (`style_speed`), in which the bot only moves. The next attack also waits until the target
 can be hurt again. Nothing is ever interrupted for it: no jump, no meal, no half-built attack. A mode whose items have run out is given up after three seconds.
 `Director` only swaps the `Brain`, and knows nothing about how any of them fights.
 
@@ -276,7 +289,7 @@ can be hurt again. Nothing is ever interrupted for it: no jump, no meal, no half
 cobwebs, repairing armor, cobweb and pearl retreats, totem, bracing against dives, potions, golden apples, chasing with
 pearls, opening up webbed targets, and finally `Melee`, the fight itself.
 
-A bot stays with its target for `focus_time` ticks, or until that one dies or is further away than `focus_dist`, and then goes for whoever is
+A bot stays with its target for `focus_time` ticks, or until that one dies or is more than 6 blocks away (32 for mace), and then goes for whoever is
 closest. `WebEscape` pours water on top of cobwebs at the feet, even if the bot only touches a corner, steps away from those beside its head, and washes
 away the ones it is inside of. Where water evaporates, it steps away from all of them. If that fails, it tries another way: water on the web's side or top, or a pearl.
 
@@ -286,7 +299,7 @@ two ways up an elytra with fireworks, or wind charges. Potions are thrown first.
 tick before the mace; a smash that a shield blocks does not launch the bot. If everyone is dead, or you stop it in the air, it glides down.
 After a wind burst, it opens the elytra as soon as it stops rising and dives back down with a firework. Among three or more enemies, it attacks
 again rather than eating or blocking. Below `retreat_hp`, it uses a wind charge at its feet and throws a pearl away from everyone.
-It rarely chases with pearls while it has an elytra and fireworks (`pearl_chase_chance`).
+It rarely chases with pearls while it has an elytra and fireworks.
 With a **spear that has Lunge**, it also gets to targets 4 to 13 blocks away with only a wind charge: up, a stab with the spear that throws it
 at the target, and down with the mace. `mace_lunge_chance` says how often, if there is another way too. The lunge needs more than six points of food, like for players.
 
@@ -304,7 +317,7 @@ where there is room for one, which on flat ground is rare. In between the bot us
 and throws pearls, also to try from another side after 15 seconds without a good place. It needs rails, TNT minecarts, arrows
 and a Flame bow; for the crossbow also flint and steel and logs. `Restock` gets away when supplies run low, puts down a shulker box from the
 inventory, takes what is needed, breaks the box and picks it up again. The gamerules `xbow` and `restock` turn off
-the crossbow and that, and `tm_cart_cd`, `tm_xbow`, `tm_xbow_cd` and `tm_chase_cd` in the config set how often things happen.
+the crossbow and that, and `minecart_speed` and `pearl_chasing` in the config set how often things happen.
 
 **Parkour** works in every mode, and is part of finding a way: if the shortest or only way to the target has gaps, the bot jumps over them.
 It can jump up to 4 blocks far, diagonally, one block up (then up to 3 blocks far) and three down, and around a wall 1 or 2 blocks long that stands in the
@@ -327,7 +340,7 @@ are left out by `ENOUGH_STARTS`. That is where neos around a wall 3 blocks long 
 at all, it builds one with blocks from the inventory: a pillar under its feet, or a bridge, sneaking backwards. It borrows the last
 hotbar slot for that and puts the item back. The gamerule `building` turns off pillars and bridges, `pathfinding` the ladders too. Which
 blocks it uses is in the item tag `apexbot:building_blocks`, which a data pack can change. `Junk` throws away one stack of useless items every
-`junk_delay` ticks during a fight, unless the gamerule `cleanup` is off. **It throws away everything the bots do not know how to use**, also when it came
+10 ticks during a fight, unless the gamerule `cleanup` is off. **It throws away everything the bots do not know how to use**, also when it came
 with a kit: food other than golden apples, empty shulker boxes, and spare armor without Mending. What a bot wears stays.
 
 `Orders` is what `/bot` tells a bot. For a bot without a brain (`ApexBot.hasBrain`), it is all that ever runs. It walks with the same `Footwork`, `Parkour` and `Climb` as the fighting modes. While it follows or goes somewhere, the
@@ -444,6 +457,9 @@ gradlew physicsTest      # Opens three game windows and compares a bot with a re
 ```
 
 The world of the server tests is kept between runs. If duels no longer end in time, delete `build/run/gameTest/world`: craters pile up in it. Even in a new one, about 2 in 100 minecart duels never end, because both bots are stuck at different depths of a crater. Then `minecartFightsEndWithAWinner` fails. Run it again before looking for a mistake.
+
+`OptionsGameTest` lets bots fight with every setting at its lowest, middle and highest, and with random mixtures. That is hundreds of fights: with the environment variable
+`APEXBOT_PART` set to `1/5`, it plays the first fifth of them. To run only some tests, set `JAVA_TOOL_OPTIONS` to `-Dfabric-api.gametest.filter=*:options_game_test_mace*`.
 
 `physicsTest` plays 74 scenarios. A real client and a bot get the same keys on identical courses, and their positions
 have to match to a millionth of a block in every tick, along with ground contact, sprinting, height, health and hunger.

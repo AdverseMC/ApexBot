@@ -25,6 +25,7 @@
 			"dev.apexbot.test.InvseeGameTest",
 			"dev.apexbot.test.SavingGameTest",
 			"dev.apexbot.test.ConfigGameTest",
+			"dev.apexbot.test.OptionsGameTest",
 			"dev.apexbot.test.HelpGameTest"
 		],
 		"fabric-client-gametest": [

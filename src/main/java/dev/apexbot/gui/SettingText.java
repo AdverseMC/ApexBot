@@ -48,6 +48,10 @@ final class SettingText {
 
 		lines.add(gray(setting.explanation() + "."));
 		lines.add(gray(setting.effect()));
+		if (setting.isDial()) {
+			lines.add(gray("25% is as good as easy, 50% medium, 75% hard, 100% extreme."));
+		}
+
 		lines.add(Component.empty());
 		if (isWrong) {
 			lines.add(warning("This has to be " + setting.allowed() + ", so it cannot be saved."));

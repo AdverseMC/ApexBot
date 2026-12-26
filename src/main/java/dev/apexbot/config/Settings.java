@@ -11,17 +11,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Moves values between JSON and the {@link Setting} fields of an object. */
+/** Moves values between JSON and the public fields of an object. In JSON, their names are in snake_case. */
 final class Settings {
 	private Settings() {
 	}
 
 	private static Map<String, Field> fields(final Class<?> type) {
 		Map<String, Field> fields = new LinkedHashMap<>();
-		for (Field field : type.getDeclaredFields()) {
-			if (field.isAnnotationPresent(Setting.class)) {
-				fields.put(field.getName().replaceAll("([A-Z])", "_$1").toLowerCase(Locale.ROOT), field);
-			}
+		for (Field field : type.getFields()) {
+			fields.put(field.getName().replaceAll("([A-Z])", "_$1").toLowerCase(Locale.ROOT), field);
 		}
 
 		return fields;
@@ -43,6 +41,7 @@ final class Settings {
 
 		return all;
 	}
+
 	/** Skips every value that is wrong, and says why in {@code problems}. */
 	static void apply(final Object target, final JsonObject json, final String where, final Collection<String> problems) {
 		Map<String, Field> fields = fields(target.getClass());
@@ -57,11 +56,9 @@ final class Settings {
 			}
 
 			try {
-				field.set(target, convert(value, field));
+				set(field, target, convert(value, field));
 			} catch (IllegalArgumentException e) {
 				problems.add(where + ": " + name + " must be " + e.getMessage() + ", not " + value);
-			} catch (IllegalAccessException e) {
-				throw new IllegalStateException(e);
 			}
 		});
 	}
@@ -77,12 +74,15 @@ final class Settings {
 			return value.getAsBoolean();
 		}
 
+		// Without limits for the numbers players never see
 		Setting setting = field.getAnnotation(Setting.class);
+		double min = setting != null ? setting.min() : 0.0;
+		double max = setting != null ? setting.max() : Setting.NO_MAX;
 		boolean whole = field.getType() == int.class;
 		double number = value.isNumber() ? value.getAsDouble() : Double.NaN;
 		// Written so that NaN fails too
-		if (!(number >= setting.min() && number <= setting.max()) || whole && number != Math.rint(number)) {
-			throw new IllegalArgumentException((whole ? "a whole number" : "a number") + " from " + trim(setting.min()) + " to " + trim(setting.max()));
+		if (!(number >= min && number <= max) || whole && number != Math.rint(number)) {
+			throw new IllegalArgumentException((whole ? "a whole number" : "a number") + " from " + trim(min) + " to " + trim(max));
 		}
 
 		if (whole) {
@@ -102,13 +102,22 @@ final class Settings {
 
 	static JsonObject toJson(final Object source) {
 		JsonObject json = new JsonObject();
-		fields(source.getClass()).forEach((name, field) -> json.add(name, get(field, source)));
+		fields(source.getClass()).forEach((name, field) -> json.add(name, get(field, source) instanceof Boolean value ? new JsonPrimitive(value) : new JsonPrimitive((Number)get(field, source))));
 		return json;
 	}
 
-	private static JsonPrimitive get(final Field field, final Object source) {
+	static Object get(final Field field, final Object source) {
 		try {
-			return field.get(source) instanceof Boolean value ? new JsonPrimitive(value) : new JsonPrimitive((Number)field.get(source));
+			return field.get(source);
+		} catch (IllegalAccessException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	/** Rounds if the field is a whole number. */
+	static void set(final Field field, final Object target, final Object value) {
+		try {
+			field.set(target, field.getType() == int.class ? (Object)(int)Math.round(((Number)value).doubleValue()) : value);
 		} catch (IllegalAccessException e) {
 			throw new IllegalStateException(e);
 		}

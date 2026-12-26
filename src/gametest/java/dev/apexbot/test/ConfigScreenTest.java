@@ -70,33 +70,39 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 		context.takeScreenshot("config-all");
 		check(!this.button(context, "Save").active() && !this.button(context, "Reset all").active(), "nothing to save or reset yet");
 
+		// Far too high for the server: can be saved, but the slider keeps its range
+		String budget = "Pathfinding budget per tick";
+		this.type(context, this.row(context, budget, EditBox.class), "100000");
+		context.takeScreenshot("config-too-high");
+		check(this.button(context, "Save").active(), "cannot save a high number");
+		this.click(context, this.row(context, budget, Button.class));
+		check(this.row(context, budget, EditBox.class).text().equals("6000") && !this.button(context, "Save").active(), "did not reset");
+
 		// A mode, a difficulty, a number typed in
 		this.click(context, this.button(context, "Mode: All"));
 		this.click(context, this.button(context, "Difficulty: All"));
 		String mode = this.button(context, "Mode: ").text();
 		String difficulty = this.button(context, "Difficulty: ").text();
 		check(!mode.endsWith("All") && difficulty.endsWith("Easy"), "chose " + mode + ", " + difficulty);
-		Spot box = this.row(context, "Time between sword hits", EditBox.class);
-		check(box.text().equals("26"), "shows " + box.text() + " for easy");
-		this.type(context, box, "25");
+		Spot box = this.row(context, "Attack speed", EditBox.class);
+		check(box.text().equals("25"), "shows " + box.text() + " for easy");
+		this.type(context, box, "30");
 		context.takeScreenshot("config-typed");
 		check(this.button(context, "Save").active(), "cannot save");
 		this.type(context, box, "2.5");
 		context.takeScreenshot("config-mistake");
 		check(!this.button(context, "Save").active(), "can save a mistake");
-		// Far too high: can be saved, but the slider keeps its range
-		this.type(context, box, "100000");
-		context.takeScreenshot("config-too-high");
-		check(this.button(context, "Save").active(), "cannot save a high number");
-		this.click(context, this.row(context, "Time between sword hits", Button.class));
-		check(this.row(context, "Time between sword hits", EditBox.class).text().equals("26"), "did not reset");
-		Spot whole = this.row(context, "Time between sword hits", AbstractSliderButton.class);
+		this.type(context, box, "101");
+		check(!this.button(context, "Save").active(), "can save more than 100 %");
+		this.click(context, this.row(context, "Attack speed", Button.class));
+		check(this.row(context, "Attack speed", EditBox.class).text().equals("25"), "did not reset");
+		Spot whole = this.row(context, "Attack speed", AbstractSliderButton.class);
 		this.click(context, new Spot(whole.x() + whole.width() / 2.0 - 1, whole.y(), whole.width(), "", true));
-		check(this.row(context, "Time between sword hits", EditBox.class).text().equals("40"), "the slider ends at " + this.row(context, "Time between sword hits", EditBox.class).text());
-		this.type(context, box, "25");
+		check(this.row(context, "Attack speed", EditBox.class).text().equals("100"), "the slider ends at " + this.row(context, "Attack speed", EditBox.class).text());
+		this.type(context, box, "30");
 
 		// A slider, all the way to the left, and single steps with the arrow keys
-		Spot slider = this.row(context, "Critical hit chance", AbstractSliderButton.class);
+		Spot slider = this.row(context, "Critical hits", AbstractSliderButton.class);
 		context.getInput().setCursorPos(slider.left() * scale(context), slider.y() * scale(context));
 		context.waitTicks(2);
 		Spot target = new Spot(slider.left() + slider.width() * 0.75, slider.y(), slider.width(), "", true);
@@ -108,30 +114,30 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 		context.takeScreenshot("config-slider");
 		context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
 		context.waitTick();
-		double dragged = Double.parseDouble(this.row(context, "Critical hit chance", EditBox.class).text());
-		check(dragged > 0.6 && dragged < 0.9, "the slider went to " + dragged);
+		double dragged = Double.parseDouble(this.row(context, "Critical hits", EditBox.class).text());
+		check(dragged > 60 && dragged < 90, "the slider went to " + dragged);
 		context.getInput().pressKey(InputConstants.KEY_RIGHT);
 		context.waitTick();
-		double stepped = Double.parseDouble(this.row(context, "Critical hit chance", EditBox.class).text());
-		check(Math.abs(stepped - dragged - 0.01) < 1.0E-6, "one step went from " + dragged + " to " + stepped);
+		double stepped = Double.parseDouble(this.row(context, "Critical hits", EditBox.class).text());
+		check(stepped - dragged == 1.0, "one step went from " + dragged + " to " + stepped);
 
 		// Leaving asks first, and saving writes only what was changed
 		context.getInput().pressKey(InputConstants.KEY_ESCAPE);
 		context.waitTicks(2);
 		check(context.computeOnClient(client -> client.gui.screen() instanceof ConfirmScreen), "left without a question");
 		this.click(context, this.button(context, "No"));
-		check(this.row(context, "Time between sword hits", EditBox.class).text().equals("25"), "lost the changes");
+		check(this.row(context, "Attack speed", EditBox.class).text().equals("30"), "lost the changes");
 		this.click(context, this.button(context, "Save"));
 		check(context.computeOnClient(client -> client.gui.screen() instanceof ConfigScreen) && !this.button(context, "Save").active(), "closed, or not saved");
 		this.click(context, this.button(context, "Done"));
 		check(context.computeOnClient(client -> client.gui.screen() instanceof TitleScreen), "did not close");
 		JsonObject level = JsonParser.parseString(Files.readString(FILE)).getAsJsonObject().getAsJsonObject("tuning")
 			.entrySet().stream().filter(entry -> !entry.getKey().equals("all")).map(entry -> entry.getValue().getAsJsonObject().getAsJsonObject("easy")).filter(easy -> easy.size() > 0).findFirst().orElseThrow();
-		check(level.size() == 2 && level.get("sword_cd").getAsInt() == 25 && level.get("crit_chance").getAsDouble() == stepped, "saved " + level);
+		check(level.size() == 2 && level.get("attack_speed").getAsInt() == 30 && level.get("critical_hits").getAsDouble() == stepped, "saved " + level);
 
 		// All modes at once, with the exception made above
 		this.open(context);
-		Spot mixed = this.row(context, "Time between sword hits", EditBox.class);
+		Spot mixed = this.row(context, "Attack speed", EditBox.class);
 		check(mixed.text().isEmpty(), "shows " + mixed.text() + " although it differs");
 		this.moveTo(context, new Spot(20 + context.computeOnClient(client -> client.gui.screen().width) * 0.1, mixed.y(), 0, "", true));
 		context.waitTicks(3);
@@ -141,14 +147,14 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 		this.click(context, this.button(context, "Yes"));
 		check(!this.button(context, "Reset all").active(), "something is left");
 		this.click(context, this.button(context, "Save"));
-		check(!Files.readString(FILE).contains("sword_cd"), "still in the file");
+		check(!Files.readString(FILE).contains("attack_speed"), "still in the file");
 
 		// The list stays where it is, although the server settings at the top come and go
 		this.open(context);
-		Spot before = this.row(context, "Pause between retreats", EditBox.class);
+		Spot before = this.row(context, "Retreat frequency", EditBox.class);
 		for (String next : List.of("Difficulty: All", "Difficulty: Easy", "Difficulty: Medium", "Mode: All", "Difficulty: Hard")) {
 			this.click(context, this.button(context, next));
-			Spot after = this.spot(context, "Pause between retreats", EditBox.class);
+			Spot after = this.spot(context, "Retreat frequency", EditBox.class);
 			check(after.y() == before.y(), "after " + next + " the list moved from " + before.y() + " to " + after.y());
 		}
 
@@ -157,15 +163,15 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 
 		// One difficulty of all modes
 		this.open(context);
-		check(this.row(context, "Time to change styles", EditBox.class).text().isEmpty(), "not mixed for all difficulties");
+		check(this.row(context, "Style change speed", EditBox.class).text().isEmpty(), "not mixed for all difficulties");
 		this.click(context, this.button(context, "Difficulty: All"));
-		Spot styles = this.row(context, "Time to change styles", EditBox.class);
-		check(styles.text().equals("20"), "shows " + styles.text() + " for easy");
+		Spot styles = this.row(context, "Style change speed", EditBox.class);
+		check(styles.text().equals("25"), "shows " + styles.text() + " for easy");
 		context.takeScreenshot("config-difficulty");
-		this.type(context, styles, "22");
+		this.type(context, styles, "30");
 		this.click(context, this.button(context, "Save"));
 		JsonObject all = JsonParser.parseString(Files.readString(FILE)).getAsJsonObject().getAsJsonObject("tuning").getAsJsonObject("all");
-		check(all.getAsJsonObject("easy").get("mode_delay").getAsInt() == 22, "saved " + all);
+		check(all.getAsJsonObject("easy").get("style_speed").getAsInt() == 30, "saved " + all);
 		this.open(context);
 		this.click(context, this.button(context, "Reset all"));
 		this.click(context, this.button(context, "Yes"));
@@ -182,11 +188,11 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 			this.click(context, this.button(context, "Category: All"));
 			this.click(context, this.button(context, "Category: Server"));
 			context.takeScreenshot("config-category");
-			this.click(context, this.button(context, "Category: "));
-			this.type(context, this.row(context, "Hit distance", EditBox.class), "2.2");
+			this.open(context);
+			this.type(context, this.row(context, "Safe distance from explosions", EditBox.class), "2.2");
 			this.click(context, this.button(context, "Save"));
 			context.waitTicks(5);
-			check(reach(world) == 2.2, "the bot does not use it");
+			check(safeDistance(world) == 2.2, "the bot does not use it");
 			context.runOnClient(client -> client.gui.setScreen(null));
 			this.withTheCommand(context, world);
 		}
@@ -197,7 +203,7 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 		this.runCommand(context);
 		context.waitFor(client -> client.gui.screen() instanceof ConfigScreen);
 		context.takeScreenshot("config-command");
-		Spot box = this.row(context, "Hit distance", EditBox.class);
+		Spot box = this.row(context, "Safe distance from explosions", EditBox.class);
 		check(box.text().equals("2.2"), "the server sent " + box.text());
 		// Twice, because the screen stays open
 		for (String value : List.of("2.3", "2.4")) {
@@ -205,7 +211,7 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 			this.click(context, this.button(context, "Save"));
 			context.waitTicks(10);
 			check(context.computeOnClient(client -> client.gui.screen() instanceof ConfigScreen) && !this.button(context, "Save").active(), "closed, or not saved: " + value);
-			check(reach(world) == Double.parseDouble(value), "the bot does not use what was sent: " + value);
+			check(safeDistance(world) == Double.parseDouble(value), "the bot does not use what was sent: " + value);
 		}
 
 		this.click(context, this.button(context, "Done"));
@@ -215,14 +221,14 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 		this.runCommand(context);
 		context.waitFor(client -> client.gui.screen() instanceof ConfigScreen);
 		Files.writeString(FILE, Files.readString(FILE).replace("2.4", "2.5"));
-		this.type(context, this.row(context, "Hit distance", EditBox.class), "2.6");
+		this.type(context, this.row(context, "Safe distance from explosions", EditBox.class), "2.6");
 		this.click(context, this.button(context, "Save"));
 		context.waitFor(client -> client.gui.screen() instanceof AlertScreen);
 		context.waitTicks(3);
 		context.takeScreenshot("config-refused");
-		check(Files.readString(FILE).contains("2.5") && reach(world) == 2.4, "overwrote it");
+		check(Files.readString(FILE).contains("2.5") && safeDistance(world) == 2.4, "overwrote it");
 		this.click(context, this.button(context, "Back"));
-		check(this.row(context, "Hit distance", EditBox.class).text().equals("2.6"), "lost what was typed");
+		check(this.row(context, "Safe distance from explosions", EditBox.class).text().equals("2.6"), "lost what was typed");
 		context.runOnClient(client -> client.gui.setScreen(null));
 
 		// As for somebody without the mod
@@ -238,8 +244,8 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 		context.runOnClient(client -> client.player.connection.sendCommand("apexbot config"));
 	}
 
-	private static double reach(final TestSingleplayerContext world) {
-		return world.getServer().computeOnServer(server -> ApexBots.of(server).manager().get("Tuned").tuning().reach);
+	private static double safeDistance(final TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> ApexBots.of(server).manager().get("Tuned").tuning().cpMinSelf);
 	}
 
 	private void open(final ClientGameTestContext context) {

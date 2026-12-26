@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** Everything about one {@link Setting} but its value. Values are handled as text here, the way people write them: "13", "0.5", "true". */
 public final class SettingInfo {
@@ -56,6 +57,11 @@ public final class SettingInfo {
 		return this.field.getDeclaringClass() == ServerSettings.class;
 	}
 
+	/** Whether it moves several numbers together, from slow to fast. */
+	public boolean isDial() {
+		return this.field.isAnnotationPresent(Dial.class);
+	}
+
 	/** Whether it is meant to differ between combat modes. */
 	public boolean isPerMode() {
 		return !this.isForServer() && this.group.perMode();
@@ -63,7 +69,7 @@ public final class SettingInfo {
 
 	/** Whether it makes any difference in this combat mode. */
 	boolean matters(final String mode) {
-		return this.group.modes().length == 0 || List.of(this.group.modes()).contains(mode);
+		return Stream.of(this.group.modes(), this.setting.modes()).allMatch(modes -> modes.length == 0 || List.of(modes).contains(mode));
 	}
 
 	/** Whether it makes sense to change it for this mode and difficulty. */

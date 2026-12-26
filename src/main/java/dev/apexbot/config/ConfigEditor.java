@@ -38,7 +38,7 @@ public final class ConfigEditor {
 	private final Profiles defaults = new Profiles(new JsonObject(), new LinkedHashSet<>());
 	/** What is built in, by mode and difficulty, and for the server under {@link Place#EVERYWHERE}. */
 	private final Map<Place, JsonObject> builtIn = new HashMap<>();
-	private final List<SettingInfo> settings = Stream.of(ServerSettings.class, Tuning.class).flatMap(type -> Settings.all(type).stream()).toList();
+	private final List<SettingInfo> settings = Stream.of(ServerSettings.class, Options.class).flatMap(type -> Settings.all(type).stream()).toList();
 	private JsonObject json;
 	private @Nullable String problem;
 	private Map<Key, String> saved;
@@ -65,7 +65,7 @@ public final class ConfigEditor {
 		this.builtIn.put(Place.EVERYWHERE, Settings.toJson(new ServerSettings()));
 		for (String mode : this.modes()) {
 			for (String level : this.difficulties()) {
-				this.builtIn.put(new Place(mode, level), Settings.toJson(this.defaults.get(mode, level)));
+				this.builtIn.put(new Place(mode, level), Settings.toJson(this.defaults.options(mode, level)));
 			}
 		}
 

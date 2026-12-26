@@ -79,7 +79,7 @@ public final class CombatGameTest {
 	}
 
 	/** So that nobody is knocked off. */
-	private static Vec3 walledArena(final GameTestHelper helper, final int x, final int size) {
+	static Vec3 walledArena(final GameTestHelper helper, final int x, final int size) {
 		fill(helper, new BlockPos(x, FLOOR + 1, Z), new BlockPos(x + size, FLOOR + 3, Z + size), Blocks.STONE);
 		fill(helper, new BlockPos(x + 1, FLOOR + 1, Z + 1), new BlockPos(x + size - 1, FLOOR + 3, Z + size - 1), Blocks.AIR);
 		return arena(helper, x, size);

@@ -70,7 +70,8 @@ final class Buffs {
 		}
 
 		if (this.bot.now() >= this.fetchAt) {
-			this.fetchAt = this.bot.now() + this.bot.tuning().refillInterval;
+			// Refilling the rest of the hotbar slowly must not hold up fast potions
+			this.fetchAt = this.bot.now() + Math.min(this.bot.tuning().refillInterval, this.bot.tuning().buffCd);
 			if (!this.isNeeded(this.bot.item(Hotbar.POTION))) {
 				int from = this.bot.find(this::isNeeded, Hotbar.MAIN_START, Hotbar.MAIN_END);
 				if (from >= 0) {

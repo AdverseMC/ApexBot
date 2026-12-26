@@ -20,13 +20,16 @@ import java.lang.annotation.Target;
 
 	Unit unit() default Unit.NONE;
 
+	/** The only combat modes it makes a difference in, if that is not the same for its whole {@link Group}. Empty for all. */
+	String[] modes() default {};
+
 	double min() default 0.0;
 
 	/** The mod refuses anything above this. */
 	double max() default NO_MAX;
 
 	/**
-	 * Where its slider ends: what vanilla Minecraft allows, such as 20 health, or for times, where more makes no sense. Higher numbers
+	 * Where its slider ends, if more than that makes no sense but is still allowed. Higher numbers
 	 * can still be typed in. Has to be given unless there is a {@link #max}.
 	 */
 	double slider() default NO_MAX;

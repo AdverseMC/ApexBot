@@ -99,7 +99,7 @@ public final class Config {
 	/** Every setting there is, with what it does. */
 	public static Map<String, String> explanations() {
 		Map<String, String> all = new LinkedHashMap<>(Settings.explanations(ServerSettings.class));
-		all.putAll(Settings.explanations(Tuning.class));
+		all.putAll(Settings.explanations(Options.class));
 		return all;
 	}
 
@@ -113,7 +113,7 @@ public final class Config {
 
 		for (String mode : this.profiles.modes()) {
 			for (String difficulty : this.profiles.difficulties()) {
-				value = Settings.toJson(this.profiles.get(mode, difficulty)).get(setting);
+				value = Settings.toJson(this.profiles.options(mode, difficulty)).get(setting);
 				if (value != null) {
 					values.put(mode + " " + difficulty, value.getAsString());
 				}
@@ -129,12 +129,16 @@ public final class Config {
 		JsonObject explanations = new JsonObject();
 		explanations().forEach(explanations::addProperty);
 		JsonObject tuning = new JsonObject();
-		tuning.add(Profiles.ALL, Settings.toJson(new Tuning()));
-		Profiles.builtIn().asMap().forEach(tuning::add);
+		Profiles profiles = new Profiles(new JsonObject(), new LinkedHashSet<>());
+		for (String mode : profiles.modes()) {
+			JsonObject levels = new JsonObject();
+			profiles.difficulties().forEach(level -> levels.add(level, Settings.toJson(profiles.options(mode, level))));
+			tuning.add(mode, levels);
+		}
 
 		JsonObject json = new JsonObject();
 		json.addProperty(HELP, "All settings and their defaults, to look up. Changes here do nothing: copy what you want to change to the same place in config.json. "
-			+ "Times are in ticks (20 per second), distances in blocks, health in half hearts.");
+			+ "Speeds and the like go from 0 to 100, where easy bots have 25, medium 50, hard 75 and extreme 100. Times are in ticks (20 per second), distances in blocks, health in half hearts.");
 		json.add(EXPLANATIONS, explanations);
 		json.add(SERVER, Settings.toJson(new ServerSettings()));
 		json.add(TUNING, tuning);

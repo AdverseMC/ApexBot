@@ -11,8 +11,8 @@ public enum Unit {
 	BLOCKS,
 	/** Half hearts. */
 	HEALTH,
-	/** From 0 to 1: a chance, or a part of something. */
-	SHARE;
+	/** From 0 to 100. */
+	PERCENT;
 
 	/** The number in words, such as "30 ticks (1.5 seconds)". */
 	public String describe(final String number) {
@@ -21,7 +21,7 @@ public enum Unit {
 			case TICKS -> number + " ticks (" + times(number, "0.05") + " seconds)";
 			case BLOCKS -> number + " blocks";
 			case HEALTH -> number + " health (" + times(number, "0.5") + " hearts)";
-			case SHARE -> number + " (" + times(number, "100") + "%)";
+			case PERCENT -> number + "%";
 		};
 	}
 
@@ -32,7 +32,7 @@ public enum Unit {
 			case TICKS -> times(number, "0.05") + " s";
 			case BLOCKS -> number + " blocks";
 			case HEALTH -> times(number, "0.5") + " hearts";
-			case SHARE -> times(number, "100") + "%";
+			case PERCENT -> number + "%";
 		};
 	}
 

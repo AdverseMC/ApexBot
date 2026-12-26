@@ -1,5 +1,6 @@
 package dev.apexbot.test;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.apexbot.ApexBots;
@@ -12,18 +13,25 @@ import dev.apexbot.config.ConfigEditor;
 import dev.apexbot.config.ConfigEditor.Key;
 import dev.apexbot.config.ConfigEditor.Place;
 import dev.apexbot.config.Gamerule;
+import dev.apexbot.config.Profiles;
 import dev.apexbot.config.SettingInfo;
+import dev.apexbot.config.Tuning;
 import dev.apexbot.network.ConfigPackets;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -123,7 +131,7 @@ public final class ConfigGameTest {
 		Config untouched = new Config(folder);
 		helper.assertTrue(untouched.problems().isEmpty(), "problems: " + untouched.problems());
 		JsonObject defaults = JsonParser.parseString(Files.readString(folder.resolve("config-defaults.json"))).getAsJsonObject();
-		helper.assertValueEqual(defaults.getAsJsonObject("tuning").getAsJsonObject("sword").getAsJsonObject("easy").get("sword_cd").getAsInt(), 26, "easy sword cooldown");
+		helper.assertValueEqual(defaults.getAsJsonObject("tuning").getAsJsonObject("sword").getAsJsonObject("easy").get("attack_speed").getAsInt(), 25, "easy attack speed");
 		for (var setting : Config.explanations().entrySet()) {
 			helper.assertTrue(setting.getValue().length() > 10, setting.getKey() + " is not explained");
 			helper.assertTrue(!untouched.values(setting.getKey()).isEmpty(), setting.getKey() + " has no value");
@@ -149,7 +157,7 @@ public final class ConfigGameTest {
 			{
 				"server": {"look_up_skins": false, "path_nodes_per_tick": 1234},
 				"tuning": {
-					"all": {"eat_hp": 1, "totem_hp": 1.5, "reach": 2, "hard": {"eat_hp": 5, "totem_hp": 7}},
+					"all": {"eat_hp": 1, "totem_hp": 3, "aim": 0, "hard": {"eat_hp": 5, "totem_hp": 7}},
 					"sword": {"all": {"eat_hp": 2}, "hard": {"eat_hp": 3, "combo_by_default": true}}
 				}
 			}""");
@@ -161,7 +169,7 @@ public final class ConfigGameTest {
 		helper.assertValueEqual(config.profiles().get("sword", "easy").eatHp, 2.0, "for a mode");
 		helper.assertValueEqual(config.profiles().get("sword", "hard").eatHp, 3.0, "for a mode and difficulty");
 		helper.assertTrue(config.profiles().get("sword", "hard").comboByDefault && !config.profiles().get("sword", "easy").comboByDefault, "a switch");
-		helper.assertValueEqual(config.profiles().get("sword", "hard").reach, 2.0, "beats what is built in for hard");
+		helper.assertValueEqual(config.profiles().get("sword", "hard").aimJitter, 1.6, "beats what is built in for hard");
 		helper.assertValueEqual(config.profiles().get("sword", "hard").critChance, 0.75, "not mentioned");
 		helper.succeed();
 	}
@@ -175,12 +183,12 @@ public final class ConfigGameTest {
 				"server": {"save_interval": 0, "look_around_ticks": "often"},
 				"tuning": {
 					"swrod": {},
-					"all": {"reech": 3, "strafe_extra_ticks": 0, "eat_cd": 2.5, "aim_speed": 7, "totem_hp": 5},
+					"all": {"sword_cd": 3, "strafing": -1, "eating_speed": 2.5, "aim": 101, "totem_hp": 5},
 					"sword": {"hrad": {}, "easy": 5, "medium": {"combo_by_default": 1}}
 				}
 			}""";
 		Config config = with(folder, text);
-		for (String mistake : List.of("severs", "save_interval", "look_around_ticks", "swrod", "reech", "strafe_extra_ticks", "eat_cd", "aim_speed", "hrad", "easy", "combo_by_default")) {
+		for (String mistake : List.of("severs", "save_interval", "look_around_ticks", "swrod", "sword_cd", "strafing", "eating_speed", "aim", "hrad", "easy", "combo_by_default")) {
 			helper.assertValueEqual(config.problems().stream().filter(problem -> problem.contains(" " + mistake) || problem.contains("." + mistake)).count(), 1L, "reports about " + mistake + " in " + config.problems());
 		}
 
@@ -221,7 +229,7 @@ public final class ConfigGameTest {
 			}
 
 			helper.assertTrue(slider.max().doubleValue() < 1_000_000.0, setting.name() + " has no end for its slider");
-			helper.assertTrue(!setting.isBeyondSlider(slider.value(1.0)) && setting.isBeyondSlider("999999"), setting.name() + " ends elsewhere");
+			helper.assertTrue(!setting.isBeyondSlider(slider.value(1.0)), setting.name() + " ends elsewhere");
 			// Whatever the slider can reach has to be allowed
 			for (double position : new double[] {0.0, 0.333, 0.5, 1.0}) {
 				editor.set(setting, Place.EVERYWHERE, slider.value(position));
@@ -241,30 +249,30 @@ public final class ConfigGameTest {
 		Files.writeString(folder.resolve("config.json"), "{\"_note\": \"mine\", \"tuning\": {\"sword\": {\"hard\": {\"eat_hp\": 3, \"typo\": 1}}}}");
 		ConfigEditor editor = new ConfigEditor(folder);
 		SettingInfo eatHp = setting(editor, "eat_hp");
-		SettingInfo pearlArc = setting(editor, "pearl_arc");
-		SettingInfo swordCd = setting(editor, "sword_cd");
-		editor.set(eatHp, Place.EVERYWHERE, " 7.50 ");
+		SettingInfo safeDistance = setting(editor, "cp_min_self");
+		SettingInfo attackSpeed = setting(editor, "attack_speed");
+		editor.set(eatHp, Place.EVERYWHERE, " 7.0 ");
 		helper.assertValueEqual(editor.exceptions(eatHp, Place.EVERYWHERE), Map.of(new Place("sword", "hard"), "3"), "exceptions");
-		editor.set(pearlArc, new Place("mace", ConfigEditor.ALL), "0.0001");
+		editor.set(safeDistance, new Place("cpvp", ConfigEditor.ALL), "2.25");
 		editor.set(setting(editor, "look_up_skins"), Place.EVERYWHERE, "false");
 		// What it is anyway does not belong in the file
-		editor.set(swordCd, new Place("sword", "easy"), "26");
-		helper.assertTrue(editor.own(swordCd, new Place("sword", "easy")) == null, "wrote a default");
-		for (String wrong : List.of("", "x", "2.5", "-1", "1e9", "NaN", "99999999999999", "1000001")) {
+		editor.set(attackSpeed, new Place("sword", "easy"), "25");
+		helper.assertTrue(editor.own(attackSpeed, new Place("sword", "easy")) == null, "wrote a default");
+		for (String wrong : List.of("", "x", "2.5", "-1", "1e9", "NaN", "99999999999999", "101")) {
 			try {
-				editor.set(swordCd, Place.EVERYWHERE, wrong);
+				editor.set(attackSpeed, Place.EVERYWHERE, wrong);
 				throw new AssertionError("accepted " + wrong);
 			} catch (IllegalArgumentException e) {
-				helper.assertTrue(editor.own(swordCd, Place.EVERYWHERE) == null, "kept " + wrong);
+				helper.assertTrue(editor.own(attackSpeed, Place.EVERYWHERE) == null, "kept " + wrong);
 			}
 		}
 
 		helper.assertTrue(editor.hasUnsavedChanges() && editor.save() && !editor.hasUnsavedChanges(), "saving");
 		Config config = new Config(folder);
 		helper.assertValueEqual(config.problems().size(), 1, "problems, the typo that was there");
-		helper.assertValueEqual(config.profiles().get("cpvp", "easy").eatHp, 7.5, "everywhere");
+		helper.assertValueEqual(config.profiles().get("cpvp", "easy").eatHp, 7.0, "everywhere");
 		helper.assertValueEqual(config.profiles().get("sword", "hard").eatHp, 3.0, "the exception");
-		helper.assertValueEqual(config.profiles().get("mace", "hard").pearlArc, 0.0001, "for a mode");
+		helper.assertValueEqual(config.profiles().get("cpvp", "hard").cpMinSelf, 2.25, "for a mode");
 		helper.assertTrue(!config.server().lookUpSkins, "server setting");
 		helper.assertTrue(Files.readString(folder.resolve("config.json")).contains("mine"), "lost a comment");
 		editor.resetAll();
@@ -283,36 +291,61 @@ public final class ConfigGameTest {
 		helper.succeed();
 	}
 
-	/** What was measured in duels between bots: lower or higher is better. Others, such as when to retreat, are a matter of taste. */
+	/** Without changes, bots are exactly what the mod's own file says. */
 	@GameTest
-	public void everyDifficultyIsBetterThanTheOneBefore(final GameTestHelper helper) throws IOException {
-		ConfigEditor editor = new ConfigEditor(folder());
-		List<String> lower = List.of("mode_delay", "taught_move_cd", "sword_cd", "axe_cd", "aim_jitter", "crit_jump_cd_far", "crit_jump_cd_near", "hit_check", "axe_lockout",
-			"axe_swap_delay", "strafe_min_ticks", "shield_min_hold", "eat_cd", "retreat_cd", "buff_cd", "pearl_cd", "web_cd", "web_drop_cd", "refill_interval");
-		List<String> higher = List.of("reach", "aim_speed", "crit_chance", "crit_chain", "strafe_flip_chance", "block_dist", "shield_predict_ticks", "brace_lead", "eat_hp", "pearl_lead", "pearl_window", "mending_reserve");
-		Map<String, List<String>> lowerInMode = Map.of(
-			"mace", List.of("smash_cd", "wind_charge_cd", "elytra_boost_cd", "stun_slam_lockout"),
-			"cpvp", List.of("cp_delay", "cp_anchor_cd", "cp_totem_delay", "cp_bow_cd"),
-			"tnt_minecart", List.of("tm_cart_cd", "tm_chase_cd", "cp_totem_delay")
-		);
-		Map<String, List<String>> higherInMode = Map.of("mace", List.of("stun_slam_chance", "mace_lunge_chance"), "cpvp", List.of("eat_chance"), "tnt_minecart", List.of("eat_chance"));
-		for (String mode : editor.modes()) {
-			lower.forEach(name -> assertImproves(helper, editor, name, mode, -1));
-			higher.forEach(name -> assertImproves(helper, editor, name, mode, 1));
-			lowerInMode.getOrDefault(mode, List.of()).forEach(name -> assertImproves(helper, editor, name, mode, -1));
-			higherInMode.getOrDefault(mode, List.of()).forEach(name -> assertImproves(helper, editor, name, mode, 1));
+	public void theDefaultsChangeNothing(final GameTestHelper helper) throws IOException, ReflectiveOperationException {
+		JsonObject file;
+		try (var stream = Config.class.getResourceAsStream("/apexbot/profiles.json")) {
+			file = JsonParser.parseString(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+		}
+
+		Profiles profiles = new Config(folder()).profiles();
+		for (String mode : profiles.modes()) {
+			for (String level : profiles.difficulties()) {
+				for (Field field : Tuning.class.getFields()) {
+					String name = field.getName().replaceAll("([A-Z])", "_$1").toLowerCase(Locale.ROOT);
+					JsonElement expected = file.getAsJsonObject(mode).getAsJsonObject(level).get(name);
+					expected = expected != null ? expected : file.getAsJsonObject("all").getAsJsonObject(level).get(name);
+					Object used = field.get(profiles.get(mode, level));
+					Object wanted = expected == null ? field.get(new Tuning()) : used instanceof Boolean ? (Object)expected.getAsBoolean() : (Object)expected.getAsDouble();
+					helper.assertTrue(used instanceof Number number ? number.doubleValue() == ((Number)wanted).doubleValue() : used.equals(wanted), mode + " " + level + " " + name + " is " + used + ", not " + wanted);
+				}
+			}
 		}
 
 		helper.succeed();
 	}
 
-	/** @param direction 1 if higher is better, -1 if lower is */
-	private static void assertImproves(final GameTestHelper helper, final ConfigEditor editor, final String name, final String mode, final int direction) {
-		SettingInfo setting = setting(editor, name);
-		List<Double> values = editor.difficulties().stream().map(level -> direction * Double.parseDouble(editor.defaults(setting, new Place(mode, level)).values().iterator().next())).toList();
-		helper.assertTrue(values.equals(values.stream().sorted().toList()) && values.getFirst() < values.getLast(), name + " does not get better in " + mode + ": " + values);
-	}
+	/** From one end to the other, every number an option moves goes one way only, whatever the difficulty. So faster is always faster. */
+	@GameTest
+	public void optionsMoveTheirNumbersOneWay(final GameTestHelper helper) throws IOException, ReflectiveOperationException {
+		Path folder = folder();
+		List<SettingInfo> dials = new ConfigEditor(folder).settings().stream().filter(SettingInfo::isDial).toList();
+		helper.assertTrue(dials.size() > 15, "only " + dials.size());
+		for (SettingInfo dial : dials) {
+			Map<String, List<Double>> numbers = new TreeMap<>();
+			for (int position = 0; position <= 100; position += 5) {
+				Profiles profiles = with(folder, "{\"tuning\": {\"all\": {\"" + dial.name() + "\": " + position + "}}}").profiles();
+				for (String mode : profiles.modes()) {
+					for (String level : profiles.difficulties()) {
+						for (Field field : Tuning.class.getFields()) {
+							Object value = field.get(profiles.get(mode, level));
+							numbers.computeIfAbsent(field.getName() + " in " + mode + " " + level, key -> new ArrayList<>()).add(value instanceof Number number ? number.doubleValue() : value.equals(true) ? 1.0 : 0.0);
+						}
+					}
+				}
+			}
 
+			numbers.values().removeIf(values -> values.stream().distinct().count() == 1);
+			helper.assertTrue(!numbers.isEmpty(), dial.name() + " does nothing");
+			numbers.forEach((name, values) -> {
+				List<Double> sorted = values.stream().sorted(values.getFirst() < values.getLast() ? Comparator.naturalOrder() : Comparator.reverseOrder()).toList();
+				helper.assertValueEqual(values, sorted, dial.name() + " moves " + name);
+			});
+		}
+
+		helper.succeed();
+	}
 	@GameTest
 	public void theEditorAgreesWithTheModAboutWhatWins(final GameTestHelper helper) throws IOException {
 		Path folder = folder();
@@ -329,9 +362,9 @@ public final class ConfigGameTest {
 		helper.assertValueEqual(editor.exceptions(eatHp, Place.EVERYWHERE).size(), 3, "what wins over all");
 
 		// Changing styles depends on the difficulty only, and what was set for one mode anyway goes away
-		SettingInfo modeDelay = setting(editor, "mode_delay");
+		SettingInfo modeDelay = setting(editor, "style_speed");
 		Place allEasy = new Place(ConfigEditor.ALL, "easy");
-		helper.assertValueEqual(Set.copyOf(editor.defaults(modeDelay, allEasy).values()), Set.of("20"), "the same for all modes");
+		helper.assertValueEqual(Set.copyOf(editor.defaults(modeDelay, allEasy).values()), Set.of("25"), "the same for all modes");
 		helper.assertTrue(modeDelay.belongsTo(allEasy) && !modeDelay.belongsTo(sword), "where it is shown");
 		editor.set(modeDelay, new Place("mace", "easy"), "50");
 		editor.set(modeDelay, allEasy, "21");
@@ -358,19 +391,19 @@ public final class ConfigGameTest {
 		Path file = FabricLoader.getInstance().getConfigDir().resolve("apexbot/config.json");
 		String before = Files.readString(file);
 		ServerPlayer player = mod.bodies().spawn(BotSpawnRequest.of("Sender", helper.getLevel(), new Vec3(3200.5, 101, 6008.5), 0.0F, 0.0F)).player();
-		Key key = new Key("web_feet_time", new Place("sword", "hard"));
+		Key key = new Key("strafing", new Place("sword", "hard"));
 		try {
-			Files.writeString(file, "{\"_note\": \"mine\", \"tuning\": {\"all\": {\"web_feet_time\": 31}}}");
+			Files.writeString(file, "{\"_note\": \"mine\", \"tuning\": {\"all\": {\"strafing\": 31}}}");
 			ConfigEditor there = mod.config().editor();
 			int revision = there.revision();
 			// The operator's side, with everything going through the packets
 			ConfigPackets.Open open = sent(ConfigPackets.Open.CODEC, new ConfigPackets.Open(Config.fingerprint(), Optional.empty(), revision, there.everythingSet()));
 			ConfigEditor here = new ConfigEditor(open.values(), null);
 			helper.assertTrue(!here.hasUnsavedChanges() && here.changes().isEmpty() && here.revision() == revision, "differs before any change");
-			here.reset(setting(here, "web_feet_time"), Place.EVERYWHERE);
-			here.set(setting(here, "web_feet_time"), key.place(), "33");
+			here.reset(setting(here, "strafing"), Place.EVERYWHERE);
+			here.set(setting(here, "strafing"), key.place(), "33");
 			ConfigPackets.Save save = sent(ConfigPackets.Save.CODEC, new ConfigPackets.Save(open.revision(), here.changes()));
-			helper.assertValueEqual(save.changes(), Map.of(new Key("web_feet_time", Place.EVERYWHERE), Optional.empty(), key, Optional.of("33")), "changes");
+			helper.assertValueEqual(save.changes(), Map.of(new Key("strafing", Place.EVERYWHERE), Optional.empty(), key, Optional.of("33")), "changes");
 
 			String untouched = Files.readString(file);
 			server.getPlayerList().deop(player.nameAndId());
@@ -378,8 +411,8 @@ public final class ConfigGameTest {
 			// The test server gives operators no permissions unless told to
 			server.getPlayerList().op(player.nameAndId(), Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
 			for (Map.Entry<Key, String> wrong : List.of(
-				Map.entry(key, "-1"), Map.entry(key, "x"), Map.entry(new Key("nonsense", key.place()), "1"), Map.entry(new Key("web_feet_time", new Place("all", "nonsense")), "1"),
-				Map.entry(new Key("web_feet_time", new Place("nonsense", "all")), "1"), Map.entry(new Key("save_interval", key.place()), "50")
+				Map.entry(key, "-1"), Map.entry(key, "x"), Map.entry(new Key("nonsense", key.place()), "1"), Map.entry(new Key("strafing", new Place("all", "nonsense")), "1"),
+				Map.entry(new Key("strafing", new Place("nonsense", "all")), "1"), Map.entry(new Key("save_interval", key.place()), "50")
 			)) {
 				helper.assertTrue(ConfigCommand.save(player, new ConfigPackets.Save(revision, Map.of(wrong.getKey(), Optional.of(wrong.getValue())))).orElse("").contains("does not accept"), "accepted " + wrong);
 			}
@@ -388,8 +421,8 @@ public final class ConfigGameTest {
 			helper.assertValueEqual(Files.readString(file), untouched, "the file");
 
 			helper.assertValueEqual(ConfigCommand.save(player, save), Optional.empty(), "the answer");
-			helper.assertValueEqual(mod.config().profiles().get("sword", "hard").webFeetTime, 33, "in use");
-			helper.assertValueEqual(mod.config().profiles().get("sword", "easy").webFeetTime, new Config(folder()).profiles().get("sword", "easy").webFeetTime, "after resetting");
+			helper.assertValueEqual(mod.config().profiles().get("sword", "hard").strafeMinTicks, 26, "in use");
+			helper.assertValueEqual(mod.config().profiles().get("sword", "easy").strafeMinTicks, new Config(folder()).profiles().get("sword", "easy").strafeMinTicks, "after resetting");
 			helper.assertTrue(Files.readString(file).contains("mine"), "lost a comment");
 			helper.assertTrue(ConfigCommand.save(player, save).isPresent(), "saved twice");
 		} finally {
@@ -455,13 +488,13 @@ public final class ConfigGameTest {
 			helper.assertTrue(run(helper, "apexbot debug Nobody").contains("no bot named Nobody"), "found Nobody");
 
 			try {
-				Files.writeString(file, "{\"tuning\": {\"diamond_smp\": {\"medium\": {\"mending_max_xp\": 77, \"nonsense\": 1}}}}");
+				Files.writeString(file, "{\"tuning\": {\"diamond_smp\": {\"medium\": {\"focus_time\": 77, \"nonsense\": 1}}}}");
 				String answer = run(helper, "apexbot config reload");
 				helper.assertTrue(answer.contains("tuning.diamond_smp.medium: there is no setting nonsense"), "reload says " + answer);
-				helper.assertValueEqual(bot.tuning().mendingMaxXp, 77, "the bot's own number");
+				helper.assertValueEqual(bot.tuning().focusTime, 77, "the bot's own number");
 				helper.assertTrue(bot.isFighting(), "stopped fighting");
-				String shown = run(helper, "apexbot config show mending_max_xp");
-				helper.assertTrue(shown.contains("diamond_smp medium = 77") && shown.contains("sword medium = 128"), "show says " + shown);
+				String shown = run(helper, "apexbot config show focus_time");
+				helper.assertTrue(shown.contains("diamond_smp medium = 77") && shown.contains("sword medium = 100"), "show says " + shown);
 			} catch (IOException e) {
 				throw new AssertionError(e);
 			} finally {
@@ -473,7 +506,7 @@ public final class ConfigGameTest {
 			}
 
 			helper.assertTrue(run(helper, "apexbot config reload").contains("Reloaded"), "the original does not load");
-			helper.assertValueEqual(bot.tuning().mendingMaxXp, 128, "after going back");
+			helper.assertValueEqual(bot.tuning().focusTime, 100, "after going back");
 			run(helper, "apexbot kill Watched Watcher");
 		}).thenSucceed();
 	}

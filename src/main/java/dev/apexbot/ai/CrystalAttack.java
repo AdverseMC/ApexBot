@@ -60,6 +60,8 @@ final class CrystalAttack {
 
 	private long clickedCell;
 	private BooleanSupplier clickFailed = () -> false;
+	/** Whether the last click was on or for an anchor, not a crystal. */
+	private boolean usedAnchor;
 	private String lastAction = "none";
 	private int explosions;
 
@@ -126,11 +128,12 @@ final class CrystalAttack {
 
 		this.busyAt = now;
 		this.clickedAt = now;
-		this.nextAt = now + this.bot.tuning().cpDelay;
+		this.nextAt = now + (this.usedAnchor ? this.bot.tuning().cpAnchorDelay : this.bot.tuning().cpDelay);
 		return true;
 	}
 
 	private boolean act(final LivingEntity target, final Vec3 eye) {
+		this.usedAnchor = false;
 		List<Vec3> allies = this.blasts.alliesNear(this.center);
 		if (this.hitCrystal(target, eye, allies)) {
 			return true;
@@ -138,6 +141,7 @@ final class CrystalAttack {
 
 		this.search(eye, allies);
 		if (this.detonate(target) || this.charge(target) || this.placeAnchor(target)) {
+			this.usedAnchor = true;
 			return true;
 		}
 
