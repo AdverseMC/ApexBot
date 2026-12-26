@@ -33,7 +33,6 @@ public final class ConfigScreen extends Screen {
 	private static final String ALL = ConfigEditor.ALL;
 	/** Instead of a mode: only what matters in all of them. */
 	private static final String GLOBAL = "global";
-	private static final int SEARCH_WIDTH = 308;
 	private static final int HEADER_HEIGHT = 65;
 	private static final int FOOTER_HEIGHT = 33;
 	private static final int FOOTER_BUTTON_WIDTH = 98;
@@ -47,6 +46,7 @@ public final class ConfigScreen extends Screen {
 	private String difficulty = ALL;
 	private String search = "";
 	private @Nullable SettingList list;
+	private @Nullable Button enableButton;
 	private @Nullable Button resetAllButton;
 	private @Nullable Button saveButton;
 	private @Nullable Button closeButton;
@@ -102,7 +102,15 @@ public final class ConfigScreen extends Screen {
 		LinearLayout places = header.addChild(LinearLayout.horizontal().spacing(8));
 		places.addChild(this.modeButton());
 		places.addChild(this.difficultyButton());
-		EditBox searchBox = header.addChild(new EditBox(this.font, SEARCH_WIDTH, 20, Component.literal("Search")));
+		LinearLayout tools = header.addChild(LinearLayout.horizontal().spacing(8));
+		this.enableButton = tools.addChild(Button.builder(CommonComponents.EMPTY, button -> {
+			this.editor.enableMod(!this.editor.isModEnabled());
+			this.updateButtons();
+		}).tooltip(Tooltip.create(Component.literal(
+			"Turns the whole mod off or on again when you save.\n\nWhile it is off, there are no bots and none of its commands. All bots, teams and settings are kept, and come back when you turn it on."
+				+ "\n\nOn a server, you can only turn it on again in its config.json."
+		))).build());
+		EditBox searchBox = tools.addChild(new EditBox(this.font, 150, 20, Component.literal("Search")));
 		searchBox.setHint(Component.literal("Search...").withStyle(EditBox.SEARCH_HINT_STYLE));
 		searchBox.setResponder(text -> {
 			this.search = text.toLowerCase(Locale.ROOT).trim();
@@ -161,13 +169,18 @@ public final class ConfigScreen extends Screen {
 	}
 
 	private boolean isShown(final SettingInfo setting) {
-		return setting.belongsTo(this.place())
+		return !setting.name().equals(ConfigEditor.ENABLED)
+			&& setting.belongsTo(this.place())
 			&& (!this.mode.equals(GLOBAL) || setting.isGlobal())
 			&& Stream.of(setting.label(), setting.name(), setting.group(), setting.explanation()).anyMatch(text -> text.toLowerCase(Locale.ROOT).contains(this.search));
 	}
 
 	/** Call after every change. */
 	void updateButtons() {
+		if (this.enableButton != null) {
+			this.enableButton.setMessage(Component.literal(this.editor.isModEnabled() ? "Disable ApexBot" : "Enable ApexBot"));
+		}
+
 		if (this.saveButton != null && this.closeButton != null && this.resetAllButton != null && this.list != null) {
 			boolean isUnsaved = this.editor.hasUnsavedChanges();
 			this.saveButton.active = isUnsaved && !this.isWaiting && !this.list.hasMistakes();
@@ -201,7 +214,7 @@ public final class ConfigScreen extends Screen {
 
 		IntegratedServer server = this.minecraft.getSingleplayerServer();
 		if (server != null) {
-			server.execute(() -> ApexBots.of(server).reloadConfig());
+			server.execute(() -> ApexBots.configSaved(server));
 		}
 
 		this.updateButtons();

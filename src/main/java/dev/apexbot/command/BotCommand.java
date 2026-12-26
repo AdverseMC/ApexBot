@@ -19,6 +19,7 @@ import dev.apexbot.api.BotSpawnRequest;
 import dev.apexbot.text.Paint;
 import java.util.Collection;
 import java.util.List;
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
@@ -34,7 +35,7 @@ public final class BotCommand {
 	private BotCommand() {
 	}
 
-	public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
+	public static void register(final CommandDispatcher<CommandSourceStack> dispatcher, final CommandBuildContext registries) {
 		LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal("bot")
 			.requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
 			.then(
@@ -48,7 +49,7 @@ public final class BotCommand {
 			.then(Commands.literal("remove").then(words("bots", CommandArguments::botNames).executes(BotCommand::remove)))
 			.then(Commands.literal("removeall").executes(BotCommand::removeAll))
 			.then(Commands.literal("list").executes(BotCommand::list))
-			.then(BuildCommand.create())
+			.then(BuildCommand.create(registries))
 			.then(HelpCommand.create("/bot", HelpCommand.BOT))
 			.then(Commands.literal("verify").executes(context -> MirrorCheck.start(context.getSource())));
 		OrderCommands.addTo(command);

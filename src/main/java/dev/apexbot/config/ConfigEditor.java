@@ -21,6 +21,8 @@ import org.jspecify.annotations.Nullable;
  * operator's game edits that, and sends back {@link #changes()} for the server to {@link #apply}.
  */
 public final class ConfigEditor {
+	/** The setting that turns the whole mod on and off. The config screen has a button of its own for it. */
+	public static final String ENABLED = "enabled";
 	/** Instead of a mode or difficulty: applies to all of them. */
 	public static final String ALL = Profiles.ALL;
 
@@ -146,6 +148,14 @@ public final class ConfigEditor {
 	private void put(final SettingInfo setting, final Place place, final String text) {
 		JsonPrimitive value = setting.parse(text);
 		this.section(setting, place, true).add(setting.name(), value);
+	}
+
+	public boolean isModEnabled() {
+		return this.values(this.setting(new Key(ENABLED, Place.EVERYWHERE)), Place.EVERYWHERE).containsValue("true");
+	}
+
+	public void enableMod(final boolean enabled) {
+		this.set(this.setting(new Key(ENABLED, Place.EVERYWHERE)), Place.EVERYWHERE, String.valueOf(enabled));
 	}
 
 	/** Forgets what is set for exactly this place. */

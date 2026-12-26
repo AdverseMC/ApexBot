@@ -1,7 +1,11 @@
 package dev.apexbot.build;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import dev.apexbot.api.BotBody;
+import dev.apexbot.config.JsonFile;
 import dev.apexbot.text.Paint;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -9,21 +13,26 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What everyone has selected for {@code /bot build save}. An operator clicks on blocks with a wooden axe or a stick: left for one corner, right
- * for the opposite one. Works from what the server knows, so they need no mod. Forgotten when the server stops.
+ * What everyone has selected for {@code /bot build save}. An operator clicks on blocks with a wooden axe or a stick, or the item
+ * from {@code /bot build tool_item}: left for one corner, right for the opposite one. Works from what the server knows, so they need no mod.
+ * Selections are forgotten when the server stops, the item is not.
  */
 public final class Selections {
+	private static final String ITEM = "item";
 	private static final int OUTLINE_TICKS = 10;
 	/** Longer edges get the same number of dots, further apart. */
 	private static final int MOST_DOTS = 32;
@@ -44,15 +53,43 @@ public final class Selections {
 	}
 
 	private final Map<UUID, Corners> corners = new HashMap<>();
+	private final JsonFile file;
+	/** Null as long as nobody has chosen one. In singleplayer, the client asks for it too. */
+	private volatile @Nullable Item tool;
 
-	/** Whether a click selects something right now. While sneaking, axe and stick do what they always do. */
-	public static boolean isSelecting(final Player player) {
+	/** @param path where the chosen tool is remembered */
+	public Selections(final Path path) {
+		this.file = new JsonFile(path);
+		JsonObject json = this.file.read();
+		if (json != null && json.get(ITEM) instanceof JsonPrimitive name) {
+			Identifier id = Identifier.tryParse(name.getAsString());
+			this.tool = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+		}
+	}
+
+	/** @return false if it could not be saved. The reason is in the log. */
+	public boolean setTool(final Item item) {
+		this.tool = item;
+		JsonObject json = new JsonObject();
+		json.addProperty(ITEM, BuiltInRegistries.ITEM.getKey(item).toString());
+		return this.file.write(json);
+	}
+
+	/** In words, such as "a wooden axe or a stick". */
+	public String toolName() {
+		Item chosen = this.tool;
+		return chosen == null ? "a wooden axe or a stick" : "the selection tool (" + new ItemStack(chosen).getHoverName().getString() + ")";
+	}
+
+	/** Whether a click selects something right now. While sneaking, the tool does what it always does. */
+	public boolean isSelecting(final Player player) {
 		return holdsTool(player) && !player.isShiftKeyDown() && !player.isSpectator() && !(player instanceof BotBody) && player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 	}
 
-	private static boolean holdsTool(final Player player) {
+	private boolean holdsTool(final Player player) {
 		ItemStack held = player.getMainHandItem();
-		return held.is(Items.WOODEN_AXE) || held.is(Items.STICK);
+		Item chosen = this.tool;
+		return chosen == null ? held.is(Items.WOODEN_AXE) || held.is(Items.STICK) : held.is(chosen);
 	}
 
 	/** @param isFirst which of the two corners */

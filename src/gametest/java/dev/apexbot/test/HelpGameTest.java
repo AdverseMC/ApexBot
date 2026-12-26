@@ -1,35 +1,32 @@
 package dev.apexbot.test;
 
-import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
-import dev.apexbot.command.ApexBotCommand;
-import dev.apexbot.command.BotCommand;
-import dev.apexbot.command.HealCommand;
-import dev.apexbot.command.HealthDisplayCommand;
 import dev.apexbot.command.HelpCommand;
 import dev.apexbot.command.HelpCommand.Topic;
-import dev.apexbot.command.InvseeCommand;
-import dev.apexbot.command.KitCommand;
-import dev.apexbot.command.NickCommand;
-import dev.apexbot.command.SkinCommand;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.gametest.framework.GameTestHelper;
+import org.jspecify.annotations.Nullable;
 
 /** Checks {@code /apexbot help} and {@code /bot help}. */
-public final class HelpGameTest {
+public final class HelpGameTest implements ModInitializer {
+	/** All commands of the server. */
+	private static @Nullable CommandNode<CommandSourceStack> root;
+
+	@Override
+	public void onInitialize() {
+		CommandRegistrationCallback.EVENT.register((dispatcher, registries, selection) -> root = dispatcher.getRoot());
+	}
+
 	private static CommandNode<CommandSourceStack> node(final GameTestHelper helper, final String command) {
-		CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
-		List<Consumer<CommandDispatcher<CommandSourceStack>>> commands = List.of(ApexBotCommand::register, BotCommand::register, KitCommand::register, HealCommand::register,
-			NickCommand::register, SkinCommand::register, HealthDisplayCommand::register, InvseeCommand::register);
-		commands.forEach(one -> one.accept(dispatcher));
-		CommandNode<CommandSourceStack> node = dispatcher.getRoot();
+		CommandNode<CommandSourceStack> node = root;
 		for (String word : command.substring(1).split(" ")) {
 			node = node.getChild(word);
 			helper.assertTrue(node != null, "there is help for " + command + ", which does not exist");

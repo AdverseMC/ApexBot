@@ -3,6 +3,9 @@ package dev.apexbot.config;
 /** Settings for the mod as a whole, as opposed to how a bot fights. */
 public final class ServerSettings {
 	@Group("Server")
+	@Setting(label = "Enable ApexBot", value = "Whether the mod does anything at all. To turn it on again without Mod Menu, change this in config.json and use /reload",
+		effect = "Off: no bots and none of the commands, until it is on again.")
+	public boolean enabled = true;
 	@Setting(label = "Look up skins", value = "Gives new bots the skin of the account with their name, which sends the name to Mojang",
 		effect = "Off: default skins, and nothing is sent.")
 	public boolean lookUpSkins = true;

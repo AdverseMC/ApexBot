@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -198,8 +199,33 @@ public final class ConfigScreenTest implements FabricClientGameTest {
 			context.waitTicks(5);
 			check(safeDistance(world) == 2.2, "the bot does not use it");
 			context.runOnClient(client -> client.gui.setScreen(null));
+			this.onAndOff(context, world);
 			this.withTheCommand(context, world);
 		}
+	}
+
+	/** Without the mod, the world is as if it was not installed. With it, everybody is back. */
+	private void onAndOff(final ClientGameTestContext context, final TestSingleplayerContext world) throws IOException {
+		for (String next : List.of("Disable ApexBot", "Enable ApexBot", "Disable ApexBot", "Enable ApexBot")) {
+			boolean on = next.startsWith("Enable");
+			this.open(context);
+			this.click(context, this.button(context, next));
+			context.takeScreenshot("config-" + (on ? "on" : "off"));
+			check(this.button(context, "Save").active() && !this.button(context, on ? "Disable" : "Enable").text().isEmpty(), "the button does nothing");
+			this.click(context, this.button(context, "Save"));
+			context.waitFor(client -> client.level.players().size() == (on ? 2 : 1), 200);
+			context.waitTicks(10);
+			for (String command : List.of("apexbot", "bot", "kit", "heal", "nick", "invsee")) {
+				check(!InGameTest.complete(context, command + " ").isEmpty() == on, "/" + command + (on ? " is missing" : " is still there"));
+			}
+
+			boolean hearts = context.computeOnClient(client -> client.level.getScoreboard().getDisplayObjective(DisplaySlot.BELOW_NAME) != null);
+			check(hearts == on, "health below the names: " + hearts);
+			check(Files.readString(FILE).contains("\"enabled\": false") != on, "the file: " + Files.readString(FILE));
+		}
+
+		check(safeDistance(world) == 2.2, "lost the settings");
+		context.runOnClient(client -> client.gui.setScreen(null));
 	}
 
 	/** {@code /apexbot config}, where the settings come from the server and go back there. */

@@ -15,6 +15,7 @@ import dev.apexbot.build.BlockWork;
 import dev.apexbot.build.Build;
 import dev.apexbot.build.BuildSite;
 import dev.apexbot.build.Builds;
+import dev.apexbot.build.Selections;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -637,6 +638,18 @@ public final class BuildGameTest {
 				helper.assertTrue(wrong == 0, wrong + " blocks are wrong");
 			})
 			.thenSucceed();
+	}
+
+	@GameTest
+	public void selectsWithAnyItem(final GameTestHelper helper) throws IOException {
+		Path file = Files.createTempDirectory("apexbot-tool").resolve("build_tool.json");
+		helper.assertTrue(new Selections(file).toolName().contains("wooden axe"), "the default");
+		helper.assertTrue(new Selections(file).setTool(Items.BLAZE_ROD) && new Selections(file).toolName().contains("Blaze Rod"), "not remembered: " + new Selections(file).toolName());
+		Files.writeString(file, "{\"item\": \"no such item\"}");
+		helper.assertTrue(new Selections(file).toolName().contains("wooden axe"), "a wrong item in the file");
+		helper.assertValueEqual(run(helper, "bot build tool_item set air"), 0, "an empty hand");
+		helper.assertValueEqual(run(helper, "bot build tool_item set nonsense"), 0, "an item that does not exist");
+		helper.succeed();
 	}
 
 	@GameTest(maxTicks = 100)

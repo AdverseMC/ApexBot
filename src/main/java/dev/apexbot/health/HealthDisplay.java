@@ -75,6 +75,11 @@ public final class HealthDisplay {
 		this.server.getPlayerList().getPlayers().forEach(HealthDisplay::update);
 	}
 
+	/** For as long as the mod is off. Does not change what {@link #isOn} says. */
+	public void hide() {
+		this.removeObjective();
+	}
+
 	private void removeObjective() {
 		Objective objective = this.server.getScoreboard().getObjective(OBJECTIVE);
 		if (objective != null) {

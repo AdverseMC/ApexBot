@@ -104,6 +104,7 @@ Build something, save it, and have any number of bots build it again together so
 | Command | What it does |
 | --- | --- |
 | Wooden axe or stick | Left-click one corner of what you have built, right-click the opposite one. White dots show the selection. Operators only. While sneaking, both work as usual |
+| `/bot build tool_item set <item>` | Select with this item instead. Applies to everyone and stays that way. Tab offers every item in the game |
 | `/bot build save <name>` | Saves the blocks in the selection, each by its distance from the center. A build of the same name is replaced |
 | `/bot build start <build> <x y z> <creative\|survival> <number_of_bots>` | Spawns that many bots next to the place, and they build it around that position. Tab offers the block you look at, `~ ~ ~` is where you stand. The same command again sends more bots to help |
 | `/bot build list`, `info <build>`, `delete <build>` | `info` lists the size and the materials |
@@ -170,6 +171,10 @@ With [Mod Menu](https://modrinth.com/mod/modmenu) installed: Mods, ApexBot, and 
 - **Difficulty** chooses whose values you change: those of all bots, or only of one difficulty. A value for one mode and difficulty wins over one for all. `Mixed` means that the
   value now differs between them; setting one there makes it the same for all that have no value of their own.
 - **Sliders** have a box next to them to type a number. What is not allowed, such as -1 or a speed above 100, turns red and cannot be saved. Only the settings for the server as a whole also take higher numbers than their sliders, in red as a warning. With the slider selected, the arrow keys move it in single steps.
+- **Disable ApexBot** turns the whole mod off when you save, and **Enable ApexBot** on again, also in an open world. While it is off, there are no bots and none of its commands, for example to
+  try out `apexbot.sc` from the `carpet-script` folder, which has an `/apexbot` command too. Bots, teams and settings are kept, and come back. If the script did not load because the mod was on, use
+  `/script load apexbot` afterwards, and `/script unload apexbot` before you turn the mod on again.
+  Without Mod Menu, and on a server, turn it on again with `"enabled": true` under `server` in `config.json` and `/reload`.
 - **Hover** over a setting to see what it does, what higher and lower values change, and the default. For `Mixed` ones, a warning comes first.
 - **Reset** puts one setting back, **Reset all** everything, for all modes and difficulties. Nothing is written before **Save**, which leaves the screen open. In an open world, bots use the new values at once.
 
@@ -204,7 +209,7 @@ Without the mod in your game, edit the file on the server and run `/apexbot conf
   changes there do nothing.
 - Mistakes (unknown names, impossible values) are listed by the command and in the log, and skipped. If the file is not valid
   JSON, everything stays as it was. Only the settings screen ever changes a `config.json` that exists.
-- `server` has: `look_up_skins`, `path_nodes_per_tick`, `look_around_ticks`, `save_interval`, and `log_bot_states`, which writes
+- `server` has: `enabled`, `look_up_skins`, `path_nodes_per_tick`, `look_around_ticks`, `save_interval`, and `log_bot_states`, which writes
   every change of a bot's state to the log.
 
 ## What is saved, and where

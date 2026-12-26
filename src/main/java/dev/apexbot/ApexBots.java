@@ -25,6 +25,7 @@ import dev.apexbot.team.BotTeams;
 import dev.apexbot.team.TeamFile;
 import java.nio.file.Path;
 import java.util.List;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -33,6 +34,9 @@ import org.jspecify.annotations.Nullable;
 
 /** Everything the mod keeps for one running server. This is where the parts are put together. */
 public final class ApexBots {
+	/** Everything that is for all worlds. */
+	static final Path FOLDER = FabricLoader.getInstance().getConfigDir().resolve("apexbot");
+	/** Null without a server, and while the mod is turned off. */
 	private static @Nullable ApexBots current;
 
 	private final MinecraftServer server;
@@ -43,7 +47,7 @@ public final class ApexBots {
 	private final BotBackend bodies;
 	private final Recordings moves;
 	private final Builds builds;
-	private final Selections selections = new Selections();
+	private final Selections selections = new Selections(FOLDER.resolve("build_tool.json"));
 	private final Recorders recorders;
 	private final BotManager manager;
 	private final MassSpawner massSpawner;
@@ -56,8 +60,9 @@ public final class ApexBots {
 	private boolean loaded;
 	private int saveIn;
 
-	private ApexBots(final MinecraftServer server, final Path configFolder) {
+	private ApexBots(final MinecraftServer server) {
 		// Config and kits are for all worlds. Teams and bots belong to one.
+		Path configFolder = FOLDER;
 		Path worldFolder = server.getWorldPath(LevelResource.ROOT).resolve("apexbot");
 		this.server = server;
 		this.config = new Config(configFolder);
@@ -80,8 +85,51 @@ public final class ApexBots {
 		this.botFile = new BotFile(server, this.bodies, this.manager, this.nicknames, this.healthDisplay, worldFolder.resolve("bots.json"));
 	}
 
-	static void start(final MinecraftServer server, final Path configFolder) {
-		current = new ApexBots(server, configFolder);
+	/** Does nothing if the mod is turned off. */
+	static void start(final MinecraftServer server) {
+		if (Config.isEnabled(FOLDER)) {
+			current = new ApexBots(server);
+		} else {
+			// The world may have been saved with it
+			new HealthDisplay(server).hide();
+		}
+	}
+
+	/**
+	 * Turns the mod on or off if that has changed in the config. Only while the server reloads its data, because that is when it also makes
+	 * its commands anew, with or without those of the mod.
+	 */
+	static void turnOnOrOff(final MinecraftServer server) {
+		boolean enabled = Config.isEnabled(FOLDER);
+		if (enabled && current == null) {
+			start(server);
+			current.started();
+		} else if (!enabled && current != null) {
+			ApexBots mod = current;
+			// As when the world closes, so that everyone is back when it is turned on again
+			mod.stopping();
+			List.copyOf(server.getPlayerList().getPlayers()).forEach(mod.nicknames::remove);
+			mod.healthDisplay.hide();
+			stopped();
+		} else {
+			return;
+		}
+
+		// Reloading alone does not tell players which commands there are now
+		server.getPlayerList().getPlayers().forEach(server.getCommands()::sendCommands);
+	}
+
+	/** Call after the file has changed. */
+	public static void configSaved(final MinecraftServer server) {
+		if (current != null) {
+			current.reloadConfig();
+		} else if (Config.isEnabled(FOLDER)) {
+			reloadData(server);
+		}
+	}
+
+	private static void reloadData(final MinecraftServer server) {
+		server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "reload");
 	}
 
 	/** The worlds are ready: bring everyone back. */
@@ -179,13 +227,22 @@ public final class ApexBots {
 
 	/** @return what is wrong in the config, see {@link Config#reload()} */
 	public List<String> reloadConfig() {
+		List<String> problems = this.useConfig();
+		if (!this.config.server().enabled) {
+			reloadData(this.server);
+		}
+
+		return problems;
+	}
+
+	private List<String> useConfig() {
 		List<String> problems = this.config.reload();
 		this.manager.onConfigReloaded();
 		return problems;
 	}
 
 	void dataReloaded() {
-		this.reloadConfig();
+		this.useConfig();
 		this.bodies.onDataReloaded();
 		this.manager.onDataReloaded();
 	}
@@ -197,13 +254,14 @@ public final class ApexBots {
 		}
 	}
 
-	static @Nullable ApexBots ifRunning() {
+	/** Null if the mod is turned off. */
+	public static @Nullable ApexBots ifRunning() {
 		return current;
 	}
 
 	public static ApexBots of(final MinecraftServer server) {
 		if (current == null) {
-			throw new IllegalStateException("No server is running");
+			throw new IllegalStateException("No server is running, or the mod is turned off");
 		}
 
 		return current;

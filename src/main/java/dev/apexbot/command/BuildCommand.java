@@ -27,16 +27,20 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -49,8 +53,12 @@ final class BuildCommand {
 	private BuildCommand() {
 	}
 
-	static LiteralArgumentBuilder<CommandSourceStack> create() {
+	static LiteralArgumentBuilder<CommandSourceStack> create(final CommandBuildContext registries) {
 		return Commands.literal("build")
+			.then(
+				Commands.literal("tool_item")
+					.then(Commands.literal("set").then(Commands.argument("item", Arguments.item(registries)).executes(BuildCommand::setTool)))
+			)
 			.then(Commands.literal("save").then(Commands.argument("name", Arguments.word()).executes(BuildCommand::save)))
 			.then(Commands.literal("list").executes(BuildCommand::list))
 			.then(Commands.literal("info").then(word("build", BuildCommand::buildNames).executes(BuildCommand::info)))
@@ -92,10 +100,25 @@ final class BuildCommand {
 
 	// ---- Saving ----
 
+	private static int setTool(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		Item item = ResourceArgument.getResource(context, "item", Registries.ITEM).value();
+		if (item == Items.AIR) {
+			throw error("Every click with an empty hand would select something. Choose an item");
+		}
+
+		Selections selections = mod(context).selections();
+		if (!selections.setTool(item)) {
+			throw error("The item could not be saved. The server log says why");
+		}
+
+		reply(context.getSource(), "Now select what to save with " + name(new ItemStack(item).getHoverName().getString()));
+		return 1;
+	}
+
 	private static int save(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
 		Selection selection = mod(context).selections().of(context.getSource().getPlayerOrException());
 		if (selection == null) {
-			throw error("Nothing is selected. Hold a wooden axe or a stick, left-click one corner of what you have built, and right-click the opposite one");
+			throw error("Nothing is selected. Hold " + mod(context).selections().toolName() + ", left-click one corner of what you have built, and right-click the opposite one");
 		}
 
 		String size = Selections.describe(selection.size());

@@ -31,11 +31,13 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -204,8 +206,8 @@ public final class OptionsGameTest {
 					String line = String.format(Locale.ROOT, "%s %s, %s at %s: %d hits, %d critical, %d smashes from %d flights, %d explosions, %d anchors, damage %.0f%s", mode, trial.level, trial.option, trial.position,
 						taken.hits, taken.crits, taken.smashes, taken.flights, taken.explosions, taken.anchors, taken.damage, trial.bot.body().isSpawned() ? "" : " (died)");
 					log("%s", line);
-					// On easy, a few hits in this time are normal
-					if (taken.all() < 1) {
+					// On easy, a few hits in this time are normal, or just the fire of an anchor
+					if (taken.all() < 1 && taken.damage <= 0.0) {
 						broken.add(line + "\n" + trial.bot.describe().getString());
 					}
 				}
@@ -296,7 +298,7 @@ public final class OptionsGameTest {
 
 	// ---- What fights do not show ----
 
-	/** From having no effects to having all three. */
+	/** Until all three are thrown. How long they fall depends on whether the bot is jumping. */
 	@GameTest(maxTicks = 1500)
 	public void repotSpeedChangesHowFastPotionsAreThrown(final GameTestHelper helper) {
 		int[] positions = {0, 25, 50, 75, 100};
@@ -304,7 +306,11 @@ public final class OptionsGameTest {
 		List<ApexBot> enemies = new ArrayList<>();
 		for (int position : positions) {
 			Vec3 corner = CombatGameTest.arena(helper, 400000 + position * 10, 40);
-			enemies.add(dummy(helper, "RepotE" + position, corner.add(38.5, 0, 20.5), "sword"));
+			ApexBot enemy = dummy(helper, "RepotE" + position, corner.add(38.5, 0, 20.5), "sword");
+			// Whoever wins stops throwing
+			enemy.body().player().getAttribute(Attributes.MAX_HEALTH).setBaseValue(1024.0);
+			enemy.body().player().setHealth(1024.0F);
+			enemies.add(enemy);
 			ApexBot bot = spawn(helper, "Repot" + position, corner.add(4.5, 0, 20.5), "diamond_smp", "medium");
 			use(bot, tuning(helper, "diamond_smp", "medium", Map.of("repot_speed", String.valueOf(position), "refill_speed", "0")));
 			run(helper, "apexbot start " + bot.name() + " RepotE" + position);
@@ -312,25 +318,29 @@ public final class OptionsGameTest {
 		}
 
 		int[] took = new int[positions.length];
+		boolean[] worked = new boolean[positions.length];
 		int[] ticks = {0};
 		helper.onEachTick(() -> {
 			ticks[0]++;
 			for (int i = 0; i < took.length; i++) {
 				ServerPlayer player = bots.get(i).body().player();
-				if (took[i] == 0 && player.hasEffect(MobEffects.STRENGTH) && player.hasEffect(MobEffects.SPEED) && player.hasEffect(MobEffects.FIRE_RESISTANCE)) {
+				if (took[i] == 0 && player.getStats().getValue(Stats.ITEM_USED.get(Items.SPLASH_POTION)) >= 3) {
 					took[i] = ticks[0];
 				}
+
+				worked[i] |= player.hasEffect(MobEffects.STRENGTH) && player.hasEffect(MobEffects.SPEED) && player.hasEffect(MobEffects.FIRE_RESISTANCE);
 			}
 		});
 		helper.startSequence()
 			.thenWaitUntil(() -> {
-				for (int time : took) {
-					helper.assertTrue(time > 0, "not all have all effects");
+				for (int i = 0; i < took.length; i++) {
+					ServerPlayer player = bots.get(i).body().player();
+					helper.assertTrue(took[i] > 0 && worked[i], "not all effects at repot speed " + positions[i] + ": " + player.getActiveEffects() + "\n" + bots.get(i).describe().getString());
 				}
 			})
 			.thenExecute(() -> {
 				for (int i = 0; i < took.length; i++) {
-					log("repot speed %d: all effects after %d ticks", positions[i], took[i]);
+					log("repot speed %d: all thrown after %d ticks", positions[i], took[i]);
 					helper.assertTrue(i == 0 || took[i] < took[i - 1], "not faster than with less");
 				}
 

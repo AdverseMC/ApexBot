@@ -71,6 +71,18 @@ public final class Config {
 		this.problems = List.copyOf(found);
 	}
 
+	/** Whether the mod should do anything. For when there is no config, because it does not. */
+	public static boolean isEnabled(final Path folder) {
+		JsonObject json = new JsonFile(folder.resolve("config.json")).read();
+		ServerSettings settings = new ServerSettings();
+		if (json != null) {
+			// What is wrong in it is reported when it is read for real
+			Settings.apply(settings, section(json, SERVER, "", new LinkedHashSet<>()), SERVER, new LinkedHashSet<>());
+		}
+
+		return settings.enabled;
+	}
+
 	public ServerSettings server() {
 		return this.server;
 	}

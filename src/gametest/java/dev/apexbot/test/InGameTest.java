@@ -27,6 +27,7 @@ import net.minecraft.client.gui.components.CommandSuggestions;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.ContainerInput;
@@ -128,7 +129,8 @@ public final class InGameTest implements FabricClientGameTest {
 		}
 
 		this.pauseGame(context);
-		check(leftBehind.size() == 3 && leftBehind.stream().noneMatch(BotBody::isSpawned), "bots survived closing the world");
+		// Not isSpawned: vanilla may take them out before the mod does, and then they never disconnect
+		check(leftBehind.size() == 3 && leftBehind.stream().allMatch(bot -> bot.player().isRemoved()), "bots survived closing the world");
 		this.reopenWorld(context, chat);
 		this.nicknames(context, chat);
 		this.completions(context, chat);
@@ -192,9 +194,20 @@ public final class InGameTest implements FabricClientGameTest {
 			context.waitTicks(10);
 			check(context.computeOnClient(client -> client.gui.screen() == null), "the chest was opened");
 			check(world.getServer().computeOnServer(server -> server.overworld().getBlockState(low.offset(1, 0, 0)).is(Blocks.CHEST)), "the chest is gone");
+			List<String> items = complete(context, "bot build tool_item set ");
+			check(items.size() >= BuiltInRegistries.ITEM.size() - 1, "Tab offers " + items.size() + " of " + BuiltInRegistries.ITEM.size() + " items");
+			this.command(context, "bot build tool_item set mace");
+			context.waitTicks(5);
+			int before = chat.size();
+			this.click(context, low, false);
+			context.waitTicks(5);
+			check(chat.size() == before, "the stick still selects: " + chat.getLast());
+			input.holdKeyFor(options -> options.keyHotbarSlots[2], 1);
+			context.waitTicks(5);
 			this.click(context, low, true);
 			this.click(context, low.offset(2, 1, 0), false);
 			context.waitFor(client -> chat.stream().anyMatch(line -> line.endsWith("Selected 3 x 2 x 1")), 100);
+			this.command(context, "bot build tool_item set wooden_axe");
 			context.waitTicks(15);
 			context.takeScreenshot("selection");
 			world.getServer().runCommand("gamemode survival @a");
@@ -734,7 +747,7 @@ public final class InGameTest implements FabricClientGameTest {
 	}
 
 	/** Types a command into the chat, and reads what the screen would show above it. */
-	private static List<String> complete(final ClientGameTestContext context, final String command) {
+	static List<String> complete(final ClientGameTestContext context, final String command) {
 		context.setScreen(() -> new ChatScreen("/" + command, false));
 		context.waitTicks(6);
 		List<String> result = context.computeOnClient(client -> {

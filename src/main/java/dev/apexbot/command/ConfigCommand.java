@@ -66,7 +66,11 @@ public final class ConfigCommand {
 			return Optional.of(NOT_ALLOWED);
 		}
 
-		ApexBots mod = ApexBots.of(player.level().getServer());
+		ApexBots mod = ApexBots.ifRunning();
+		if (mod == null) {
+			return Optional.of("ApexBot is turned off on this server. To turn it on, change enabled in its config.json to true, and use /reload.");
+		}
+
 		ConfigEditor editor = mod.config().editor();
 		if (editor.revision() != save.revision()) {
 			return Optional.of("Somebody else has changed the settings since you opened them. To see theirs, leave this screen and use /apexbot config again.");

@@ -5,6 +5,9 @@
 	"name": "ApexBot tests",
 	"environment": "*",
 	"entrypoints": {
+		"main": [
+			"dev.apexbot.test.HelpGameTest"
+		],
 		"fabric-gametest": [
 			"dev.apexbot.test.FakePlayerGameTest",
 			"dev.apexbot.test.CombatGameTest",

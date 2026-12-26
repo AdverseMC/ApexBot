@@ -1,7 +1,6 @@
 package dev.apexbot;
 
 import dev.apexbot.api.BotBodies;
-import dev.apexbot.build.Selections;
 import dev.apexbot.command.BotCommand;
 import dev.apexbot.command.ConfigCommand;
 import dev.apexbot.command.HealCommand;
@@ -12,6 +11,7 @@ import dev.apexbot.command.MirrorCheck;
 import dev.apexbot.command.NickCommand;
 import dev.apexbot.command.ApexBotCommand;
 import dev.apexbot.command.SkinCommand;
+import dev.apexbot.config.Config;
 import dev.apexbot.entity.Geysers;
 import dev.apexbot.network.ConfigPackets;
 import dev.apexbot.teach.Recorder;
@@ -29,7 +29,6 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -41,12 +40,18 @@ public final class FakePlayersMod implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		Geysers.install();
-		ServerLifecycleEvents.SERVER_STARTING.register(server -> ApexBots.start(server, FabricLoader.getInstance().getConfigDir().resolve("apexbot")));
+		ServerLifecycleEvents.SERVER_STARTING.register(server -> ApexBots.start(server));
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> ifRunning(ApexBots::started));
 		ServerLifecycleEvents.BEFORE_SAVE.register((server, flush, force) -> ifRunning(ApexBots::save));
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> ifRunning(ApexBots::stopping));
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> ApexBots.stopped());
-		ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> ifRunning(ApexBots::dataReloaded));
+		ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
+			if (success) {
+				ApexBots.turnOnOrOff(server);
+			}
+
+			ifRunning(ApexBots::dataReloaded);
+		});
 		ServerPlayerEvents.JOIN.register(player -> ifRunning(ApexBots::markChanged));
 		ServerPlayerEvents.LEAVE.register(player -> ifRunning(mod -> mod.playerLeft(player)));
 		ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, dealt, taken, blocked) -> ifRunning(mod -> mod.manager().onDamage(entity, source)));
@@ -60,8 +65,12 @@ public final class FakePlayersMod implements ModInitializer {
 			ConfigPackets.Save.TYPE, (save, context) -> context.responseSender().sendPacket(new ConfigPackets.Answer(ConfigCommand.save(context.player(), save)))
 		);
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+			if (!Config.isEnabled(ApexBots.FOLDER)) {
+				return;
+			}
+
 			ApexBotCommand.register(dispatcher);
-			BotCommand.register(dispatcher);
+			BotCommand.register(dispatcher, registryAccess);
 			KitCommand.register(dispatcher);
 			HealCommand.register(dispatcher);
 			NickCommand.register(dispatcher);
@@ -79,12 +88,13 @@ public final class FakePlayersMod implements ModInitializer {
 
 	private static InteractionResult select(final Player player, final BlockPos pos, final boolean isFirst) {
 		// This runs on the client as well. If the server is another computer, it may not have the mod, so leave it to that
-		if (!Selections.isSelecting(player) || ApexBots.ifRunning() == null) {
+		ApexBots running = ApexBots.ifRunning();
+		if (running == null || !running.selections().isSelecting(player)) {
 			return InteractionResult.PASS;
 		}
 
 		if (player instanceof ServerPlayer person) {
-			ifRunning(mod -> mod.selections().select(person, pos, isFirst));
+			running.selections().select(person, pos, isFirst);
 		}
 
 		return InteractionResult.SUCCESS;

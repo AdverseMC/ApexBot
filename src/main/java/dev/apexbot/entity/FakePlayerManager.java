@@ -122,6 +122,11 @@ public final class FakePlayerManager implements BotBackend {
 	}
 
 	private void checkAvailable(final BotSpawnRequest request) throws BotSpawnException {
+		if (this.stopping) {
+			// It was still waiting for its skin
+			throw new BotSpawnException("ApexBot was turned off before " + request.name() + " arrived");
+		}
+
 		PlayerList playerList = this.server.getPlayerList();
 		String name = request.name();
 		if (!VALID_NAME.matcher(name).matches()) {
