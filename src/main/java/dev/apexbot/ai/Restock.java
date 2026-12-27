@@ -110,12 +110,42 @@ final class Restock {
 	// ---- What is needed ----
 
 	private int count(final Supply supply) {
+		return count(this.bot, supply);
+	}
+
+	private static int count(final ApexBot bot, final Supply supply) {
 		int count = 0;
 		for (int slot = 0; slot < Hotbar.MAIN_END; slot++) {
-			count += this.bot.has(slot, supply.item) ? this.bot.item(slot).getCount() : 0;
+			count += bot.has(slot, supply.item) ? bot.item(slot).getCount() : 0;
 		}
 
 		return count;
+	}
+
+	/** How many slots everything takes that a bot would get out of its shulker boxes by now. */
+	static int slotsFor(final ApexBot bot) {
+		if (bot.find(BotItems.SHULKER_BOX) < 0) {
+			return 0;
+		}
+
+		int slots = 0;
+		for (Supply supply : SUPPLIES) {
+			int missing = supply.full - count(bot, supply);
+			int inBoxes = 0;
+			int stackSize = 1;
+			for (int slot = 0; slot < Hotbar.MAIN_END && missing > 0; slot++) {
+				if (bot.has(slot, BotItems.SHULKER_BOX)) {
+					for (ItemStack stack : bot.item(slot).getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyItemCopyStream().filter(supply.item).toList()) {
+						inBoxes += stack.getCount();
+						stackSize = stack.getMaxStackSize();
+					}
+				}
+			}
+
+			slots += Math.ceilDiv(Math.clamp(missing, 0, inBoxes), stackSize);
+		}
+
+		return slots;
 	}
 
 	private int emptySlots() {

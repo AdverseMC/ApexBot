@@ -17,6 +17,8 @@ public final class AirPath {
 	private static final int MAX_CELLS = 6000;
 	/** Breaking a block is worth a detour of this length. */
 	private static final double BREAKING_COST = 8.0;
+	/** How much more the rest of the way counts when looking for any way at all. It goes almost straight then, through walls if it has to. */
+	private static final double HURRY = 3.0;
 
 	private record Node(BlockPos pos, @Nullable Node before, double walked, double estimate) {
 	}
@@ -48,8 +50,13 @@ public final class AirPath {
 			return null;
 		}
 
+		Deque<BlockPos> best = find(terrain, from, to, canBreak, 1.0);
+		return best != null ? best : find(terrain, from, to, canBreak, HURRY);
+	}
+
+	private static @Nullable Deque<BlockPos> find(final Terrain terrain, final BlockPos from, final BlockPos to, final Predicate<BlockPos> canBreak, final double hurry) {
 		Long2ObjectOpenHashMap<Node> best = new Long2ObjectOpenHashMap<>();
-		PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingDouble(node -> node.walked + node.estimate));
+		PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingDouble(node -> node.walked + hurry * node.estimate));
 		Node start = new Node(from, null, 0.0, distance(from, to));
 		open.add(start);
 		best.put(from.asLong(), start);
@@ -114,7 +121,10 @@ public final class AirPath {
 		return cost;
 	}
 
+	/** The length of the way if nothing is in between. */
 	private static double distance(final BlockPos from, final BlockPos to) {
-		return Math.sqrt(from.distSqr(to));
+		int x = Math.abs(from.getX() - to.getX());
+		int z = Math.abs(from.getZ() - to.getZ());
+		return Math.abs(from.getY() - to.getY()) + Math.max(x, z) + 0.414 * Math.min(x, z);
 	}
 }

@@ -234,6 +234,8 @@ public final class CombatGameTest {
 			ApexBot enemy = kind == 2 ? spawn(helper, "ChainEnemy" + i, corner.add(18.5, 0, 15.5), "diamond_smp", "medium")
 				: dummy(helper, "ChainEnemy" + i, corner.add(18.5, 0, 15.5), "");
 			ApexBot bot = spawn(helper, "Chainer" + i, corner.add(12.5, 0, 15.5), "diamond_smp", levels[i / targets.length]);
+			// Only the rhythm counts here, and each cobweb costs about one hit
+			bot.rules().set(Gamerule.WEB_TRAP, false);
 			for (ApexBot one : List.of(bot, enemy)) {
 				one.body().player().getAttribute(Attributes.MAX_HEALTH).setBaseValue(1024.0);
 				one.body().player().setHealth(1024.0F);
@@ -467,6 +469,8 @@ public final class CombatGameTest {
 		ApexBot enemy = dummy(helper, "Chaser", corner.add(48.5, 0, 30.5), "sword");
 		ApexBot bot = spawn(helper, "Retreater", corner.add(44.5, 0, 30.5), "diamond_smp", "medium");
 		run(helper, "apexbot gamerule eating false Retreater");
+		// Only those it leaves behind count here
+		run(helper, "apexbot gamerule web_trap false Retreater");
 		run(helper, "apexbot start Retreater Chaser");
 		int[] webs = {0};
 		helper.onEachTick(() -> webs[0] = Math.max(webs[0], bot.body().isSpawned() ? count(helper, corner, 60, Blocks.COBWEB) : 0));
@@ -685,6 +689,85 @@ public final class CombatGameTest {
 			.thenWaitUntil(() -> helper.assertTrue(hits(bot).count >= 2, "did not hit the target"))
 			.thenExecute(() -> remove(bot, target))
 			.thenSucceed();
+	}
+
+	/** On someone who stands there, who runs in circles, and who fights back. After that, the bot still has to hit, and stay out of the cobweb itself. */
+	@GameTest(maxTicks = 700)
+	public void putsCobwebsOnItsTarget(final GameTestHelper helper) {
+		String[] kits = {"diamond_smp", "sword", "mace"};
+		String[] targets = {"stands", "runs", "fights"};
+		int count = kits.length * targets.length;
+		List<ApexBot> bots = new ArrayList<>();
+		List<ApexBot> enemies = new ArrayList<>();
+		int[] caught = new int[count + 1];
+		int[] inOwnWeb = new int[count + 1];
+		int[] hitsInWeb = new int[count + 1];
+		int[] hitsBefore = new int[count + 1];
+		for (int i = 0; i <= count; i++) {
+			// The last one is not allowed to
+			int kind = i % targets.length;
+			Vec3 corner = walledArena(helper, 123000 + 50 * i, 30);
+			fill(helper, BlockPos.containing(corner.add(1, 0, 1)), BlockPos.containing(corner.add(29, 2, 29)), Blocks.AIR);
+			ApexBot enemy = kind == 2 ? spawn(helper, "TrapEnemy" + i, corner.add(18.5, 0, 15.5), "sword", "medium") : dummy(helper, "TrapEnemy" + i, corner.add(18.5, 0, 15.5), "");
+			enemy.rules().set(Gamerule.WEB_TRAP, false);
+			ApexBot bot = spawn(helper, "Trapper" + i, corner.add(12.5, 0, 15.5), i == count ? "diamond_smp" : kits[i / targets.length], "hard");
+			items(bot).setItem(20, new ItemStack(Items.COBWEB, 16));
+			for (ApexBot one : List.of(bot, enemy)) {
+				one.body().player().getAttribute(Attributes.MAX_HEALTH).setBaseValue(1024.0);
+				one.body().player().setHealth(1024.0F);
+			}
+
+			bots.add(bot);
+			enemies.add(enemy);
+			run(helper, "apexbot start " + bot.name() + " " + enemy.name());
+			if (kind == 2) {
+				run(helper, "apexbot start " + enemy.name() + " " + bot.name());
+			}
+		}
+
+		bots.get(count).rules().set(Gamerule.WEB_TRAP, false);
+		helper.startSequence()
+			.thenExecuteFor(600, () -> {
+				for (int i = 0; i <= count; i++) {
+					ServerPlayer enemy = enemies.get(i).body().player();
+					if (i % targets.length == 1) {
+						enemies.get(i).body().controls().look(helper.getTick() * 6.0F, 0.0F);
+						run(helper, "bot keys " + enemies.get(i).name() + " forward sprint");
+					}
+
+					boolean stuck = touchesWeb(helper, enemy);
+					caught[i] += stuck ? 1 : 0;
+					inOwnWeb[i] += touchesWeb(helper, bots.get(i).body().player()) ? 1 : 0;
+					int hits = hits(bots.get(i)).count;
+					hitsInWeb[i] += stuck ? hits - hitsBefore[i] : 0;
+					hitsBefore[i] = hits;
+				}
+			})
+			.thenExecute(() -> {
+				for (int i = 0; i <= count; i++) {
+					String who = (i == count ? "not allowed" : kits[i / targets.length]) + ", target " + targets[i % targets.length];
+					log("cobwebs, %s: caught for %d of 600 ticks, %d of %d hits meanwhile, in it itself for %d, %d cobwebs left", who, caught[i], hitsInWeb[i], hits(bots.get(i)).count, inOwnWeb[i],
+						items(bots.get(i)).countItem(Items.COBWEB));
+				}
+
+				for (int i = 0; i < count; i++) {
+					// How often someone who fights back gets caught is a matter of luck
+					helper.assertTrue(caught[i] >= 20 || i % targets.length == 2, bots.get(i).name() + " caught its target only for " + caught[i] + " ticks");
+					helper.assertTrue(hits(bots.get(i)).count >= 8, bots.get(i).name() + " hit only " + hits(bots.get(i)).count + " times");
+					helper.assertTrue(inOwnWeb[i] < 150, bots.get(i).name() + " was in a cobweb itself for " + inOwnWeb[i] + " ticks");
+				}
+
+				helper.assertTrue(caught[2] + caught[5] + caught[8] >= 20, "those who fight back were caught only for " + (caught[2] + caught[5] + caught[8]) + " ticks");
+				helper.assertTrue(hitsInWeb[0] >= 5, "hits hardly get past the cobweb: " + hitsInWeb[0]);
+				helper.assertValueEqual(caught[count], 0, "ticks in a cobweb with the gamerule off");
+				remove(bots.toArray(ApexBot[]::new));
+				remove(enemies.toArray(ApexBot[]::new));
+			})
+			.thenSucceed();
+	}
+
+	private static boolean touchesWeb(final GameTestHelper helper, final ServerPlayer player) {
+		return BlockPos.betweenClosedStream(player.getBoundingBox().deflate(0.001)).anyMatch(pos -> helper.getLevel().getBlockState(pos).is(Blocks.COBWEB));
 	}
 
 	@GameTest(maxTicks = 300)

@@ -43,7 +43,7 @@ final class Arsenal {
 	}
 
 	private boolean hasCrossbow() {
-		return this.bot.rule(Gamerule.XBOW) && this.has(BotItems.CROSSBOW) && this.has(BotItems.FLINT_AND_STEEL) && this.has(BotItems.LOG);
+		return this.bot.rule(Gamerule.XBOW) && this.has(BotItems.CROSSBOW) && this.has(BotItems.FLINT_AND_STEEL) && this.has(BotItems.COVER);
 	}
 
 	/** Not in the Nether. */

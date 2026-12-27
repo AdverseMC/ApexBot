@@ -8,6 +8,7 @@ import dev.apexbot.network.FakeConnection;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
@@ -50,6 +51,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.PiercingWeapon;
 import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -851,6 +854,64 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 
 		inventory.setItem(first, two);
 		inventory.setItem(second, one);
+		return true;
+	}
+
+	@Override
+	public ItemStack craftingResult(final int slot) {
+		ItemStack item = this.getInventory().getItem(slot);
+		if (item.isEmpty()) {
+			return ItemStack.EMPTY;
+		}
+
+		CraftingInput grid = CraftingInput.of(1, 1, List.of(item.copyWithCount(1)));
+		return this.level().recipeAccess().getRecipeFor(RecipeType.CRAFTING, grid, this.level()).map(recipe -> recipe.value().assemble(grid)).orElse(ItemStack.EMPTY);
+	}
+
+	@Override
+	public boolean craft(final int slot, final int count) {
+		Inventory inventory = this.getInventory();
+		ItemStack from = inventory.getItem(slot);
+		ItemStack result = this.craftingResult(slot);
+		if (count < 1 || count > from.getCount() || result.isEmpty()) {
+			return false;
+		}
+
+		// Stacks of the same first, then empty slots, and the hotbar last
+		List<Integer> places = new ArrayList<>();
+		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+			if (ItemStack.isSameItemSameComponents(inventory.getItem(i), result)) {
+				places.add(i);
+			}
+		}
+
+		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+			int place = (i + Inventory.getSelectionSize()) % Inventory.INVENTORY_SIZE;
+			if (inventory.getItem(place).isEmpty() || place == slot && count == from.getCount()) {
+				places.add(place);
+			}
+		}
+
+		int made = count * result.getCount();
+		int room = 0;
+		for (int place : places) {
+			room += result.getMaxStackSize() - (place == slot ? 0 : inventory.getItem(place).getCount());
+		}
+
+		if (room < made) {
+			return false;
+		}
+
+		inventory.removeItem(slot, count);
+		for (int place : places) {
+			int before = inventory.getItem(place).getCount();
+			int added = Math.min(made, result.getMaxStackSize() - before);
+			if (added > 0) {
+				inventory.setItem(place, result.copyWithCount(before + added));
+				made -= added;
+			}
+		}
+
 		return true;
 	}
 

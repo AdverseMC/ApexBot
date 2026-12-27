@@ -9,7 +9,7 @@
 			"eat_cd": 200, "retreat_cd": 800,
 			"buff_min_hp": 12, "buff_cd": 120,
 			"pearl_cd": 160, "pearl_min_dist": 20, "pearl_min_hp": 12, "pearl_lead": 0, "pearl_window": 10,
-			"web_cd": 80, "web_drop_cd": 400, "refill_interval": 40
+			"web_cd": 80, "web_drop_cd": 400, "web_trap_cd": 600, "refill_interval": 40
 		},
 		"easy": {
 			"mode_delay": 20, "taught_move_cd": 240,
@@ -20,7 +20,7 @@
 			"eat_hp": 15, "eat_cd": 100, "totem_hp": 6, "rec_exit_hp": 10, "retreat_hp": 8, "retreat_cd": 400,
 			"buff_min_hp": 10, "buff_cd": 60,
 			"pearl_cd": 80, "pearl_min_dist": 14, "pearl_min_hp": 10, "pearl_lead": 0.2, "pearl_window": 20,
-			"web_cd": 40, "web_drop_cd": 200, "refill_interval": 20,
+			"web_cd": 40, "web_drop_cd": 200, "web_trap_cd": 300, "refill_interval": 20,
 			"mending_threshold": 0.2, "mending_reserve": 0.4, "mending_throw_delay": 4, "mending_fail_cooldown": 300
 		},
 		"medium": {
@@ -32,7 +32,7 @@
 			"eat_hp": 13, "eat_cd": 60, "totem_hp": 6, "rec_exit_hp": 10, "retreat_hp": 7, "retreat_cd": 200,
 			"buff_min_hp": 8, "buff_cd": 25,
 			"pearl_cd": 40, "pearl_min_dist": 12, "pearl_min_hp": 9, "pearl_lead": 0.6, "pearl_window": 40,
-			"web_cd": 20, "web_drop_cd": 100, "refill_interval": 10,
+			"web_cd": 20, "web_drop_cd": 100, "web_trap_cd": 200, "refill_interval": 10,
 			"mending_threshold": 0.15, "mending_reserve": 0.6, "mending_throw_delay": 2, "mending_fail_cooldown": 200
 		},
 		"hard": {
@@ -44,7 +44,7 @@
 			"eat_hp": 11, "eat_cd": 40, "totem_hp": 5, "fight_with_totem": true, "rec_exit_hp": 14, "retreat_hp": 5, "retreat_cd": 120,
 			"buff_min_hp": 6, "buff_cd": 5,
 			"pearl_cd": 25, "pearl_min_dist": 9, "pearl_min_hp": 8, "pearl_lead": 0.9, "pearl_window": 60,
-			"web_cd": 5, "web_drop_cd": 60, "refill_interval": 5,
+			"web_cd": 5, "web_drop_cd": 60, "web_trap_cd": 150, "refill_interval": 5,
 			"mending_threshold": 0.1, "mending_reserve": 0.85, "mending_throw_delay": 1, "mending_fail_cooldown": 120
 		},
 		"extreme": {
@@ -56,7 +56,7 @@
 			"eat_hp": 10, "eat_cd": 30, "totem_hp": 4, "fight_with_totem": true, "rec_exit_hp": 16, "retreat_hp": 5, "retreat_cd": 40,
 			"buff_min_hp": 4, "buff_cd": 2,
 			"pearl_cd": 20, "pearl_min_dist": 7, "pearl_min_hp": 7, "pearl_lead": 1.0, "pearl_window": 80,
-			"web_cd": 2, "web_drop_cd": 15, "refill_interval": 2,
+			"web_cd": 2, "web_drop_cd": 15, "web_trap_cd": 100, "refill_interval": 2,
 			"mending_threshold": 0.03, "mending_reserve": 0.95, "mending_throw_delay": 1, "mending_fail_cooldown": 30
 		}
 	},

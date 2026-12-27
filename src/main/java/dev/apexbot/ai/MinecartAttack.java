@@ -33,7 +33,7 @@ final class MinecartAttack {
 		LOG, DRAW, RELEASE, RAIL, CART, FIRE, SHOOT
 	}
 
-	/** @param log where the bot puts a log for cover, or null */
+	/** @param log where the bot puts a log or planks for cover, or null */
 	private record Plan(BlockPos cell, @Nullable BlockPos fire, @Nullable BlockPos log, boolean crossbow) {
 	}
 
@@ -178,7 +178,7 @@ final class MinecartAttack {
 			&& this.bot.rule(Gamerule.XBOW)
 			&& this.bot.now() >= this.nextCrossbowAt
 			&& this.bot.find(BotItems.FLINT_AND_STEEL) >= 0
-			&& this.bot.find(BotItems.LOG) >= 0;
+			&& this.bot.find(BotItems.COVER) >= 0;
 	}
 
 	private boolean canLoad() {
@@ -243,7 +243,7 @@ final class MinecartAttack {
 		this.withoutSpot = 0;
 		this.giveUpAt = now + MAX_TIME;
 		boolean ready = this.bot.fetch(Hotbar.BOW, this.plan.crossbow ? BotItems.LOADED_CROSSBOW : BotItems.FLAME_BOW)
-			&& (this.plan.log == null || this.bot.fetch(Hotbar.AXE, BotItems.LOG));
+			&& (this.plan.log == null || this.bot.fetch(Hotbar.AXE, BotItems.COVER));
 		if (!ready) {
 			this.giveUp("items missing", 0);
 			return false;
@@ -257,7 +257,7 @@ final class MinecartAttack {
 	private @Nullable Plan findPlan(final LivingEntity target) {
 		boolean crossbow = this.canUseCrossbow();
 		boolean bow = this.hasBow();
-		boolean logs = this.bot.find(BotItems.LOG) >= 0;
+		boolean logs = this.bot.find(BotItems.COVER) >= 0;
 		List<BlockPos> cells = this.findCells(target);
 		if (crossbow) {
 			for (BlockPos cell : cells) {

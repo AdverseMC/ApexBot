@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
@@ -58,6 +59,7 @@ public final class ApexBot {
 	private final Orders orders;
 	private final TaughtMoves moves;
 	private final Navigator navigator;
+	private final Doors doors;
 	private Input keys = Input.EMPTY;
 	private boolean keysPressed;
 	private int ledgeDrop;
@@ -78,6 +80,7 @@ public final class ApexBot {
 		this.rules = rules;
 		this.difficulty = difficulty;
 		this.navigator = new Navigator(manager.pathFinder());
+		this.doors = new Doors(this);
 		this.director = new Director(this, mode);
 		this.mode = this.director.best();
 		this.tuning = manager.profiles().get(this.mode.id(), difficulty);
@@ -410,6 +413,7 @@ public final class ApexBot {
 		this.attackHeld = false;
 		this.ledgeDrop = Math.max(this.tuning.maxDrop, this.tuning.ledgeDrop);
 		this.leaping = false;
+		this.navigator.setOpensDoors(this.rule(Gamerule.DOORS));
 		if (!this.hasBrain || this.orders.comeFirst()) {
 			this.orders.tick();
 		} else if (!this.moves.tick() && !this.director.tick()) {
@@ -417,6 +421,7 @@ public final class ApexBot {
 		}
 
 		this.orders.endTick();
+		this.doors.tick();
 		if (!this.controls().busy() && (this.useHeld || this.usePressed)) {
 			this.controls().holdUse(this.useHeld);
 			this.usePressed = this.useHeld;
@@ -466,6 +471,11 @@ public final class ApexBot {
 		return this.navigator;
 	}
 
+	/** Whether nobody else is opening this door at the moment. A second click would close it again. */
+	boolean mayOpen(final BlockPos door) {
+		return this.manager.mayOpen(door);
+	}
+
 	RandomSource random() {
 		return this.player().getRandom();
 	}
@@ -485,7 +495,7 @@ public final class ApexBot {
 	/** For rules that cannot be automatic. They do not apply to bots without a brain, which only have to get where they are sent. */
 	boolean rule(final Gamerule rule) {
 		if (!this.hasBrain) {
-			return rule == Gamerule.PATHFINDING || rule == Gamerule.BUILDING;
+			return rule == Gamerule.PATHFINDING || rule == Gamerule.DOORS || rule == Gamerule.BUILDING;
 		}
 
 		return Boolean.TRUE.equals(this.rules.get(rule));

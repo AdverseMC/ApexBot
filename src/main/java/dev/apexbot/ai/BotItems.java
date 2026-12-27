@@ -57,6 +57,8 @@ final class BotItems {
 	static final Predicate<ItemStack> LUNGE_SPEAR = stack -> SPEAR.test(stack) && EnchantmentHelper.has(stack, EnchantmentEffectComponents.POST_PIERCING_ATTACK);
 	static final Predicate<ItemStack> GLIDER = stack -> stack.has(DataComponents.GLIDER);
 	static final Predicate<ItemStack> PLANKS = stack -> stack.is(ItemTags.PLANKS);
+	/** To hide behind from a TNT minecart. Planks take a little more of the blast than logs. */
+	static final Predicate<ItemStack> COVER = LOG.or(PLANKS);
 	/** Cheap full blocks to walk on. Which ones is data, like the hazards. */
 	static final Predicate<ItemStack> BUILDING_BLOCK = isIn(TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("apexbot", "building_blocks")));
 	static final Predicate<ItemStack> PICKAXE = stack -> stack.is(ItemTags.PICKAXES);

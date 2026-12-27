@@ -114,7 +114,9 @@ Build something, save it, and have any number of bots build it again together so
   With an even width there is no exact middle, so it is the one with the lower coordinates.
 - **In creative mode** bots fly and need nothing. **In survival mode** they walk. They are given their share of the materials, diamond tools and scaffolding at the start, and more of whatever runs out, so nothing is ever missing.
   To get higher up they climb on scaffolding, which stays until everything is built and is taken away at the end. Falling does not hurt them, because they jump off roofs.
-- **They share the work.** The ground is divided so that each bot has a part of its own with about as many blocks as the others. When one has finished its part, what is left is divided again. Doors and gates come last, so that nobody
+- **They share the work.** The ground is divided so that each bot has a part of its own with about as many blocks as the others. When one has finished its part, what is left is divided again,
+  and whoever has to wait in its own part helps anywhere else. Every block that can be placed gets placed: nobody waits for a part of the build that has nothing to do with theirs. Parts that hang in the air get helper
+  blocks in several places at once, so 100 bots built a castle of 6800 blocks in under a minute in tests. Doors and gates come last, so that nobody
   is locked in or out. If there are pistons, whatever powers them comes after that.
 - **Every block ends up exactly as it was saved**, with its direction, the bends of wires, the delay of repeaters and so on. If a bot cannot place a block the right way round from anywhere, it is turned after the click. What no bot could get to
   is put in at the end without a click, and the message in the chat says which blocks that were.
@@ -271,7 +273,7 @@ and line of sight, and either side can be replaced without touching the other:
 
 | Mode | Items |
 | --- | --- |
-| `tnt_minecart` | TNT minecarts, rails and arrows (also in a shulker box, with the gamerule `restock`), and a bow with Flame. Or, with the gamerule `xbow`, a crossbow, flint and steel, and logs |
+| `tnt_minecart` | TNT minecarts, rails and arrows (also in a shulker box, with the gamerule `restock`), and a bow with Flame. Or, with the gamerule `xbow`, a crossbow, flint and steel, and logs or planks |
 | `cpvp` | End crystals and obsidian, or respawn anchors and glowstone |
 | `mace` | A mace, and wind charges or an elytra with fireworks |
 | `diamond_smp` | Two of: shield, axe, water bucket, ender pearls, cobwebs |
@@ -292,7 +294,11 @@ can be hurt again. Nothing is ever interrupted for it: no jump, no meal, no half
 
 `MeleeBrain` handles sword and diamond SMP. Each tick, the first of these with something to do gets the bot: washing away
 cobwebs, repairing armor, cobweb and pearl retreats, totem, bracing against dives, potions, golden apples, chasing with
-pearls, opening up webbed targets, and finally `Melee`, the fight itself.
+pearls, opening up webbed targets, putting a cobweb on the target, and finally `Melee`, the fight itself.
+
+`WebTrap` puts one cobweb where the feet of the target are, or will be in a moment. It does that right after a hit or while coming closer, so it costs hardly any hits, and never where the bot
+or a teammate would be caught too. After that, the bot hits above the cobweb. It works in sword, diamond SMP and mace mode, with cobwebs from the kit. `web_frequency` in the config says how often
+(every 15 seconds on easy, 5 on extreme), and the gamerule `web_trap` turns it off.
 
 A bot stays with its target for `focus_time` ticks, or until that one dies or is more than 6 blocks away (32 for mace), and then goes for whoever is
 closest. `WebEscape` pours water on top of cobwebs at the feet, even if the bot only touches a corner, steps away from those beside its head, and washes
@@ -317,10 +323,10 @@ crossbow. Anchors are not used where they would set the spawn point, as in the N
 
 `MinecartBrain` is the `tnt_minecart` mode. `MinecartAttack` has two ways to blow up a TNT minecart next to the target. With a **Flame
 bow** it shoots first, slowly, and puts down rail and minecart while the arrow is in the air. With a **crossbow**, on hard and extreme, rail
-and minecart come first, then a fire in front of them, a log for cover, and the shot through the fire. The bow gets a log too
+and minecart come first, then a fire in front of them, a log or planks for cover, and the shot through the fire. The bow gets a log too
 where there is room for one, which on flat ground is rare. In between the bot uses its sword, throws potions, repairs its armor
 and throws pearls, also to try from another side after 15 seconds without a good place. It needs rails, TNT minecarts, arrows
-and a Flame bow; for the crossbow also flint and steel and logs. `Restock` gets away when supplies run low, puts down a shulker box from the
+and a Flame bow; for the crossbow also flint and steel and logs or planks. `Restock` gets away when supplies run low, puts down a shulker box from the
 inventory, takes what is needed, breaks the box and picks it up again. The gamerules `xbow` and `restock` turn off
 the crossbow and that, and `minecart_speed` and `pearl_chasing` in the config set how often things happen.
 
@@ -347,6 +353,12 @@ hotbar slot for that and puts the item back. The gamerule `building` turns off p
 blocks it uses is in the item tag `apexbot:building_blocks`, which a data pack can change. `Junk` throws away one stack of useless items every
 10 ticks during a fight, unless the gamerule `cleanup` is off. **It throws away everything the bots do not know how to use**, also when it came
 with a kit: food other than golden apples, empty shulker boxes, and spare armor without Mending. What a bot wears stays.
+`Doors` opens doors, copper doors and fence gates that the way leads through, in fights and for `/bot go` and `/bot follow`. They stay open. `Terrain` marks them as `DOOR`, and `PathFinder` only leads straight through, never
+around a corner in the doorway. Closed iron doors count as walls, open ones do not. `BotManager.mayOpen` keeps two bots from clicking on the same door at once, which would close it again. The gamerule `doors` turns it off;
+bots then only use doors that are open. Trapdoors are not opened.
+
+`Planks` crafts logs of any wood into planks, in every mode, for `Climb` to build with. A stack of logs becomes four stacks of planks, so it makes only as many as fit with one slot left empty (more with a
+shulker box, as many as `Restock` needs for what is in there), throws nothing away for them, and goes on when there is room again. Logs that a taught move needs stay logs. The gamerule `crafting` turns it off.
 
 `Orders` is what `/bot` tells a bot. For a bot without a brain (`ApexBot.hasBrain`), it is all that ever runs. It walks with the same `Footwork`, `Parkour` and `Climb` as the fighting modes. While it follows or goes somewhere, the
 brain runs too and does what is urgent; while it holds keys or clicks, only `Orders` runs. To add a command, see the comment at the top of `OrderCommands`.

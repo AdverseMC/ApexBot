@@ -131,7 +131,7 @@ final class Footwork {
 		this.bot.pressSneaking(step.forward, step.left);
 	}
 
-	private Step keysFor(final Vec3 direction) {
+	Step keysFor(final Vec3 direction) {
 		if (direction.horizontalDistanceSqr() < 1.0E-6) {
 			return new Step(0, 0);
 		}

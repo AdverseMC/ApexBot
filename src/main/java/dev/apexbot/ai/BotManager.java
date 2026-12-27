@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -38,6 +39,9 @@ public final class BotManager {
 	private static final Logger LOGGER = LoggerFactory.getLogger("apexbot");
 	private static final int COST_TICKS = 100;
 
+	/** So long, one click on a door is enough for everyone. */
+	private static final int DOOR_TICKS = 10;
+
 	private final MinecraftServer server;
 	private final BotBodies bodies;
 	private final Config config;
@@ -50,6 +54,9 @@ public final class BotManager {
 	private final PathFinder pathFinder = new PathFinder();
 	private final Map<ServerLevel, Terrain> terrains = new IdentityHashMap<>();
 	private final Map<ServerLevel, Terrain> fireproofTerrains = new IdentityHashMap<>();
+
+	/** When a bot last clicked on a door. */
+	private final Map<BlockPos, Long> doorClicks = new HashMap<>();
 
 	private final List<ApexBot> bots = new ArrayList<>();
 	private final Map<UUID, ApexBot> byId = new HashMap<>();
@@ -283,6 +290,12 @@ public final class BotManager {
 
 	PathFinder pathFinder() {
 		return this.pathFinder;
+	}
+
+	/** @return false if a bot has clicked on this door just now */
+	boolean mayOpen(final BlockPos door) {
+		this.doorClicks.values().removeIf(clickedAt -> this.now() - clickedAt > DOOR_TICKS);
+		return this.doorClicks.putIfAbsent(door.immutable(), this.now()) == null;
 	}
 
 	/** @param ignoreFire for bots that do not mind walking through it */

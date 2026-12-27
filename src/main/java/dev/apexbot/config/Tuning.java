@@ -166,6 +166,8 @@ public final class Tuning {
 	public int webCd = 10;
 	/** Pause before it drops cobwebs behind itself again. Lower: harder to follow, but uses more cobwebs. */
 	public int webDropCd = 100;
+	/** Pause before it puts another cobweb on its target. Lower: holds it in place more often, but uses more cobwebs. */
+	public int webTrapCd = 200;
 	/** How far towards the enemy it drops cobwebs. Higher: closer to you. Lower: may get stuck itself. */
 	public double webDropDist = 2;
 	/** How long it runs away after dropping cobwebs. Higher: gets further away. Lower: is back sooner. */

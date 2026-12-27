@@ -15,6 +15,8 @@ public enum Gamerule {
 	WEB_BUBBLE,
 	/** Wash away the cobwebs an enemy is hiding in. */
 	WEB_BREAK,
+	/** Put a cobweb on the enemy, to hold it in place. */
+	WEB_TRAP,
 	/** Swap a totem into the offhand when health is low. */
 	TOTEM,
 	/** Eat golden apples. */
@@ -38,8 +40,12 @@ public enum Gamerule {
 	COMBO(null),
 	/** Walk around obstacles, and stay away from cliffs and lava. */
 	PATHFINDING,
+	/** Open doors and gates that are in the way. */
+	DOORS,
 	/** Get to a target that cannot be reached otherwise with blocks from the inventory: bridges and pillars. */
 	BUILDING,
+	/** Craft logs into planks. */
+	CRAFTING,
 	/** Throw away items the bot has no use for. */
 	CLEANUP,
 	/** Use the moves the bot was taught. */

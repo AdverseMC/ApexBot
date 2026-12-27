@@ -14,6 +14,7 @@ final class Webs {
 	/** Just under that of a player, so that one right next to a cobweb does not count as touching it. */
 	private static final double HALF_WIDTH = 0.29999;
 	private static final double[] HEIGHTS = {0.1, 1.0, 1.7};
+	private static final double CHECKS_PER_BLOCK = 5.0;
 
 	private Webs() {
 	}
@@ -53,6 +54,40 @@ final class Webs {
 	static @Nullable BlockPos atFeet(final Terrain terrain, final Entity entity) {
 		List<BlockPos> webs = at(terrain, entity, entity.getY() + HEIGHTS[0]);
 		return webs.isEmpty() ? null : webs.getFirst();
+	}
+
+	/** The way to the nearest place next to a cobweb at the feet, or null if there is no cobweb, or no such place. */
+	static @Nullable Vec3 wayOut(final Terrain terrain, final Entity entity) {
+		if (atFeet(terrain, entity) == null) {
+			return null;
+		}
+
+		Vec3 pos = entity.position();
+		int y = Mth.floor(pos.y + 0.1);
+		Vec3 best = null;
+		for (int x = Mth.floor(pos.x) - 1; x <= Mth.floor(pos.x) + 1; x++) {
+			for (int z = Mth.floor(pos.z) - 1; z <= Mth.floor(pos.z) + 1; z++) {
+				Vec3 way = new Vec3(x + 0.5 - pos.x, 0.0, z + 0.5 - pos.z);
+				if (!terrain.isWeb(x, y, z) && !terrain.isWeb(x, y + 1, z) && terrain.canStand(x, y, z) && (best == null || way.lengthSqr() < best.lengthSqr())) {
+					best = way;
+				}
+			}
+		}
+
+		return best;
+	}
+
+	/** Whether a cobweb would catch a hit on that point. */
+	static boolean isBetween(final Terrain terrain, final Vec3 eye, final Vec3 point) {
+		int steps = Mth.ceil(eye.distanceTo(point) * CHECKS_PER_BLOCK);
+		for (int i = 1; i <= steps; i++) {
+			Vec3 spot = eye.lerp(point, (double)i / steps);
+			if (terrain.isWeb(Mth.floor(spot.x), Mth.floor(spot.y), Mth.floor(spot.z))) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	static boolean aboveFeet(final Terrain terrain, final Entity entity) {

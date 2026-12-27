@@ -64,6 +64,16 @@ public interface BotControls {
 	 */
 	boolean swapItems(int first, int second);
 
+	/** What one item of that slot becomes in the crafting grid, with nothing else in there. Empty if nothing. */
+	ItemStack craftingResult(int slot);
+
+	/**
+	 * Crafts that many items of a slot, one by one, in the crafting grid of the inventory. For recipes that leave nothing behind, such as planks from logs.
+	 *
+	 * @return false, with nothing changed, if there is no recipe or no room for all of it
+	 */
+	boolean craft(int slot, int count);
+
 	/** Starts or stops flying, as a player does by pressing jump twice. @return false if the bot is not allowed to, as in survival mode */
 	boolean fly(boolean flying);
 

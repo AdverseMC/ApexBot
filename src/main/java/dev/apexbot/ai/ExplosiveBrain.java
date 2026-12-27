@@ -29,6 +29,7 @@ abstract class ExplosiveBrain implements Brain {
 	protected final Eating eating;
 	protected final Footwork footwork;
 	private final Sorter sorter;
+	private final Planks planks;
 	private final Junk junk;
 	private final Climb climb;
 	private final Parkour parkour;
@@ -52,6 +53,7 @@ abstract class ExplosiveBrain implements Brain {
 	protected ExplosiveBrain(final ApexBot bot, final Sorter.Layout layout) {
 		this.bot = bot;
 		this.sorter = new Sorter(bot, layout);
+		this.planks = new Planks(bot);
 		this.junk = new Junk(bot);
 		this.pearls = new Pearls(bot, null);
 		this.eating = new Eating(bot);
@@ -142,6 +144,11 @@ abstract class ExplosiveBrain implements Brain {
 		this.sorter.preferTotem(holdTotem);
 		if (!busy) {
 			this.sorter.tick();
+			if (!this.isChoreActive()) {
+				// Restocking needs the room
+				this.planks.tick();
+			}
+
 			this.junk.tick();
 		}
 

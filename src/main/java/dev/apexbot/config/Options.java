@@ -99,9 +99,9 @@ public final class Options {
 		effect = "Higher: is stuck less.")
 	@Dial("webCd")
 	public int webEscapeSpeed;
-	@Setting(label = "Cobweb frequency", modes = {"diamond_smp", "mace", "sword"}, value = "How often it drops cobwebs behind itself, and washes away yours", max = 100, unit = Unit.PERCENT,
-		effect = "Higher: harder to follow, but uses more cobwebs.")
-	@Dial("webDropCd")
+	@Setting(label = "Cobweb frequency", modes = {"diamond_smp", "mace", "sword"}, value = "How often it puts cobwebs on you and behind itself, and washes away yours", max = 100, unit = Unit.PERCENT,
+		effect = "Higher: harder to move and to follow, but uses more cobwebs.")
+	@Dial({"webDropCd", "webTrapCd"})
 	public int webFrequency;
 
 	@Group("Repairing armor")

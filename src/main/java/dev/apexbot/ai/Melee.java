@@ -13,6 +13,10 @@ final class Melee {
 	private record Situation(LivingEntity target, Vec3 aimPoint, double distance, Vec3 towards, Navigator.Route route, boolean aligned) {
 	}
 
+	/** So soon after a hit, the sword has to charge anyway. */
+	private static final int AFTER_HIT = 1;
+	/** This far out of reach, there is time for something else before the next hit. */
+	private static final double OUT_OF_REACH = 1.0;
 	/** From the jump to the moment when a chained hit should be possible: a little after the fall begins. */
 	private static final int CHARGE_IN_FLIGHT = 2;
 	/** Chained jumps start this far outside of its reach, because the bot flies towards the target. */
@@ -20,6 +24,11 @@ final class Melee {
 	/** With the target further away than this, the bot sprints until it has to fall. */
 	private static final double SPRINT_LEAP = 2.5;
 	private static final double RISING = 0.2;
+	/** Between the web at the feet of a target and the top of its head, even if it sneaks. */
+	private static final double ABOVE_WEB = 1.3;
+	private static final double FEET = 0.1;
+	/** Further away than this, it does not matter yet. */
+	private static final double WEB_CHECK_DISTANCE = 6.0;
 
 	private final ApexBot bot;
 	private final TotemSwap totem;
@@ -63,6 +72,12 @@ final class Melee {
 		return this.hits;
 	}
 
+	/** Whether the bot can take something else in hand for a moment without missing a hit. */
+	boolean canSpareItsHands(final LivingEntity target) {
+		return this.bot.now() - this.lastAttackAt <= AFTER_HIT
+			|| this.bot.player().getEyePosition().distanceTo(this.aimPoint(target)) > this.bot.tuning().reach + OUT_OF_REACH;
+	}
+
 	/** Something else took over for a while. */
 	void interrupt() {
 		this.blocking = false;
@@ -76,10 +91,16 @@ final class Melee {
 		this.chaining = false;
 	}
 
-	/** Where to aim: the chest, or the feet if that is the only part not covered by cobwebs. */
+	/** Where to aim: the chest, or whatever part is not covered by cobwebs. They catch hits like any other block. */
 	Vec3 aimPoint(final LivingEntity target) {
-		boolean low = this.webBreak.shouldAimLow() || Webs.aboveFeet(this.bot.terrain(), target);
-		return target.position().add(0.0, low ? 0.1 : 0.9, 0.0);
+		Vec3 usual = target.position().add(0.0, this.webBreak.shouldAimLow() ? FEET : 0.9, 0.0);
+		Vec3 eye = this.bot.player().getEyePosition();
+		if (!eye.closerThan(usual, WEB_CHECK_DISTANCE) || !Webs.isBetween(this.bot.terrain(), eye, usual)) {
+			return usual;
+		}
+
+		Vec3 high = target.position().add(0.0, ABOVE_WEB, 0.0);
+		return Webs.isBetween(this.bot.terrain(), eye, high) ? target.position().add(0.0, FEET, 0.0) : high;
 	}
 
 	void tick(final LivingEntity target) {
@@ -106,13 +127,20 @@ final class Melee {
 		int forward = this.forward(situation, combo, recovering);
 		Footwork.Step step = this.footwork.choose(situation.route, situation.towards, forward, situation.distance <= 5.0);
 		forward = step.forward();
+		// With water or a pearl it would be getting out already. Without, it walks, and goes on hitting
+		Vec3 outOfWeb = Webs.wayOut(this.bot.terrain(), this.bot.player());
+		if (outOfWeb != null) {
+			step = this.footwork.keysFor(outOfWeb);
+			forward = step.forward();
+		}
+
 		boolean chain = this.chaining && !combo && !axe && !recovering && this.bot.rule(Gamerule.CRIT_JUMP) && this.canCrit();
-		// Strafing would cost it the ground it has to make up after each hit
-		int left = chain && situation.distance > SPRINT_LEAP ? 0 : step.left();
+		// Strafing would cost it the ground it has to make up after each hit. But it is the way around a cobweb right ahead
+		int left = forward > 0 && outOfWeb == null && chain && situation.distance > SPRINT_LEAP ? 0 : step.left();
 		boolean jump = this.footwork.mustJump(situation.route, situation.towards, forward);
 		boolean block = !chain && this.shouldBlock(situation, ready, recovering, combo, hotbarShield, weapon);
 
-		if (chain && this.bot.player().onGround() && !this.blocking && situation.aligned && situation.distance <= tuning.reach + LEAP
+		if (chain && this.bot.player().onGround() && !this.blocking && situation.aligned && situation.distance <= tuning.reach + (forward > 0 ? LEAP : 0.0)
 			&& cooldown - (this.bot.now() - this.lastAttackAt) <= tuning.critJumpDelay + CHARGE_IN_FLIGHT && this.canLeap(situation, forward)) {
 			jump = true;
 			this.startLeap(situation);
@@ -281,7 +309,7 @@ final class Melee {
 
 	/** Vanilla allows no critical hits there, and waiting to fall could take forever. */
 	private boolean canCrit() {
-		return !this.bot.player().isInWater() && !this.bot.player().isInLava() && !this.bot.player().onClimbable();
+		return Webs.atFeet(this.bot.terrain(), this.bot.player()) == null && !this.bot.player().isInWater() && !this.bot.player().isInLava() && !this.bot.player().onClimbable();
 	}
 
 	private boolean canLeap(final Situation situation, final int forward) {

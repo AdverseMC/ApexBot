@@ -20,6 +20,8 @@ public final class PathFinder {
 	/** If a target is out of reach, there is no point in getting closer than this and standing right below it. */
 	private static final float STAND_OFF = 3.0F;
 	private static final float BELOW_TARGET = 2.0F;
+	/** Opening a door takes about as long as walking this far. */
+	private static final float OPENING = 2.0F;
 
 	private int budget;
 	private int used;
@@ -40,6 +42,7 @@ public final class PathFinder {
 
 	private Destination goal = new Destination(0L, Vec3.ZERO, 0.0);
 	private int maxDrop;
+	private boolean opensDoors;
 	private LongSet badJumps = LongSet.of();
 	private int looked;
 
@@ -65,14 +68,16 @@ public final class PathFinder {
 	/**
 	 * The cheapest way from start to where the target can be hit. If there is none, leads as close as possible.
 	 *
+	 * @param opensDoors whether the way may lead through closed doors
 	 * @param badJumps jumps not to use, as {@link #jumpId}
 	 */
-	Path find(final Terrain terrain, final long start, final Destination goal, final int maxDrop, final int maxNodes, final LongSet badJumps) {
+	Path find(final Terrain terrain, final long start, final Destination goal, final int maxDrop, final boolean opensDoors, final int maxNodes, final LongSet badJumps) {
 		this.indexOf.clear();
 		this.count = 0;
 		this.heapSize = 0;
 		this.goal = goal;
 		this.maxDrop = maxDrop;
+		this.opensDoors = opensDoors;
 		this.badJumps = badJumps;
 		this.looked = 0;
 		this.reach(start, 0.0F, -1, false);
@@ -147,11 +152,21 @@ public final class PathFinder {
 			this.reach(BlockPos.asLong(x, y - 1, z), cost + 1.0F, current, false);
 		}
 
+		boolean inDoor = terrain.isDoorway(x, y, z);
 		int flat = 0;
 		int withoutWeb = 0;
 		for (int side = 0; side < 4; side++) {
+			if (inDoor && terrain.leadsAlongX(x, y, z) != (SIDE_X[side] != 0)) {
+				continue;
+			}
+
 			int sideX = x + SIDE_X[side];
 			int sideZ = z + SIDE_Z[side];
+			if (this.enterDoor(terrain, current, sideX, y, sideZ, SIDE_X[side] != 0) || roomAbove && this.enterDoor(terrain, current, sideX, y + 1, sideZ, SIDE_X[side] != 0)) {
+				flat |= 1 << side;
+				continue;
+			}
+
 			int sideY = terrain.landing(sideX, y, sideZ, this.maxDrop);
 			if (sideY != Terrain.NOWHERE && (sideY <= y || roomAbove && terrain.canStepUp(x, y, z, sideX, sideZ))) {
 				float height = sideY > y ? 0.5F : (y - sideY) * 0.2F;
@@ -161,6 +176,10 @@ public final class PathFinder {
 					withoutWeb |= terrain.hasWeb(sideX, sideY, sideZ) ? 0 : 1 << side;
 				}
 			}
+		}
+
+		if (inDoor) {
+			return;
 		}
 
 		// Diagonals only on flat ground with both sides walkable, so no corner is cut over a drop or through a cobweb
@@ -177,6 +196,21 @@ public final class PathFinder {
 		if (flat != ALL_SIDES && roomAbove && terrain.isFooting(x, y - 1, z)) {
 			this.jump(terrain, current, x, y, z, flat);
 		}
+	}
+
+	/** @return false if there is no door that leads on in this direction */
+	private boolean enterDoor(final Terrain terrain, final int current, final int x, final int y, final int z, final boolean alongX) {
+		if (!terrain.isDoorway(x, y, z) || terrain.leadsAlongX(x, y, z) != alongX) {
+			return false;
+		}
+
+		boolean closed = terrain.closedDoor(x, y, z) != null;
+		if (closed && !this.opensDoors) {
+			return false;
+		}
+
+		this.reach(BlockPos.asLong(x, y, z), this.costs[current] + 1.0F + (closed ? OPENING : 0.0F), current, false);
+		return true;
 	}
 
 	/** Over gaps. In open ground there are none, so this is only for cells at some edge. */

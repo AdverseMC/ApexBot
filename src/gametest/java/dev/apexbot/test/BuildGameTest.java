@@ -640,6 +640,71 @@ public final class BuildGameTest {
 			.thenSucceed();
 	}
 
+	/** Halls with floors over nothing, towers whose tops stick out, a mast, and a ring in the air. */
+	private static Build castle() {
+		Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();
+		BlockState stone = Blocks.STONE_BRICKS.defaultBlockState();
+		BlockState wood = Blocks.OAK_PLANKS.defaultBlockState();
+		for (BlockPos pos : BlockPos.betweenClosed(-19, 0, -19, 19, 28, 19)) {
+			int y = pos.getY();
+			int far = Math.max(Math.abs(pos.getX()), Math.abs(pos.getZ()));
+			int tower = Math.max(Math.abs(Math.abs(pos.getX()) - 14), Math.abs(Math.abs(pos.getZ()) - 14));
+			boolean mast = pos.getX() == 0 && pos.getZ() == 0;
+			boolean arm = y == 24 && (pos.getX() == 0 || pos.getZ() == 0) && far <= 6;
+			BlockState block = null;
+			if (tower == 4 && y < 22 || tower == 5 && y == 22 || tower <= 4 && y == 23) {
+				block = stone;
+			} else if (far == 14 && y < 14 && tower > 4) {
+				block = stone;
+			} else if (far <= 14 && y == 0 || far < 14 && y == 7 && tower > 4) {
+				block = wood;
+			} else if (far <= 16 && y == 14 && tower > 4) {
+				block = wood;
+			} else if (mast && y > 14 || arm || y == 19 && far == 8) {
+				block = stone;
+			} else if (y == 13 && far < 14 && tower > 4 && pos.getX() % 4 == 0 && pos.getZ() % 4 == 0) {
+				block = Blocks.LANTERN.defaultBlockState().setValue(BlockStateProperties.HANGING, true);
+			}
+
+			if (block != null) {
+				blocks.put(pos.immutable(), block);
+			}
+		}
+
+		return new Build(new Vec3i(39, 29, 39), blocks);
+	}
+
+	/** Until the end, most of a big crew has to have something to do. */
+	@GameTest(maxTicks = 3000)
+	public void keepsABigCrewBusy(final GameTestHelper helper) {
+		BlockPos corner = BlockPos.containing(arena(helper, 170000, 60));
+		fill(helper, corner, corner.offset(60, 34, 60), Blocks.AIR);
+		ChunkPos.rangeClosed(ChunkPos.containing(corner), ChunkPos.containing(corner.offset(60, 0, 60))).forEach(chunk -> helper.getLevel().setChunkForced(chunk.x(), chunk.z(), true));
+		BlockPos center = corner.offset(30, 0, 30);
+		Build build = castle();
+		mod(helper).builds().put("test_castle", build);
+		Crew crew = new Crew("test_castle", 100, center, build);
+		int[] before = new int[4];
+		helper.startSequence()
+			.thenExecuteAfter(5, () -> helper.assertValueEqual(start(helper, "test_castle", center, "creative", 100), 100, "builders"))
+			.thenWaitUntil(() -> {
+				crew.watch(helper);
+				if (crew.ticks % 100 == 0 && crew.site != null) {
+					log("castle after %d: %.1f ms per tick, %s, idle %d, going %d, clicking %d", crew.ticks, helper.getLevel().getServer().getAverageTickTimeNanos() / 1.0E6, crew.site.describe(), (crew.idle - before[0]) / 100, (crew.going - before[1]) / 100, (crew.clicking - before[2]) / 100);
+					before[0] = crew.idle;
+					before[1] = crew.going;
+					before[2] = crew.clicking;
+				}
+
+				helper.assertTrue(!crew.bots.isEmpty() && isOver(crew.bots), doing(crew.bots));
+			})
+			.thenExecuteAfter(1, () -> {
+				log("castle: %d blocks in %d ticks", build.blocks().size(), crew.ticks);
+				int wrong = check(helper, List.of(crew));
+				helper.assertTrue(wrong == 0, wrong + " blocks are wrong");
+			})
+			.thenSucceed();
+	}
 	@GameTest
 	public void selectsWithAnyItem(final GameTestHelper helper) throws IOException {
 		Path file = Files.createTempDirectory("apexbot-tool").resolve("build_tool.json");

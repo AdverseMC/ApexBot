@@ -15,7 +15,10 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -39,6 +42,8 @@ public final class Terrain implements JumpPlanner.Space {
 	/** Fences and the like: too high to jump on. */
 	static final byte TALL = 6;
 	static final byte HAZARD = 7;
+	/** A door or a gate that is open, or that anyone can open by hand. Bots only go straight through, never past it or around its corner. */
+	static final byte DOOR = 8;
 
 	private static final double CARPET_HEIGHT = 0.2;
 	private static final double HALF_WIDTH = 0.29;
@@ -109,6 +114,8 @@ public final class Terrain implements JumpPlanner.Space {
 			return WEB;
 		} else if (state.is(Blocks.LADDER) || state.is(Blocks.SCAFFOLDING)) {
 			return LADDER;
+		} else if (state.getBlock() instanceof DoorBlock door && (isOpened(state) || door.type().canOpenByHand()) || state.getBlock() instanceof FenceGateBlock && !isOpened(state)) {
+			return DOOR;
 		}
 
 		VoxelShape shape = state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
@@ -127,6 +134,12 @@ public final class Terrain implements JumpPlanner.Space {
 	/** Whether the block stops movement. */
 	public boolean isSolid(final double x, final double y, final double z) {
 		byte kind = this.kind(Mth.floor(x), Mth.floor(y), Mth.floor(z));
+		if (kind == DOOR) {
+			// An open one is only a thin panel at one side
+			BlockState state = this.state(Mth.floor(x), Mth.floor(y), Mth.floor(z));
+			return !isOpened(state) || state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).bounds().contains(Mth.frac(x), Mth.frac(y), Mth.frac(z));
+		}
+
 		return kind == WALL || kind == TALL;
 	}
 
@@ -182,6 +195,34 @@ public final class Terrain implements JumpPlanner.Space {
 
 		byte below = this.kind(x, y - 1, z);
 		return below == WALL || below == LADDER;
+	}
+
+	// ---- Doors ----
+
+	private static boolean isOpened(final BlockState state) {
+		return state.getValue(BlockStateProperties.OPEN);
+	}
+
+	/** Whether a bot can go through a door or gate with its feet in this cell, once that is open. */
+	boolean isDoorway(final int x, final int y, final int z) {
+		byte head = this.kind(x, y + 1, z);
+		return this.kind(x, y, z) == DOOR && (isOpen(head) || head == DOOR) && this.kind(x, y - 1, z) == WALL;
+	}
+
+	/** Whether the way through leads along the x axis. If not, it is the z axis. */
+	boolean leadsAlongX(final int x, final int y, final int z) {
+		return this.state(x, y, z).getValue(BlockStateProperties.HORIZONTAL_FACING).getAxis() == Direction.Axis.X;
+	}
+
+	/** What has to be opened before a bot can be with its feet in this cell, or null. */
+	@Nullable BlockPos closedDoor(final int x, final int y, final int z) {
+		for (int up = 0; up <= 1; up++) {
+			if (this.kind(x, y + up, z) == DOOR && !isOpened(this.state(x, y + up, z))) {
+				return new BlockPos(x, y + up, z);
+			}
+		}
+
+		return null;
 	}
 
 	/** How high a player jumps, a little less to be safe. */
@@ -368,7 +409,7 @@ public final class Terrain implements JumpPlanner.Space {
 		for (int i = 0; i < HANG_X.length; i++) {
 			int x = Mth.floor(pos.x + HANG_X[i] * HALF_WIDTH);
 			int z = Mth.floor(pos.z + HANG_Z[i] * HALF_WIDTH);
-			if (this.canStand(x, y, z)) {
+			if (this.canStand(x, y, z) || this.isDoorway(x, y, z)) {
 				return BlockPos.asLong(x, y, z);
 			}
 		}
@@ -382,7 +423,7 @@ public final class Terrain implements JumpPlanner.Space {
 		int y = Mth.floor(pos.y + 0.5);
 		int z = Mth.floor(pos.z);
 		for (int drop = 0; drop < 12; drop++) {
-			if (this.canStand(x, y - drop, z)) {
+			if (this.canStand(x, y - drop, z) || this.isDoorway(x, y - drop, z)) {
 				return BlockPos.asLong(x, y - drop, z);
 			}
 		}

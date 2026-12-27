@@ -15,6 +15,7 @@ class MeleeBrain implements Brain {
 	private final boolean breaksWebs;
 
 	private final Sorter sorter;
+	private final Planks planks;
 	private final Junk junk;
 	private final Climb climb;
 	private final Parkour parkour;
@@ -28,6 +29,7 @@ class MeleeBrain implements Brain {
 	private final Buffs buffs;
 	private final Brace brace;
 	private final WebBreak webBreak;
+	private final WebTrap webTrap;
 	private final Melee melee;
 
 	MeleeBrain(final ApexBot bot, final boolean escapesWebs, final boolean breaksWebs, final Sorter sorter) {
@@ -35,6 +37,7 @@ class MeleeBrain implements Brain {
 		this.escapesWebs = escapesWebs;
 		this.breaksWebs = breaksWebs;
 		this.sorter = sorter;
+		this.planks = new Planks(bot);
 		this.junk = new Junk(bot);
 		Footwork footwork = new Footwork(bot);
 		this.climb = new Climb(bot, footwork);
@@ -50,6 +53,7 @@ class MeleeBrain implements Brain {
 		this.buffs = new Buffs(bot);
 		this.brace = new Brace(bot);
 		this.webBreak = new WebBreak(bot, this.webEscape, this.waterPickup);
+		this.webTrap = new WebTrap(bot);
 		this.melee = new Melee(bot, this.totem, this.webBreak);
 	}
 
@@ -100,6 +104,7 @@ class MeleeBrain implements Brain {
 		this.pearls.watchFlight();
 		if (!this.isUsingSlots()) {
 			this.sorter.tick();
+			this.planks.tick();
 			this.junk.tick();
 		}
 
@@ -220,7 +225,11 @@ class MeleeBrain implements Brain {
 			return true;
 		}
 
-		return this.breaksWebs && this.webBreak.tick(target);
+		if (this.breaksWebs && this.webBreak.tick(target)) {
+			return true;
+		}
+
+		return !recovering && this.melee.canSpareItsHands(target) && this.webTrap.tick(target);
 	}
 
 	private void idle() {
@@ -257,6 +266,7 @@ class MeleeBrain implements Brain {
 		this.webDrop.reset();
 		this.waterPickup.reset();
 		this.webBreak.reset();
+		this.webTrap.reset();
 		this.pearls.reset();
 		this.eating.stop();
 		this.melee.reset();
@@ -273,6 +283,7 @@ class MeleeBrain implements Brain {
 		this.webEscape.describe(report);
 		this.webDrop.describe(report);
 		this.webBreak.describe(report);
+		this.webTrap.describe(report);
 		this.waterPickup.describe(report);
 		this.buffs.describe(report);
 		this.brace.describe(report);

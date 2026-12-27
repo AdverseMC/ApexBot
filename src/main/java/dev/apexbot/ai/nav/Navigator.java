@@ -36,6 +36,7 @@ public final class Navigator {
 	}
 
 	private final PathFinder pathFinder;
+	private boolean opensDoors;
 	private @Nullable Path path;
 	private int index;
 	private Destination goal = new Destination(0L, Vec3.ZERO, 0.0);
@@ -53,6 +54,11 @@ public final class Navigator {
 
 	public Navigator(final PathFinder pathFinder) {
 		this.pathFinder = pathFinder;
+	}
+
+	/** Whether ways may lead through closed doors. */
+	public void setOpensDoors(final boolean opensDoors) {
+		this.opensDoors = opensDoors;
 	}
 
 	public void reset() {
@@ -176,7 +182,7 @@ public final class Navigator {
 				this.badJumps.clear();
 			}
 
-			this.path = this.pathFinder.find(terrain, terrain.cellAt(pos), newGoal, maxDrop, maxNodes * this.effort, this.badJumps);
+			this.path = this.pathFinder.find(terrain, terrain.cellAt(pos), newGoal, maxDrop, this.opensDoors, maxNodes * this.effort, this.badJumps);
 			this.index = 0;
 			this.goal = newGoal;
 			this.plannedAt = now;
@@ -191,7 +197,7 @@ public final class Navigator {
 
 	private void skipReached(final Terrain terrain, final Vec3 pos, final boolean grounded) {
 		long[] cells = this.path.cells();
-		while (this.index < cells.length && this.isAt(pos, cells[this.index], this.index == cells.length - 1 ? REACHED_LAST : REACHED)) {
+		while (this.index < cells.length && this.isAt(pos, cells[this.index], this.index == cells.length - 1 || isDoorway(terrain, cells[this.index + 1]) ? REACHED_LAST : REACHED)) {
 			this.index++;
 		}
 
@@ -218,6 +224,23 @@ public final class Navigator {
 	/** The last update was in this tick, or at most a click ago. */
 	public boolean isUpToDate(final long now) {
 		return now - this.updatedAt <= 3L;
+	}
+
+	private static boolean isDoorway(final Terrain terrain, final long cell) {
+		return terrain.isDoorway(BlockPos.getX(cell), BlockPos.getY(cell), BlockPos.getZ(cell));
+	}
+
+	/** The closed door that one of the next two steps leads through, or null. */
+	public @Nullable BlockPos closedDoorAhead(final Terrain terrain) {
+		for (int i = this.index; this.path != null && i < Math.min(this.path.length(), this.index + 2); i++) {
+			long cell = this.path.cells()[i];
+			BlockPos door = isDoorway(terrain, cell) ? terrain.closedDoor(BlockPos.getX(cell), BlockPos.getY(cell), BlockPos.getZ(cell)) : null;
+			if (door != null) {
+				return door;
+			}
+		}
+
+		return null;
 	}
 
 	/** The next few steps of the route go up or down a ladder. */

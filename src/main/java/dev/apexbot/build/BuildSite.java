@@ -5,6 +5,7 @@ import dev.apexbot.build.BlockWork.Step;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IntSummaryStatistics;
@@ -22,6 +23,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -33,7 +36,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One build going up in one place, by any number of bots. The ground is divided among them, so that each builds a part of its own, with about as many
- * blocks as the others have. When one has finished its part, what is left is divided again. Everyone asks for their next block with {@link #claim}.
+ * blocks as the others have. When one has finished its part, what is left is divided again. Whoever has to wait in its own part helps anywhere else. Everyone
+ * asks for their next block with {@link #claim}, and gets one as long as there is any that can be placed right now, unless somebody else is much closer.
  *
  * <p>Each part goes from the bottom to the top, because then the bots always have open space above. What needs a block above it, such as a hanging
  * lantern, waits until that is there. Doors come after everything else, because bots do not open them. If there are pistons, whatever gives power comes last, or they would push the unfinished build around.
@@ -53,14 +57,29 @@ public final class BuildSite {
 	private static final int REPAIRS = 2;
 	/** Pistons and sand need a moment before one can see whether everything is right. */
 	private static final int SETTLE_TICKS = 10;
-	/** How many layers a part may be ahead of the lowest one. More could leave a hole that nobody gets into. */
+	/** How many layers may be ahead of the lowest one nearby. More could leave a hole that nobody gets into. */
 	private static final int AHEAD = 3;
+	/** What is nearby: the same square of the ground, this many bits wide, and those around it. */
+	private static final int NEARBY_BITS = 3;
+	/** Looking at every block takes a while, so in big builds it happens less often: one tick later for this many blocks. */
+	private static final int SCANNED_PER_TICK = 1000;
+	private static final int MOST_SCAN_TICKS = 20;
+	/** How often to look for parts that hang in the air. */
+	private static final int SCANS_PER_HELP = 5;
+	/** How far apart helper blocks for the same part are. */
+	private static final int HELP_EVERY = 8;
+	/** So long, whoever has placed a block has the next one next to it for itself. Others would first have to come. */
+	private static final int KEEP_TICKS = 10;
+	/** After this many bots have found no way to a block, the others need not try. */
+	private static final int ENOUGH_TRIED = 4;
 	/** The shortest time between dividing the work and doing it again. */
 	private static final int DIVIDE_TICKS = 10;
-	/** A bot that has to wait in its own part helps the others only this close by. Across the whole build, it would be back too late. */
-	private static final double HELP_DISTANCE = 8.0;
 	/** How many of the nearest blocks to check for one that needs no walking. */
 	private static final int REACH_CHECKS = 8;
+	/** Blocks this close to another bot are for that one, because it is there already. */
+	private static final double NEXT_TO = 5.0;
+	/** How many of the nearest blocks to choose from. */
+	private static final int CHOICES = 48;
 	/** The order of power sources is above that of everything else that is built. */
 	private static final int POWER_LAST = 1_000_000;
 	private static final int LONGEST_COLUMN = 48;
@@ -89,11 +108,16 @@ public final class BuildSite {
 		private boolean waits;
 		/** It was walled in, so a block next to it was taken away again. */
 		private boolean isUncovered;
+		/** Null until somebody asks. */
+		private @Nullable Boolean hasFreeSide;
 		/** Who has found no place to do it from. Somebody else may, such as from the other side of a wall. */
 		private final Set<UUID> outOfReachFor = new HashSet<>();
-		private int helpTried;
+		private final Set<Direction> helpTried = EnumSet.noneOf(Direction.class);
 		private @Nullable UUID claimant;
 		private long claimedUntil;
+		/** Who has just placed the block it was waiting for. */
+		private @Nullable UUID keptFor;
+		private long keptUntil;
 		private long notBefore;
 
 		private Cell(final BlockPos pos, final BlockState wanted, final boolean isHelper) {
@@ -121,6 +145,8 @@ public final class BuildSite {
 		private Vec3 place = Vec3.ZERO;
 		private long seenAt;
 		private @Nullable Cell cell;
+		/** What is kept for it. */
+		private @Nullable Cell next;
 		/** Where it goes, or is, to do that. */
 		private @Nullable BlockPos spot;
 	}
@@ -133,11 +159,23 @@ public final class BuildSite {
 	private final ServerLevel level;
 	private final BlockPos center;
 	private final Map<BlockPos, BlockState> wanted = new HashMap<>();
+	/** Where the heads of beds will be. They come with the other half, but only if nothing is there. */
+	private final Set<BlockPos> bedHeads = new HashSet<>();
 	private final AABB bounds;
 	private final Consumer<String> report;
 	/** What is still to be done, by height. */
 	private final TreeMap<Integer, Set<Cell>> open = new TreeMap<>();
 	private final Map<BlockPos, Cell> openAt = new HashMap<>();
+	/** Those of them that can be done right now, as of the last look. */
+	private final Set<Cell> ready = new LinkedHashSet<>();
+	/** The height of the lowest block that is still missing in each square of the ground, without those that wait or can always be reached from one side. */
+	private final Map<Long, Integer> lowest = new HashMap<>();
+	/** Who has anything left to build in its own part. */
+	private final Set<UUID> withWork = new HashSet<>();
+	/** Only power sources are left, and what waits for them. */
+	private boolean onlyPowerLeft;
+	private long scanAt;
+	private int scans;
 	/** Everything that was put up for a while and has to go again. */
 	private final Set<BlockPos> helpers = new HashSet<>();
 	/** Those of them that are scaffolding. */
@@ -175,6 +213,10 @@ public final class BuildSite {
 		for (Map.Entry<BlockPos, BlockState> block : build.blocks().entrySet()) {
 			BlockPos pos = center.offset(block.getKey());
 			this.wanted.put(pos, block.getValue());
+			if (block.getValue().getBlock() instanceof BedBlock) {
+				this.bedHeads.add(pos.relative(block.getValue().getValue(BedBlock.FACING)));
+			}
+
 			Cell cell = new Cell(pos, block.getValue(), false);
 			if (BlockWork.isDoor(block.getValue())) {
 				this.doors.add(cell);
@@ -227,6 +269,8 @@ public final class BuildSite {
 		cell.order = this.order(cell);
 		this.open.computeIfAbsent(cell.order, key -> new LinkedHashSet<>()).add(cell);
 		this.openAt.put(cell.pos, cell);
+		// Look at it soon
+		this.scanAt = Math.min(this.scanAt, this.tickedAt + 1L);
 	}
 
 	/**
@@ -248,6 +292,11 @@ public final class BuildSite {
 			return CLEARED_LAST - COLUMN_RANGE * bottom.getY() + cell.pos.getY() - bottom.getY();
 		}
 
+		if (this.stage == Stage.CLEARING_UP) {
+			// A way in for somebody who takes away helper blocks. It has to stay open until all of those are gone
+			return 2 * CLEARED_LAST + cell.pos.getY();
+		}
+
 		boolean wet = cell.wanted.getBlock() instanceof LiquidBlock;
 		boolean loose = cell.wanted.getCollisionShape(this.level, cell.pos).isEmpty();
 		return (this.hasPistons && BlockWork.isPowerSource(cell.wanted) ? POWER_LAST : 0) + 3 * cell.pos.getY() + (wet ? 2 : loose ? 1 : 0);
@@ -262,6 +311,7 @@ public final class BuildSite {
 		Set<Cell> layer = this.open.get(cell.order);
 		if (layer != null && layer.remove(cell)) {
 			this.openAt.remove(cell.pos);
+			this.ready.remove(cell);
 			if (layer.isEmpty()) {
 				this.open.remove(cell.order);
 			}
@@ -283,6 +333,11 @@ public final class BuildSite {
 		if (now - this.progressAt > GIVE_UP) {
 			this.open.clear();
 			this.openAt.clear();
+			this.ready.clear();
+		}
+
+		if (this.stage == Stage.BUILDING && now >= this.scanAt) {
+			this.scan(now);
 		}
 
 		if (this.open.isEmpty() && now - this.progressAt >= SETTLE_TICKS) {
@@ -304,18 +359,21 @@ public final class BuildSite {
 			return;
 		}
 
-		if (!this.doors.isEmpty()) {
-			this.stage = Stage.BUILDING;
-			this.doors.forEach(this::add);
-			this.doors.clear();
-			return;
-		}
-
 		// Water may have washed something away, or a block has lost its support
-		List<Map.Entry<BlockPos, BlockState>> undone = this.wanted.entrySet().stream().filter(block -> this.stepAt(block.getKey(), block.getValue()).kind() != Kind.DONE).toList();
+		Set<BlockPos> later = this.doors.stream().map(Cell::pos).collect(Collectors.toSet());
+		List<Map.Entry<BlockPos, BlockState>> undone = this.wanted.entrySet().stream().filter(block -> !later.contains(block.getKey()) && this.stepAt(block.getKey(), block.getValue()).kind() != Kind.DONE).toList();
 		if (!(undone.isEmpty() && this.helpers.isEmpty()) && this.repairs++ < REPAIRS) {
 			this.stage = Stage.BUILDING;
 			undone.forEach(block -> this.add(new Cell(block.getKey(), block.getValue(), false)));
+			return;
+		}
+
+		if (!this.doors.isEmpty()) {
+			// Only now, because nobody gets in any more
+			this.stage = Stage.BUILDING;
+			this.repairs = Math.min(this.repairs, REPAIRS - 1);
+			this.doors.forEach(this::add);
+			this.doors.clear();
 			return;
 		}
 
@@ -402,14 +460,11 @@ public final class BuildSite {
 		if (this.stage == Stage.CLEARING_UP) {
 			cell = this.claimForClearing(who, from, now);
 		} else {
-			boolean isIdle = this.open.values().stream().flatMap(Set::stream).noneMatch(other -> this.isPartOf(who, other) && !other.outOfReachFor.contains(who));
-			if ((!this.isDivided || isIdle) && now - this.dividedAt >= DIVIDE_TICKS) {
+			if ((!this.isDivided || !this.withWork.contains(who)) && now - this.dividedAt >= DIVIDE_TICKS) {
 				this.divide(now);
 			}
 
-			// What somebody else could not reach is worth a longer way
-			cell = this.search(who, from, now, inReach, other -> this.isPartOf(who, other));
-			cell = cell != null ? cell : this.search(who, from, now, inReach, other -> isIdle || !other.outOfReachFor.isEmpty() || other.waits || Vec3.atCenterOf(other.pos).closerThan(from, HELP_DISTANCE));
+			cell = this.search(who, from, now, inReach);
 		}
 
 		worker.cell = cell;
@@ -421,45 +476,108 @@ public final class BuildSite {
 		return cell;
 	}
 
-	/** @param mayDo which blocks the bot may do, such as those of its own part */
-	private @Nullable Cell search(final UUID who, final Vec3 from, final long now, final Predicate<Cell> inReach, final Predicate<Cell> mayDo) {
-		boolean busy = false;
-		int lowest = Integer.MAX_VALUE;
-		List<Cell> stuck = new ArrayList<>();
-		for (Map.Entry<Integer, Set<Cell>> entry : List.copyOf(this.open.entrySet())) {
-			if (entry.getKey() >= POWER_LAST / 2 && lowest < Integer.MAX_VALUE) {
-				break;
-			}
-
-			List<Cell> layer = new ArrayList<>();
-			for (Cell cell : entry.getValue()) {
-				if (lowest < Integer.MAX_VALUE && cell.pos.getY() > lowest + AHEAD) {
-					break;
-				}
-
-				boolean taken = cell.claimedUntil > now && !who.equals(cell.claimant) || cell.notBefore > now || this.isAboveGap(cell);
-				boolean isForOthers = !taken && !mayDo.test(cell);
-				busy |= taken || isForOthers;
-				if (taken || !cell.waits) {
-					lowest = Math.min(lowest, cell.pos.getY());
-				}
-
-				if (!taken && !isForOthers && !cell.outOfReachFor.contains(who)) {
-					layer.add(cell);
+	/** Looks for everything that can be done right now. Whatever changes in between is noticed by {@link #settle}. */
+	private void scan(final long now) {
+		this.scanAt = now + Math.min(MOST_SCAN_TICKS, 1 + this.openAt.size() / SCANNED_PER_TICK);
+		this.lowest.clear();
+		this.withWork.clear();
+		this.onlyPowerLeft = true;
+		boolean someWait = false;
+		for (Cell cell : this.openAt.values()) {
+			this.withWork.addAll(this.parts.getOrDefault(columnOf(cell.pos), Set.of()));
+			someWait |= cell.waits;
+			if (!cell.waits && cell.order < POWER_LAST / 2) {
+				this.onlyPowerLeft = false;
+				if (!this.hasFreeSide(cell)) {
+					this.lowest.merge(square(cell.pos.getX() >> NEARBY_BITS, cell.pos.getZ() >> NEARBY_BITS), cell.pos.getY(), Math::min);
 				}
 			}
+		}
 
-			Cell best = this.choose(who, layer, from, now, inReach, stuck);
+		this.ready.clear();
+		this.openAt.values().forEach(this::lookAt);
+		if (someWait && ++this.scans % SCANS_PER_HELP == 0) {
+			this.help(now);
+		}
+	}
+
+	private static long square(final int x, final int z) {
+		return ChunkPos.pack(x, z);
+	}
+
+	/** Puts it with those that are ready, if it is. */
+	private void lookAt(final Cell cell) {
+		if (this.isTooFarAhead(cell) || this.isAboveGap(cell)) {
+			return;
+		}
+
+		boolean waited = cell.waits;
+		cell.waits = this.step(cell).kind() == Kind.WAIT;
+		if (!cell.waits) {
+			this.ready.add(cell);
+			if (waited) {
+				this.keep(cell);
+			}
+		}
+	}
+
+	/** Whoever has just placed the block that this one was waiting for is the quickest to do it. */
+	private void keep(final Cell cell) {
+		for (Direction direction : Direction.values()) {
+			Cell neighbour = this.openAt.get(cell.pos.relative(direction));
+			Worker worker = neighbour == null || neighbour.claimedUntil <= this.tickedAt ? null : this.workers.get(neighbour.claimant);
+			boolean hasOne = worker != null && worker.next != null && worker.next.keptUntil > this.tickedAt && this.openAt.get(worker.next.pos) == worker.next;
+			if (worker != null && !hasOne && this.step(neighbour).kind() == Kind.DONE) {
+				worker.next = cell;
+				cell.keptFor = neighbour.claimant;
+				cell.keptUntil = this.tickedAt + KEEP_TICKS;
+				return;
+			}
+		}
+	}
+
+	private boolean isTooFarAhead(final Cell cell) {
+		if (cell.order >= POWER_LAST / 2) {
+			return !this.onlyPowerLeft;
+		}
+
+		for (int x = -1; x <= 1; x++) {
+			for (int z = -1; z <= 1; z++) {
+				Integer low = this.lowest.get(square((cell.pos.getX() >> NEARBY_BITS) + x, (cell.pos.getZ() >> NEARBY_BITS) + z));
+				if (low != null && cell.pos.getY() > low + AHEAD) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/** What comes next after its last block, then the lowest in its own part, then the nearest anywhere. */
+	private @Nullable Cell search(final UUID who, final Vec3 from, final long now, final Predicate<Cell> inReach) {
+		TreeMap<Integer, List<Cell>> own = new TreeMap<>();
+		List<Cell> others = new ArrayList<>();
+		for (Cell cell : this.ready) {
+			boolean taken = cell.claimedUntil > now && !who.equals(cell.claimant) || cell.keptUntil > now && !who.equals(cell.keptFor);
+			if (taken || cell.notBefore > now || cell.outOfReachFor.contains(who)) {
+				continue;
+			} else if (cell.keptUntil > now && !this.isAboveGap(cell) && inReach.test(cell)) {
+				return cell;
+			} else if (this.isPartOf(who, cell)) {
+				own.computeIfAbsent(cell.order, key -> new ArrayList<>()).add(cell);
+			} else {
+				others.add(cell);
+			}
+		}
+
+		for (List<Cell> layer : own.values()) {
+			Cell best = this.choose(who, layer, from, now, inReach);
 			if (best != null) {
 				return best;
 			}
 		}
 
-		if (!busy && !stuck.isEmpty()) {
-			this.help(stuck);
-		}
-
-		return null;
+		return this.choose(who, others, from, now, inReach);
 	}
 
 	/** Whether something just below still has to be built. It could not be reached any more with this on top. */
@@ -470,7 +588,8 @@ public final class BuildSite {
 
 		for (BlockPos pos : BlockPos.betweenClosed(cell.pos.offset(-1, -1, -1), cell.pos.offset(1, -1, 1))) {
 			Cell below = this.openAt.get(pos);
-			if (below != null && !below.isHelper && !below.waits && (below.order < POWER_LAST / 2 || below.isUncovered)) {
+			boolean blocks = below != null && !below.isHelper && !below.waits && (below.order < POWER_LAST / 2 || below.isUncovered);
+			if (blocks && (pos.equals(cell.pos.below()) || !this.hasFreeSide(below))) {
 				return true;
 			}
 		}
@@ -478,20 +597,47 @@ public final class BuildSite {
 		return false;
 	}
 
-	/** @param stuck gets those that have to wait for something else */
-	private @Nullable Cell choose(final UUID who, final List<Cell> layer, final Vec3 from, final long now, final Predicate<Cell> inReach, final List<Cell> stuck) {
+	/** Whether one side of it stays open to the outside, such as that of an outer wall. Then it can always be reached from there. */
+	private boolean hasFreeSide(final Cell cell) {
+		if (cell.hasFreeSide == null) {
+			cell.hasFreeSide = Direction.Plane.HORIZONTAL.stream().anyMatch(side -> {
+				BlockPos beside = cell.pos.relative(side);
+				return this.level.getBlockState(beside).canBeReplaced() && (this.isWayOut(beside, side) || this.isWayOut(beside, Direction.UP));
+			});
+		}
+
+		return cell.hasFreeSide;
+	}
+
+	/** Whether nothing of the build is, or will be, from there on in this direction. */
+	private boolean isWayOut(final BlockPos from, final Direction direction) {
+		for (BlockPos pos = from; this.bounds.contains(Vec3.atCenterOf(pos)); pos = pos.relative(direction)) {
+			if (this.isWanted(pos)) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/** One that is in reach, or else the nearest. */
+	private @Nullable Cell choose(final UUID who, final List<Cell> cells, final Vec3 from, final long now, final Predicate<Cell> inReach) {
 		Map<Cell, Double> distances = new HashMap<>();
-		layer.forEach(cell -> distances.put(cell, Vec3.atCenterOf(cell.pos).distanceToSqr(from) + (this.isCrowded(who, cell.pos) ? CROWD : 0.0)));
-		layer.sort(Comparator.comparingDouble(distances::get));
+		cells.forEach(cell -> distances.put(cell, Vec3.atCenterOf(cell.pos).distanceToSqr(from)));
+		List<Cell> nearby = cells.stream().sorted(Comparator.comparingDouble(distances::get)).limit(CHOICES).collect(Collectors.toCollection(ArrayList::new));
+		nearby.forEach(cell -> distances.merge(cell, this.isCrowded(who, cell.pos) ? CROWD : 0.0, Double::sum));
+		nearby.sort(Comparator.comparingDouble(distances::get));
 		Cell nearest = null;
 		int checks = 0;
-		for (Cell cell : layer) {
+		for (Cell cell : nearby) {
 			Step step = this.step(cell);
 			cell.waits = step.kind() == Kind.WAIT;
 			if (step.kind() == Kind.DONE) {
 				this.settle(cell, now);
-			} else if (cell.waits) {
-				stuck.add(cell);
+			} else if (cell.waits || this.isAboveGap(cell)) {
+				this.ready.remove(cell);
+			} else if (this.isSomebodyThere(who, cell, from)) {
+				continue;
 			} else if (inReach.test(cell)) {
 				return cell;
 			} else {
@@ -503,6 +649,14 @@ public final class BuildSite {
 		}
 
 		return nearest;
+	}
+
+	/** Whether it is not in its own part, and somebody else is much closer. That one is quicker. */
+	private boolean isSomebodyThere(final UUID who, final Cell cell, final Vec3 from) {
+		Vec3 pos = Vec3.atCenterOf(cell.pos);
+		return !cell.wanted.isAir() && !this.isPartOf(who, cell) && from.distanceTo(pos) > NEXT_TO && this.workers.entrySet().stream().anyMatch(
+			other -> !other.getKey().equals(who) && !cell.outOfReachFor.contains(other.getKey()) && other.getValue().place.distanceTo(pos) < NEXT_TO
+		);
 	}
 
 	/** From the top to the bottom, all of them together. */
@@ -523,7 +677,7 @@ public final class BuildSite {
 				}
 			}
 
-			Cell best = this.choose(who, layer, from, now, cell -> true, new ArrayList<>());
+			Cell best = this.choose(who, layer, from, now, cell -> true);
 			if (best != null) {
 				return best;
 			}
@@ -564,6 +718,8 @@ public final class BuildSite {
 		Map<BlockPos, Integer> columns = new HashMap<>();
 		this.open.values().forEach(layer -> layer.forEach(cell -> columns.merge(columnOf(cell.pos), 1, Integer::sum)));
 		this.divide(new ArrayList<>(columns.keySet()), columns, new ArrayList<>(this.workers.keySet()));
+		this.withWork.clear();
+		this.parts.values().forEach(this.withWork::addAll);
 	}
 
 	/** Cuts it in two across the longer side, again and again. Whoever is on one side already stays there. */
@@ -630,6 +786,14 @@ public final class BuildSite {
 	}
 
 	public void settle(final Cell cell, final long now) {
+		for (Direction direction : Direction.values()) {
+			// Before anyone else sees them
+			Cell neighbour = this.openAt.get(cell.pos.relative(direction));
+			if (neighbour != null) {
+				this.lookAt(neighbour);
+			}
+		}
+
 		this.remove(cell);
 		this.progressAt = now;
 		if (cell.isHelper && cell.wanted.isAir()) {
@@ -645,8 +809,15 @@ public final class BuildSite {
 			if (neighbour != null) {
 				neighbour.tries = 0;
 				neighbour.notBefore = 0L;
-				neighbour.waits = false;
 				neighbour.outOfReachFor.clear();
+				this.lookAt(neighbour);
+			}
+		}
+
+		for (BlockPos pos : BlockPos.betweenClosed(cell.pos.offset(-1, 1, -1), cell.pos.offset(1, 1, 1))) {
+			Cell above = this.openAt.get(pos);
+			if (above != null) {
+				this.lookAt(above);
 			}
 		}
 	}
@@ -678,10 +849,10 @@ public final class BuildSite {
 		}
 	}
 
-	/** There is nowhere to click from. If that is so for all bots, helper blocks may change it. */
+	/** There is nowhere to click from. If enough bots say so, helper blocks may change it. */
 	public void unreachable(final Cell cell, final UUID who, final long now) {
 		cell.outOfReachFor.add(who);
-		if (!cell.outOfReachFor.containsAll(this.workers.keySet())) {
+		if (cell.outOfReachFor.size() < ENOUGH_TRIED && !cell.outOfReachFor.containsAll(this.workers.keySet())) {
 			cell.claimant = null;
 			cell.claimedUntil = 0L;
 			return;
@@ -696,7 +867,7 @@ public final class BuildSite {
 
 		this.postpone(cell, now);
 		if (cell.tries > 1 && !cell.isHelper && this.openAt.get(cell.pos) == cell) {
-			this.addHelpers(cell);
+			this.addHelpers(List.of(cell));
 		}
 	}
 
@@ -708,7 +879,7 @@ public final class BuildSite {
 
 		for (Direction side : UNCOVER_FROM) {
 			BlockPos cover = cell.pos.relative(side);
-			if (this.isWanted(cover) && !this.isOpen(cover) && this.level.getBlockState(cover.relative(side)).canBeReplaced()) {
+			if (this.wanted.containsKey(cover) && !this.isOpen(cover) && this.level.getBlockState(cover.relative(side)).canBeReplaced()) {
 				cell.isUncovered = true;
 				this.add(new Cell(cover, Blocks.AIR.defaultBlockState(), false));
 				return true;
@@ -744,38 +915,77 @@ public final class BuildSite {
 
 	/** Whether something should be here in the end. */
 	public boolean isWanted(final BlockPos pos) {
-		return this.wanted.containsKey(pos);
+		return this.wanted.containsKey(pos) || this.bedHeads.contains(pos);
 	}
 
-	/** Nothing else can be done, so these get something to hold on to. */
-	private void help(final List<Cell> stuck) {
-		for (Cell cell : stuck) {
-			boolean onlyLacksNeighbour = cell.wanted.canSurvive(this.level, cell.pos);
-			if (!cell.isHelper && onlyLacksNeighbour && this.addHelpers(cell)) {
-				return;
+	/** Everything that hangs in the air, with nothing next to it that could be done first, gets something to hold on to. */
+	private void help(final long now) {
+		Set<Cell> seen = new HashSet<>();
+		for (Cell start : List.copyOf(this.openAt.values())) {
+			if (seen.contains(start) || start.wanted.isAir() || !start.waits) {
+				continue;
+			}
+
+			List<Cell> group = this.connected(start, seen);
+			if (group.stream().allMatch(cell -> cell.claimedUntil <= now && this.step(cell).kind() == Kind.WAIT)) {
+				if (!this.addHelpers(group) && this.openAt.values().stream().noneMatch(cell -> cell.claimedUntil > now)) {
+					// Nothing helps
+					group.forEach(this::remove);
+				}
+			}
+		}
+	}
+
+	/** Everything still to be done that is connected with this. */
+	private List<Cell> connected(final Cell start, final Set<Cell> seen) {
+		List<Cell> group = new ArrayList<>(List.of(start));
+		seen.add(start);
+		for (int i = 0; i < group.size(); i++) {
+			for (Direction direction : Direction.values()) {
+				Cell next = this.openAt.get(group.get(i).pos.relative(direction));
+				if (next != null && seen.add(next)) {
+					group.add(next);
+				}
 			}
 		}
 
-		// Nothing helps
-		stuck.forEach(this::remove);
+		return group;
 	}
 
-	/** @return false if there is no other way to help left */
-	private boolean addHelpers(final Cell cell) {
-		while (cell.helpTried < HELP_FROM.length) {
-			List<BlockPos> column = this.column(cell, cell.pos.relative(HELP_FROM[cell.helpTried++]));
-			if (!column.isEmpty()) {
-				column.forEach(pos -> this.add(new Cell(pos, Blocks.DIRT.defaultBlockState(), true)));
-				this.helpers.addAll(column);
-				return true;
+	private record Help(Cell cell, Direction side, List<BlockPos> column) {
+	}
+
+	/** Puts as few blocks as possible next to some of these. In a large group, that is in several places, so that many bots can go on from there. */
+	private boolean addHelpers(final List<Cell> group) {
+		List<Help> options = new ArrayList<>();
+		for (Cell cell : group) {
+			if (!cell.isHelper && cell.wanted.canSurvive(this.level, cell.pos)) {
+				for (Direction side : HELP_FROM) {
+					List<BlockPos> column = cell.helpTried.contains(side) ? List.of() : this.column(cell.pos.relative(side));
+					if (!column.isEmpty()) {
+						options.add(new Help(cell, side, column));
+					}
+				}
 			}
 		}
 
-		return false;
+		options.sort(Comparator.<Help>comparingInt(help -> help.column.size()).thenComparingInt(help -> help.cell.order));
+		List<Help> chosen = new ArrayList<>();
+		for (Help help : options) {
+			boolean isShort = help.column.size() == options.getFirst().column.size();
+			if (isShort && chosen.size() < Math.max(1, this.workers.size() / 2) && chosen.stream().allMatch(other -> other.cell.pos.distManhattan(help.cell.pos) >= HELP_EVERY)) {
+				chosen.add(help);
+				help.cell.helpTried.add(help.side);
+				help.column.forEach(pos -> this.add(new Cell(pos, Blocks.DIRT.defaultBlockState(), true)));
+				this.helpers.addAll(help.column);
+			}
+		}
+
+		return !chosen.isEmpty();
 	}
 
 	/** Free places from this one down to the first that has something next to it. Empty if there are none, or if it is taken. */
-	private List<BlockPos> column(final Cell cell, final BlockPos top) {
+	private List<BlockPos> column(final BlockPos top) {
 		List<BlockPos> column = new ArrayList<>();
 		for (BlockPos pos = top; column.size() < LONGEST_COLUMN; pos = pos.below()) {
 			if (this.isWanted(pos) || !this.level.getBlockState(pos).canBeReplaced()) {
