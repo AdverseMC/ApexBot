@@ -11,8 +11,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -26,8 +24,6 @@ final class WebTrap {
 	/** It cannot stop at once, least of all in the air. */
 	private static final double TICKS_TO_STOP = 6.0;
 	private static final int PAUSE_AFTER_FAILURE = 5;
-	/** Where to click on the ground, as parts of a block. */
-	private static final double[] SPOTS = {0.1, 0.3, 0.5, 0.7, 0.9};
 
 	private final ApexBot bot;
 	private long nextAt;
@@ -62,7 +58,7 @@ final class WebTrap {
 		}
 
 		for (BlockPos cell : this.cellsUnder(target)) {
-			if (this.isGoodPlace(cell) && this.aimAtGround(cell.below())) {
+			if (this.isGoodPlace(cell) && Webs.aimAtTop(this.bot, cell.below())) {
 				if (!this.bot.fetch(Hotbar.COBWEB, BotItems.COBWEB)) {
 					return false;
 				}
@@ -109,30 +105,6 @@ final class WebTrap {
 		Vec3 movement = this.bot.player().getKnownMovement().scale(TICKS_TO_STOP);
 		return !web.inflate(SAFE_DISTANCE).intersects(this.bot.player().getBoundingBox().expandTowards(movement.x, 0.0, movement.z))
 			&& this.bot.player().level().getEntitiesOfClass(LivingEntity.class, web, other -> other != this.bot.player() && BotTeams.areAllies(this.bot.player(), other)).isEmpty();
-	}
-
-	/** Turns to a part of the ground that the target does not hide. @return false if there is none */
-	private boolean aimAtGround(final BlockPos ground) {
-		Vec3 eye = this.bot.player().getEyePosition();
-		List<Vec3> points = new ArrayList<>(SPOTS.length * SPOTS.length);
-		for (double x : SPOTS) {
-			for (double z : SPOTS) {
-				points.add(new Vec3(ground.getX() + x, ground.getY() + 1.0, ground.getZ() + z));
-			}
-		}
-
-		points.sort(Comparator.comparingDouble(eye::distanceToSqr));
-		float yaw = this.bot.player().getYRot();
-		float pitch = this.bot.player().getXRot();
-		for (Vec3 point : points) {
-			this.bot.lookAt(point);
-			if (this.bot.controls().crosshair() instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(ground) && hit.getDirection() == Direction.UP) {
-				return true;
-			}
-		}
-
-		this.bot.controls().look(yaw, pitch);
-		return false;
 	}
 
 	void describe(final BotReport report) {

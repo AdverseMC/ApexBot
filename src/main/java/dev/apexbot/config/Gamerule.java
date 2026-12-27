@@ -5,62 +5,72 @@ import java.util.List;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
-/** Things a bot can be told not to do, for all bots or for one, and {@link #FRIENDLY_FIRE}, for all teams or for one. */
+/**
+ * Things a bot can be told not to do, for all bots, for a team or for one, and {@link #FRIENDLY_FIRE}, for all teams or for one.
+ * The menu shows them in this order, so those of a group have to stay together.
+ */
 public enum Gamerule {
-	/** Block with a shield. */
-	SHIELDING,
-	/** Throw ender pearls, to chase and to get away. */
-	PEARLING,
-	/** Put cobwebs between itself and the enemy when getting away. */
-	WEB_BUBBLE,
-	/** Wash away the cobwebs an enemy is hiding in. */
-	WEB_BREAK,
-	/** Put a cobweb on the enemy, to hold it in place. */
-	WEB_TRAP,
-	/** Swap a totem into the offhand when health is low. */
-	TOTEM,
-	/** Eat golden apples. */
-	EATING,
-	/** Throw splash potions. */
-	POTION_USE,
-	/** Use an axe against a shield. */
-	AXE_SWAP,
-	/** Jump for critical hits. */
-	CRIT_JUMP,
-	STRAFING,
-	/** Fight back against players who hit the bot or its team. */
-	REVENGE,
-	/** Repair armor with XP bottles. */
-	MENDING,
-	/** Get supplies out of a shulker box when they run out, in TNT minecart mode. */
-	RESTOCK,
-	/** Shoot at TNT minecarts with a crossbow too, in TNT minecart mode on the difficulties that do so. */
-	XBOW,
-	/** Keep the target in the air with sprint hits, in sword mode. Automatic means: depends on the difficulty. */
-	COMBO(null),
-	/** Walk around obstacles, and stay away from cliffs and lava. */
-	PATHFINDING,
-	/** Open doors and gates that are in the way. */
-	DOORS,
-	/** Get to a target that cannot be reached otherwise with blocks from the inventory: bridges and pillars. */
-	BUILDING,
-	/** Craft logs into planks. */
-	CRAFTING,
-	/** Throw away items the bot has no use for. */
-	CLEANUP,
-	/** Use the moves the bot was taught. */
-	TAUGHT_MOVES,
-	/** Lets teammates hurt each other. Bots do not attack them either way. */
-	FRIENDLY_FIRE(false);
+	SHIELDING("Fighting", "Shields", "Bots block with a shield.", "They never raise it."),
+	AXE_SWAP("Fighting", "Axes against shields", "Bots switch to an axe when the enemy blocks with a shield.", "They keep hitting the shield with their weapon."),
+	CRIT_JUMP("Fighting", "Critical hits", "Bots jump to land critical hits.", "They stay on the ground, and hit less hard."),
+	/** Automatic means: depends on the difficulty. */
+	COMBO("Fighting", "Combos", "Bots keep the target in the air with sprint hits, in sword mode. Auto: it depends on the difficulty.", "They hit without knocking the target around.", null),
+	STRAFING("Fighting", "Strafing", "Bots move sideways while they fight, which makes them harder to hit.", "They walk straight at their target."),
+	REVENGE("Fighting", "Fight back", "Bots attack whoever hits them or their team.", "They only attack the targets you give them."),
+	XBOW("Fighting", "Crossbows on minecarts", "Bots also shoot at TNT minecarts with a crossbow, in TNT minecart mode on the difficulties that do so.", "They need a bow for it."),
+	TAUGHT_MOVES("Fighting", "Taught moves", "Bots use the moves you have taught them.", "They remember them, but do not use them."),
+	TOTEM("Healing", "Totems", "Bots put a totem into their offhand when their health is low.", "They only use a totem that is there already."),
+	EATING("Healing", "Golden apples", "Bots eat golden apples to heal.", "They never eat."),
+	POTION_USE("Healing", "Potions", "Bots throw splash potions at themselves.", "They keep their potions."),
+	MENDING("Healing", "Repairing armor", "Bots repair their armor with bottles o' enchanting.", "Their armor breaks sooner."),
+	RESTOCK("Healing", "Shulker boxes", "Bots get supplies out of a shulker box when they run out, in TNT minecart mode.", "They only use what they carry."),
+	PEARLING("Cobwebs and pearls", "Ender pearls", "Bots throw ender pearls, to chase and to get away.", "They only walk."),
+	WEB_BUBBLE("Cobwebs and pearls", "Hiding in cobwebs", "Bots cover themselves with cobwebs to heal, or leave some behind when they run away.", "They heal and run without cobwebs."),
+	WEB_BREAK("Cobwebs and pearls", "Washing cobwebs away", "Bots wash away the cobwebs an enemy hides in, with a water bucket.", "Enemies are safe in there for longer."),
+	WEB_TRAP("Cobwebs and pearls", "Cobwebs on enemies", "Bots put a cobweb on their target, to hold it in place.", "They do not trap anyone."),
+	PATHFINDING("Movement", "Finding a way", "Bots walk around obstacles, and stay away from cliffs and lava.", "They run straight at their target, and also cannot jump gaps or climb."),
+	DOORS("Movement", "Doors", "Bots open the doors and gates in their way.", "Closed ones stop them."),
+	BUILDING("Movement", "Bridges and pillars", "Bots use the blocks in their inventory to get to a target they cannot reach otherwise.", "They stay where they cannot walk any further."),
+	CRAFTING("Items", "Crafting planks", "Bots craft logs into planks.", "They keep their logs."),
+	CLEANUP("Items", "Throwing junk away", "Bots throw away the items they have no use for.", "They keep everything."),
+	/** Bots do not attack their teammates either way. */
+	FRIENDLY_FIRE("Teams", "Friendly fire", "Teammates can hurt each other. Bots never attack their own team on purpose.", "Hits on teammates do nothing.", false);
 
+	private final String group;
+	private final String label;
+	private final String explanation;
+	private final String whenOff;
 	private final @Nullable Boolean defaultValue;
 
-	Gamerule() {
-		this(true);
+	Gamerule(final String group, final String label, final String explanation, final String whenOff) {
+		this(group, label, explanation, whenOff, true);
 	}
 
-	Gamerule(final @Nullable Boolean defaultValue) {
+	Gamerule(final String group, final String label, final String explanation, final String whenOff, final @Nullable Boolean defaultValue) {
+		this.group = group;
+		this.label = label;
+		this.explanation = explanation;
+		this.whenOff = whenOff;
 		this.defaultValue = defaultValue;
+	}
+
+	/** The heading it is under in the menu. */
+	public String group() {
+		return this.group;
+	}
+
+	/** What the menu calls it. */
+	public String label() {
+		return this.label;
+	}
+
+	public String explanation() {
+		return this.explanation;
+	}
+
+	/** What is different once it is turned off. */
+	public String whenOff() {
+		return this.whenOff;
 	}
 
 	/** Null means automatic. */

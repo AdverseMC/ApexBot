@@ -56,7 +56,7 @@ final class BuildFormat {
 	/** @throws RuntimeException if something in it is missing or wrong */
 	Build read(final JsonObject json) {
 		if (!json.has("palette")) {
-			throw new IllegalArgumentException("it was recorded with an older version of the mod. Select what was built and save it again");
+			throw new IllegalArgumentException("it was saved with an older version of the mod. Select what was built and save it again");
 		}
 
 		List<BlockState> palette = new ArrayList<>();

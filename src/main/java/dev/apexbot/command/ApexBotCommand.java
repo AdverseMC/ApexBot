@@ -26,8 +26,11 @@ import dev.apexbot.ai.CombatMode;
 import dev.apexbot.ai.ApexBot;
 import dev.apexbot.api.BotBody;
 import dev.apexbot.api.BotSpawnRequest;
+import dev.apexbot.team.BotTeams;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.LongSummaryStatistics;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -45,6 +48,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 /** {@code /apexbot}: everything a person can tell the bots. The larger parts have their own classes. */
 public final class ApexBotCommand {
@@ -77,6 +81,7 @@ public final class ApexBotCommand {
 						.then(Commands.literal("list").executes(ApexBotCommand::listDifficulties))
 						.then(
 							word("level", server -> ApexBots.of(server).manager().profiles().difficulties())
+								.executes(ApexBotCommand::setDifficultyForAll)
 								.then(words("who", CommandArguments::anyone).executes(ApexBotCommand::setDifficulty))
 						)
 				)
@@ -98,6 +103,19 @@ public final class ApexBotCommand {
 	/** Whether they can use this command at all. */
 	static boolean isAllowedTo(final ServerPlayer player) {
 		return ALLOWED.test(player.createCommandSourceStack());
+	}
+
+	/**
+	 * Why the menu cannot do something for a player, or null if it can.
+	 *
+	 * @param what such as "use kits"
+	 */
+	static @Nullable String refusal(final ServerPlayer player, final String what) {
+		if (!isAllowedTo(player)) {
+			return "Only operators can " + what + ". In a world of your own, allow commands first";
+		}
+
+		return ApexBots.ifRunning() == null ? "ApexBot is turned off. Turn it on in its settings to " + what : null;
 	}
 
 	private static int spawn(final CommandContext<CommandSourceStack> context) {
@@ -158,32 +176,36 @@ public final class ApexBotCommand {
 
 		CommandSourceStack source = context.getSource();
 		List<ApexBot> bots = onlyFighters(someBots(context, words.subList(0, 1)));
-		List<UUID> targets = PlayerList.resolve(source, words.subList(1, words.size()), source.getServer().getPlayerList().getPlayers())
+		List<LivingEntity> targets = PlayerList.resolve(source, words.subList(1, words.size()), source.getServer().getPlayerList().getPlayers())
 			.stream()
 			.filter(LivingEntity.class::isInstance)
-			.map(Entity::getUUID)
+			.map(LivingEntity.class::cast)
 			.toList();
-		int started = 0;
+		List<UUID> ids = targets.stream().map(Entity::getUUID).toList();
+		List<ApexBot> started = new ArrayList<>();
+		// How many each of them really fights
+		LongSummaryStatistics counts = new LongSummaryStatistics();
 		for (ApexBot bot : bots) {
-			bot.startFighting(targets);
-			started += bot.isFighting() ? 1 : 0;
+			long enemies = targets.stream().filter(target -> target != bot.body().player() && !BotTeams.areAllies(bot.body().player(), target)).count();
+			if (enemies > 0) {
+				bot.startFighting(ids);
+				started.add(bot);
+				counts.accept(enemies);
+			}
 		}
 
-		if (started == 0) {
+		if (started.isEmpty()) {
 			throw error("That leaves nobody to fight");
 		}
 
-		reply(source, (bots.size() == 1 ? name(bots.getFirst().label()) + " is" : started + " bots are") + " fighting " + describe(bots.getFirst(), targets));
-		return started;
-	}
-
-	private static String describe(final ApexBot bot, final List<UUID> targets) {
-		return bot.targets().size() == 1 && targets.size() <= 2 ? "1 target" : targets.size() + " targets";
+		String enemies = (counts.getMin() == counts.getMax() ? "" : counts.getMin() + " to ") + counts.getMax() + (counts.getMax() == 1 ? " target" : " targets");
+		reply(source, started.size() == 1 ? name(started.getFirst().label()) + " is fighting " + enemies : started.size() + " bots are fighting " + enemies + " each");
+		return started.size();
 	}
 
 	/** Without those from {@code /bot spawn}, which have {@code /bot stop} and {@code /bot remove}. */
 	private static List<ApexBot> allFighters(final CommandContext<CommandSourceStack> context) {
-		return bots(context).all().stream().filter(ApexBot::hasBrain).toList();
+		return Difficulties.bots(mod(context), null);
 	}
 
 	private static int stop(final CommandContext<CommandSourceStack> context, final List<ApexBot> bots) {
@@ -234,10 +256,14 @@ public final class ApexBotCommand {
 
 	private static int setDifficulty(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
 		String level = difficulty(context);
-		List<ApexBot> bots = onlyFighters(onlyBots(context, someone(context, "who")));
-		bots.forEach(bot -> bots(context).setDifficulty(bot, level));
-		reply(context.getSource(), "Difficulty is now " + value(level) + " for " + names(bots));
+		List<ApexBot> bots = onlyFighters(onlyBots(context.getSource(), someone(context, "who")));
+		reply(context.getSource(), Difficulties.set(mod(context), bots, level));
 		return bots.size();
+	}
+
+	private static int setDifficultyForAll(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		reply(context.getSource(), Difficulties.setForAll(mod(context), difficulty(context)));
+		return Math.max(1, allFighters(context).size());
 	}
 
 	private static int setMode(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -246,7 +272,7 @@ public final class ApexBotCommand {
 			throw error("Unknown combat mode " + text(context, "mode") + ". Use one of: " + String.join(", ", CombatMode.choices()));
 		}
 
-		List<ApexBot> bots = onlyFighters(onlyBots(context, someone(context, "who")));
+		List<ApexBot> bots = onlyFighters(onlyBots(context.getSource(), someone(context, "who")));
 		bots.forEach(bot -> bots(context).setMode(bot, mode));
 		reply(context.getSource(), "Combat mode is now " + value(mode == null ? CombatMode.AUTO : mode.id()) + " for " + names(bots));
 		return bots.size();

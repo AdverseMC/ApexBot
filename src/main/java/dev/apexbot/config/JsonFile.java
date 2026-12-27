@@ -23,7 +23,7 @@ public final class JsonFile {
 	private static final Logger LOGGER = LoggerFactory.getLogger("apexbot");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 	private static final DateTimeFormatter BACKUP_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
-	/** What {@link #stamp} is for a file that does not exist. */
+	/** What {@link #stamp(Path)} is for a file that does not exist. */
 	private static final String MISSING = "";
 
 	private final Path path;
@@ -37,7 +37,7 @@ public final class JsonFile {
 
 	/** Null if there is no such file, or it cannot be read. Then {@link #problem()} says why. */
 	public @Nullable JsonObject read() {
-		this.lastStamp = this.stamp();
+		this.lastStamp = stamp(this.path);
 		this.written = null;
 		this.problem = null;
 		if (this.lastStamp.equals(MISSING)) {
@@ -79,12 +79,13 @@ public final class JsonFile {
 
 	/** Whether someone else has changed the file since it was last read or written here. */
 	public boolean hasChanged() {
-		return !this.stamp().equals(this.lastStamp);
+		return !stamp(this.path).equals(this.lastStamp);
 	}
 
-	private String stamp() {
+	/** Different after every change of a file. */
+	static String stamp(final Path path) {
 		try {
-			return Files.exists(this.path) ? Files.getLastModifiedTime(this.path) + " " + Files.size(this.path) : MISSING;
+			return Files.exists(path) ? Files.getLastModifiedTime(path) + " " + Files.size(path) : MISSING;
 		} catch (IOException e) {
 			return MISSING;
 		}
@@ -116,7 +117,7 @@ public final class JsonFile {
 		}
 
 		this.written = text;
-		this.lastStamp = this.stamp();
+		this.lastStamp = stamp(this.path);
 		this.problem = null;
 		return true;
 	}

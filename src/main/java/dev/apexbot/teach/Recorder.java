@@ -65,6 +65,7 @@ public final class Recorder {
 	private final ServerPlayer person;
 	private final String name;
 	private final LivingEntity foe;
+	private final Component hint;
 	private final ServerLevel level;
 	private final BlockPos start;
 	private final List<Frame> frames = new ArrayList<>();
@@ -76,10 +77,11 @@ public final class Recorder {
 	private @Nullable Draft using;
 	private @Nullable Draft digging;
 
-	Recorder(final ServerPlayer person, final String name, final LivingEntity foe) {
+	Recorder(final ServerPlayer person, final String name, final LivingEntity foe, final Component hint) {
 		this.person = person;
 		this.name = name;
 		this.foe = foe;
+		this.hint = hint;
 		this.level = person.level();
 		this.start = person.blockPosition();
 	}
@@ -252,7 +254,7 @@ public final class Recorder {
 		);
 		this.firstOfTick = this.drafts.size();
 		if (this.frames.size() % MESSAGE_TICKS == 1) {
-			this.person.sendOverlayMessage(Component.literal("Recording move " + this.name + ": " + this.frames.size() / 20 + " s"));
+			this.person.sendOverlayMessage(Component.literal("Recording move " + this.name + ": " + this.frames.size() / 20 + " s").append(this.hint));
 		}
 	}
 

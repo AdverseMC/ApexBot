@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -17,16 +19,27 @@ public final class Recorders {
 	public static final int LONGEST_MOVE = 30 * 20;
 
 	private final Map<UUID, Recorder> running = new HashMap<>();
+	/** Are over, but the person has yet to say in the menu what happens with them. */
+	private final Map<UUID, Finished> waiting = new HashMap<>();
 	private final BiConsumer<Recorder, Recording> onEnd;
+
+	/** @param recorder says whose it is, and its name */
+	public record Finished(Recorder recorder, Recording recording) {
+	}
 
 	/** @param onEnd gets recordings that ended by themselves: too long, or the person died or left */
 	public Recorders(final BiConsumer<Recorder, Recording> onEnd) {
 		this.onEnd = onEnd;
 	}
 
-	/** Replaces what they were recording. */
-	public void start(final ServerPlayer person, final String name, final LivingEntity foe) {
-		this.running.put(person.getUUID(), new Recorder(person, name, foe));
+	/**
+	 * Replaces what they were recording.
+	 *
+	 * @param hint shown behind the time while it goes on
+	 */
+	public void start(final ServerPlayer person, final String name, final LivingEntity foe, final Component hint) {
+		this.waiting.remove(person.getUUID());
+		this.running.put(person.getUUID(), new Recorder(person, name, foe, hint));
 	}
 
 	public @Nullable Recorder of(final ServerPlayer person) {
@@ -42,6 +55,20 @@ public final class Recorders {
 	public @Nullable Recording stop(final ServerPlayer person) {
 		Recorder recorder = this.running.remove(person.getUUID());
 		return recorder == null ? null : recorder.finish();
+	}
+
+	/** Until they decide. If they leave before that, {@code onEnd} gets it. */
+	public void keep(final Finished finished) {
+		this.waiting.put(finished.recorder().person().getUUID(), finished);
+	}
+
+	public @Nullable Finished waiting(final ServerPlayer person) {
+		return this.waiting.get(person.getUUID());
+	}
+
+	/** They have decided. */
+	public void forget(final ServerPlayer person) {
+		this.waiting.remove(person.getUUID());
 	}
 
 	/** Passes on something a player did, if they are being recorded. */
@@ -68,14 +95,25 @@ public final class Recorders {
 		}
 	}
 
-	public void end(final Recorder recorder) {
+	private void end(final Recorder recorder) {
 		if (this.running.remove(recorder.person().getUUID(), recorder)) {
 			this.onEnd.accept(recorder, recorder.finish());
 		}
 	}
 
+	/** This person leaves. */
+	public void endAll(final ServerPlayer person) {
+		if (this.of(person) instanceof Recorder recorder) {
+			this.end(recorder);
+		}
+
+		if (this.waiting.remove(person.getUUID()) instanceof Finished finished) {
+			this.onEnd.accept(finished.recorder(), finished.recording());
+		}
+	}
+
 	/** The world closes. */
 	public void endAll() {
-		List.copyOf(this.running.values()).forEach(this::end);
+		Stream.concat(this.running.values().stream(), this.waiting.values().stream().map(Finished::recorder)).toList().forEach(recorder -> this.endAll(recorder.person()));
 	}
 }

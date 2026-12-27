@@ -1,0 +1,269 @@
+package dev.apexbot.command;
+
+import static dev.apexbot.command.CommandText.error;
+import static dev.apexbot.command.CommandText.show;
+import static dev.apexbot.text.Paint.command;
+import static dev.apexbot.text.Paint.name;
+
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.apexbot.ApexBots;
+import dev.apexbot.ai.ApexBot;
+import dev.apexbot.build.Build;
+import dev.apexbot.build.BuildLimits;
+import dev.apexbot.build.BuildSite;
+import dev.apexbot.build.Builds;
+import dev.apexbot.build.Selection;
+import dev.apexbot.build.Selections;
+import dev.apexbot.build.Supplies;
+import dev.apexbot.spawn.MassSpawner;
+import dev.apexbot.text.Paint;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/** What can be done with a saved build, for {@link BuildCommand} and for the menu. */
+final class BuildActions {
+	private static final double ANY_FALL = 1024.0;
+	private static final Component FINISHED = Component.literal("Finished building");
+
+	private BuildActions() {
+	}
+
+	private static Builds builds(final CommandSourceStack source) {
+		return ApexBots.of(source.getServer()).builds();
+	}
+
+	private static void checkExists(final CommandSourceStack source, final String build) throws CommandSyntaxException {
+		if (!builds(source).contains(build)) {
+			throw error("There is no build named " + build + ". Select something and save it with /bot build save " + build);
+		}
+	}
+
+	private static void checkValidName(final String build) throws CommandSyntaxException {
+		if (!Builds.isWord(build)) {
+			throw error("A build cannot be called that. Use up to " + Builds.MAX_NAME_LENGTH + " letters, digits, _, -, . and +");
+		}
+	}
+
+	/** Or an error, if it is no use. */
+	static Build get(final CommandSourceStack source, final String name) throws CommandSyntaxException {
+		checkExists(source, name);
+		Build build = builds(source).get(name);
+		if (build == null) {
+			throw error("Build " + name + " cannot be used: " + builds(source).problem(name));
+		}
+
+		return build;
+	}
+
+	// ---- What is saved ----
+
+	/** Saves what the player has selected, under a new name. */
+	static Done saveNew(final CommandSourceStack source, final String name) throws CommandSyntaxException {
+		if (builds(source).contains(name)) {
+			throw error("There already is a build named " + name);
+		}
+
+		return save(source, name);
+	}
+
+	static Done saveAgain(final CommandSourceStack source, final String name) throws CommandSyntaxException {
+		checkExists(source, name);
+		return save(source, name);
+	}
+
+	/** In place of one of the same name, if there is one. */
+	static Done save(final CommandSourceStack source, final String name) throws CommandSyntaxException {
+		checkValidName(name);
+		Selections selections = ApexBots.of(source.getServer()).selections();
+		Selection selection = selections.of(source.getPlayerOrException());
+		if (selection == null) {
+			throw error("Nothing is selected. Hold " + selections.toolName() + ", left-click one corner of what you have built, and right-click the opposite one");
+		}
+
+		String size = Selections.describe(selection.size());
+		if (selection.volume() > BuildLimits.MAX_VOLUME) {
+			throw error("The selection is too big: " + size + ". At most " + BuildLimits.number(BuildLimits.MAX_VOLUME) + " blocks, including air");
+		}
+
+		if (!selection.level().hasChunksAt(selection.low(), selection.high())) {
+			throw error("Part of the selection is too far away. Go closer, so that all of it is loaded");
+		}
+
+		Map<String, Integer> leftOut = new TreeMap<>();
+		Build build = Build.of(selection, leftOut);
+		if (build == null) {
+			throw error("There are too many blocks in the selection. At most " + BuildLimits.number(BuildLimits.MAX_BLOCKS) + ", without air");
+		}
+
+		if (build.blocks().isEmpty()) {
+			throw error("There is nothing but air in the selection");
+		}
+
+		boolean replaced = builds(source).contains(name);
+		if (!builds(source).put(name, build)) {
+			throw error("The build could not be saved. The server log says why");
+		}
+
+		String missing = leftOut.entrySet().stream().map(entry -> entry.getValue() + " " + entry.getKey()).collect(Collectors.joining(", "));
+		return new Done(
+			build.blocks().size(),
+			(replaced ? "Replaced build " : "Saved build ") + name(name) + ": " + build.blocks().size() + " blocks, " + size + ", center at " + selection.center().toShortString()
+				+ (missing.isEmpty() ? "" : ". " + Paint.warning("Left out, because nobody can place them: " + missing)) + ". Have it built with "
+				+ command("/bot build start " + name + " <x y z> <creative|survival> <number_of_bots>") + BuildLimits.warning(build)
+		);
+	}
+
+	static Done delete(final CommandSourceStack source, final String name) throws CommandSyntaxException {
+		checkExists(source, name);
+		if (!builds(source).remove(name)) {
+			throw error("Build " + name + " could not be deleted. The server log says why");
+		}
+
+		return new Done(1, "Deleted build " + name(name));
+	}
+
+	/** Bots that are building it go on. */
+	static Done rename(final CommandSourceStack source, final String name, final String newName) throws CommandSyntaxException {
+		checkExists(source, name);
+		checkValidName(newName);
+		// Only other capital letters are fine
+		if (!name.equalsIgnoreCase(newName) && builds(source).contains(newName)) {
+			throw error("There already is a build named " + newName);
+		}
+
+		List<BuildSite> sites = ApexBots.of(source.getServer()).buildSites().of(name);
+		if (!builds(source).rename(name, newName)) {
+			throw error("Build " + name + " could not be renamed. The server log says why");
+		}
+
+		sites.forEach(site -> site.rename(newName));
+		return new Done(1, "Renamed build " + name(name) + " to " + name(newName));
+	}
+
+	static Done setIcon(final CommandSourceStack source, final String name, final String item) throws CommandSyntaxException {
+		checkExists(source, name);
+		KitCommand.checkItem(item);
+		return new Done(1, "Changed the icon of build " + name(name) + (builds(source).setIcon(name, item) ? "" : Paint.warning(KitCommand.NOT_SAVED)));
+	}
+
+	// ---- Building ----
+
+	/** Spawns bots that build it, and leave when it is finished. If others are building the same in the same place, they help them. */
+	static Done start(final CommandSourceStack source, final String name, final ServerLevel level, final BlockPos center, final Rotation turn, final GameType mode, final int bots) throws CommandSyntaxException {
+		checkCount(bots);
+		BuildSite running = ApexBots.of(source.getServer()).buildSites().find(name, turn, level, center);
+		if (running != null) {
+			return help(source, running, mode, bots);
+		}
+
+		Build saved = get(source, name);
+		checkPlace(saved, level, center);
+		BuildSite site = new BuildSite(name, saved.turned(turn), turn, mode, level, center, source.getServer().getTickCount(), outcome -> show(source, outcome));
+		ApexBots.of(source.getServer()).buildSites().add(site);
+		sendBuilders(source, site, mode, bots);
+		return new Done(bots, "Building " + with(site, mode, bots) + BuildLimits.warning(saved));
+	}
+
+	/** Sends more bots. */
+	static Done help(final CommandSourceStack source, final BuildSite site, final GameType mode, final int bots) throws CommandSyntaxException {
+		checkCount(bots);
+		sendBuilders(source, site, mode, bots);
+		return new Done(bots, "Helping to build " + with(site, mode, bots));
+	}
+
+	/** @param sites of one build. The bots there leave, and what they have built stays */
+	static Done stop(final CommandSourceStack source, final String name, final List<BuildSite> sites) throws CommandSyntaxException {
+		if (sites.isEmpty()) {
+			throw error("Nobody is building " + name);
+		}
+
+		int bots = sites.stream().mapToInt(ApexBots.of(source.getServer()).buildSites()::builders).sum();
+		sites.forEach(BuildSite::stop);
+		String places = sites.stream().map(site -> site.center().toShortString()).collect(Collectors.joining(" and "));
+		return new Done(bots, "Stopped building " + name(name) + " at " + places + ". Building it again in the same place carries on");
+	}
+
+	private static String with(final BuildSite site, final GameType mode, final int bots) {
+		String turned = site.turn() == Rotation.NONE ? "" : ", turned by " + 90 * site.turn().ordinal() + " degrees,";
+		return name(site.name()) + " at " + site.center().toShortString() + turned + " with " + MassSpawnCommand.bots(bots) + " in " + mode.getName() + " mode";
+	}
+
+	private static void checkCount(final int bots) throws CommandSyntaxException {
+		if (bots < 1 || bots > MassSpawner.MAX_COUNT) {
+			throw error("Choose from 1 to " + MassSpawner.MAX_COUNT + " bots");
+		}
+	}
+
+	private static void checkPlace(final Build build, final ServerLevel level, final BlockPos center) throws CommandSyntaxException {
+		int lowest = build.blocks().keySet().stream().mapToInt(BlockPos::getY).min().orElse(0) + center.getY();
+		int highest = build.blocks().keySet().stream().mapToInt(BlockPos::getY).max().orElse(0) + center.getY();
+		if (lowest < level.getMinY() || highest > level.getMaxY()) {
+			throw error("There it would not fit into the world: it reaches from " + lowest + " to " + highest + ", and the world from " + level.getMinY() + " to " + level.getMaxY());
+		}
+
+		if (!level.isInWorldBounds(center) || !level.isLoaded(center)) {
+			throw error("That place is too far away. Go closer, so that it is loaded");
+		}
+	}
+
+	private static void sendBuilders(final CommandSourceStack source, final BuildSite site, final GameType mode, final int count) {
+		ApexBots mod = ApexBots.of(source.getServer());
+		Map<Item, Integer> materials = mode.isCreative() ? Map.of() : site.build().materials(site.level(), site.center());
+		MassSpawner.Arrival arrival = mod.massSpawner().spawn(
+			count, site.level(), beside(site.bounds(), source, count), source.getRotation().y, MassSpawnCommand.accounts(mod),
+			body -> {
+				ApexBot bot = mod.manager().spawned(body, false);
+				bot.body().player().setGameMode(mode);
+				if (!mode.isCreative()) {
+					Supplies.giveShare(bot.body().player().getInventory(), materials, count);
+					// They jump off what they have built
+					bot.body().player().getAttribute(Attributes.SAFE_FALL_DISTANCE).setBaseValue(ANY_FALL);
+				}
+
+				bot.orders().build(site, outcome -> show(source, name(bot.label()) + " " + outcome));
+				site.whenOver(() -> dismiss(bot, site));
+			},
+			result -> {
+			}
+		);
+		site.expect(arrival::isComing);
+		// Whoever has not come by then is no longer needed
+		site.whenOver(arrival::cancel);
+	}
+
+	/** Sends a builder away, unless somebody has told it to do something else. Not in the middle of its own tick. */
+	private static void dismiss(final ApexBot bot, final BuildSite site) {
+		if (bot.orders().site() == site) {
+			MinecraftServer server = site.level().getServer();
+			server.schedule(server.wrapRunnable(() -> {
+				if (bot.body().isSpawned()) {
+					bot.body().despawn(FINISHED);
+				}
+			}));
+		}
+	}
+
+	/** Where the builders come in: next to the build, on the side where whoever has asked for it is. */
+	private static Vec3 beside(final AABB bounds, final CommandSourceStack source, final int count) {
+		Vec3 middle = bounds.getCenter();
+		Vec3 way = source.getPosition().subtract(middle);
+		double room = 2.0 + Math.sqrt(count) / 2.0;
+		boolean alongX = Math.abs(way.x) > Math.abs(way.z);
+		double x = alongX ? Math.signum(way.x) * (bounds.getXsize() / 2.0 + room) : 0.0;
+		double z = alongX ? 0.0 : (way.z < 0.0 ? -1.0 : 1.0) * (bounds.getZsize() / 2.0 + room);
+		return new Vec3(middle.x + x, bounds.minY, middle.z + z);
+	}
+}

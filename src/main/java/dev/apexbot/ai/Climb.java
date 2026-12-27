@@ -185,7 +185,7 @@ final class Climb {
 
 	/** In a fight, there are better things to do then. */
 	private boolean isTooHurt() {
-		return this.bot.isFighting() && this.bot.health() < this.bot.tuning().retreatHp;
+		return this.bot.isFighting() && this.bot.isBadlyHurt();
 	}
 
 	/** Then this is a matter for the sword. */

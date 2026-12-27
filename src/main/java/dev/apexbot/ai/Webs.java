@@ -2,10 +2,14 @@ package dev.apexbot.ai;
 
 import dev.apexbot.ai.nav.Terrain;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -15,6 +19,9 @@ final class Webs {
 	private static final double HALF_WIDTH = 0.29999;
 	private static final double[] HEIGHTS = {0.1, 1.0, 1.7};
 	private static final double CHECKS_PER_BLOCK = 5.0;
+
+	/** Where to click on the ground, as parts of a block. */
+	private static final double[] SPOTS = {0.1, 0.3, 0.5, 0.7, 0.9};
 
 	private Webs() {
 	}
@@ -158,5 +165,29 @@ final class Webs {
 		}
 
 		return nearest;
+	}
+
+	/** Turns to a part of the top of a block that nobody hides. @return false if there is none */
+	static boolean aimAtTop(final ApexBot bot, final BlockPos ground) {
+		Vec3 eye = bot.player().getEyePosition();
+		List<Vec3> points = new ArrayList<>(SPOTS.length * SPOTS.length);
+		for (double x : SPOTS) {
+			for (double z : SPOTS) {
+				points.add(new Vec3(ground.getX() + x, ground.getY() + 1.0, ground.getZ() + z));
+			}
+		}
+
+		points.sort(Comparator.comparingDouble(eye::distanceToSqr));
+		float yaw = bot.player().getYRot();
+		float pitch = bot.player().getXRot();
+		for (Vec3 point : points) {
+			bot.lookAt(point);
+			if (bot.controls().crosshair() instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(ground) && hit.getDirection() == Direction.UP) {
+				return true;
+			}
+		}
+
+		bot.controls().look(yaw, pitch);
+		return false;
 	}
 }

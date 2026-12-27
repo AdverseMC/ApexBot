@@ -1,7 +1,7 @@
 # ApexBot for Fabric
 
 PvP bots with real player physics, tested on Minecraft 26.3 and 26.4.1. The mod runs on the server; players don't
-need it installed. The only dependency is Fabric API; with Mod Menu there is also a [settings screen](#the-settings-screen). There is one small mixin, which leaves bots out when
+need it installed. The only dependency is Fabric API; with the mod in your own game too, there is a [menu](#the-menu), and with Mod Menu a [settings screen](#the-settings-screen). There is one small mixin, which leaves bots out when
 Minecraft checks whether the server is full, and a class tweaker of a few lines, which opens what `/nick` needs and what makes large crowds cheap.
 
 Bots fight in five modes: sword, diamond SMP, mace, crystal and TNT minecart. They choose by
@@ -38,22 +38,26 @@ The mod comes without kits. Put on what a bot should have, then:
 | `/apexbot mass_spawn <number_of_bots>` | Spawns up to 1000 bots in a square around you, one on each block, with the names and skins of random Minecraft accounts. Nothing is left of them once they die or are removed |
 | `/apexbot start <bot> <targets>` | Fights the targets one after the other, nearest first (`focus_time` is how long it stays with one) |
 | `/apexbot stop [bots]`, `kill [bots]` | Without names: all bots that can fight, so not those from `/bot spawn`. `kill` also forgets the bot's settings |
-| `/apexbot difficulty <easy\|medium\|hard\|extreme> <bots>`, `difficulty list` | |
+| `/apexbot difficulty <easy\|medium\|hard\|extreme> [bots]`, `difficulty list` | Without bots: for all, also those in teams and those spawned later, which otherwise start on medium. Whatever was chosen last counts |
 | `/apexbot combat_mode <auto\|sword\|diamond_smp\|mace\|cpvp\|tnt_minecart> <bots>` | `auto` is the default: the bot goes by its items, see [below](#combat-mode-auto). Any other mode stays, whatever the bot is given |
 | `/apexbot stats <bot>` | State, difficulty, mode, team, health, position, targets, gamerules |
 | `/apexbot debug <bot>` | What goes on inside a bot: target, keys, route, cooldowns, every behaviour, items |
 | `/apexbot debug` | How many bots do what, and how much server time the AI takes |
 | `/apexbot config` | Opens the [settings screen](#the-settings-screen) for the server's settings. Needs the mod in your own game too |
 | `/apexbot config show <setting>`, `config reload` | Explains a setting and shows its value everywhere; reads `config.json` again |
-| `/apexbot team create\|delete\|add\|remove\|list` | Teammates never target each other, and avenge each other. Whether they can hurt each other: `friendly_fire` below |
+| `/apexbot team create\|delete\|add\|remove\|list` | Teammates never target each other, and avenge each other. Whether they can hurt each other: `friendly_fire` below. The [menu](#the-menu) can do the same |
+| `/apexbot team rename <team> <new_name>` | Members, settings, score and a running fight stay. Bots that are still being spawned for the team join it too |
+| `/apexbot team color <color\|none> <team>` | One of Minecraft's 16 colors, for the names of the members above their heads, in the player list and in the chat, and for the outline of those that glow |
 | `/apexbot team mass_spawn <number_of_bots> <team>` | The same, and they join the team |
-| `/apexbot team start <team> <other_teams>` | All bots of the team fight everyone in the other teams, players included. Counts who is there at that moment |
+| `/apexbot team start <team> <targets>` | All bots of the team fight the targets: other teams, names, selectors, and `!` to leave out a player or a whole team, such as `reds blues`, `reds @a !Steve` or `reds @a !greens`. Never their own team. Counts who is there at that moment |
+| `/apexbot team stop <team>` | All bots of the team stop fighting. Whoever still hits them is attacked again, unless the gamerule `revenge` is off |
+| `/apexbot team stats [team]` | How many are alive, kills and deaths, difficulty, combat mode, which teams it is after and how many of those are left, gamerules. Kills count players and bots since the fight began, also if the last hit made them fall, and start at 0 with the next `team start`. Not saved. Without a team: your own, or the only one |
 | `/apexbot team kit <kit> <team>` | Gives everyone in the team a kit, and says which combat modes its bots now use |
 | `/apexbot team difficulty <easy\|medium\|hard\|extreme> [team]` | For all bots of the team, and those that join later. Without a team: your own, or the only one |
 | `/apexbot team difficulty list [team]` | One difficulty per team; `mixed` if single bots were changed since |
-| `/kit create\|delete\|list\|give\|equip` | `create` copies what you carry |
+| `/kit create\|delete\|list\|give\|equip` | `create` copies what you carry. The [menu](#the-menu) can do the same |
 | `/apexbot kit <kit> <targets>` | The same as `/kit give` |
-| `/apexbot gamerule [rule] [true\|false\|auto] [bot]` | What bots may do. Without a bot: all. `all` as rule: every rule except `friendly_fire` |
+| `/apexbot gamerule [rule] [true\|false\|auto] [bot\|team]` | What bots may do. Without a bot or team: all. A bot's own value wins over that of its team, and that over the one for all. `auto` makes a team follow all bots again (`combo` really has an automatic). `all` as rule: every rule except `friendly_fire`, but `all auto` resets that too. If a bot and a team have the same name, the bot is meant. The [menu](#the-menu) can do the same |
 | `/apexbot gamerule friendly_fire <true\|false\|auto> [team]` | Whether teammates can hurt each other. Off by default. Without a team: all teams. A team's own setting wins; `auto` makes it follow all teams again |
 | `/heal [targets]` | Full health, food and saturation. Without targets: yourself. `/heal @a !Steve`: everyone but Steve |
 | `/nick <targets> <nickname>` | Gives players or bots another name, with the skin of the Minecraft account that has it. If there is none, a default skin. Up to 16 characters, spaces too. Targets: a name or a selector, such as `@s` or `@a[name=!Steve]` |
@@ -106,8 +110,10 @@ Build something, save it, and have any number of bots build it again together so
 | Wooden axe or stick | Left-click one corner of what you have built, right-click the opposite one. White dots show the selection. Operators only. While sneaking, both work as usual |
 | `/bot build tool_item set <item>` | Select with this item instead. Applies to everyone and stays that way. Tab offers every item in the game |
 | `/bot build save <name>` | Saves the blocks in the selection, each by its distance from the center. A build of the same name is replaced |
-| `/bot build start <build> <x y z> <creative\|survival> <number_of_bots>` | Spawns that many bots next to the place, and they build it around that position. Tab offers the block you look at, `~ ~ ~` is where you stand. The same command again sends more bots to help |
+| `/bot build start <build> <x y z> <creative\|survival> <number_of_bots> [90\|180\|270]` | Spawns that many bots next to the place, and they build it around that position, turned clockwise by that many degrees if you add them. Tab offers the block you look at, `~ ~ ~` is where you stand. The same command again sends more bots to help |
+| `/bot build stop <build>` | The bots that are building it leave, everywhere. What they have built stays, scaffolding too |
 | `/bot build list`, `info <build>`, `delete <build>` | `info` lists the size and the materials |
+| `/bot build rename <build> <new_name>` | Bots that are building it go on |
 | `/bot stop [bots]` | Stops them. Starting the build again in the same place carries on with what is missing |
 
 - **The position** is the middle of the lowest layer. The block you look at is part of the ground, so the lowest layer replaces it. To build on top of the ground, use `~ ~ ~` or a y that is one higher.
@@ -122,7 +128,10 @@ Build something, save it, and have any number of bots build it again together so
   is put in at the end without a click, and the message in the chat says which blocks that were.
 - **When it is finished** the bots leave. Those you have stopped or given other orders stay.
 - **Not copied:** the contents of chests, the text on signs, item frames, paintings and other entities. What nobody can place, such as portals, is left out, and `save` says so.
-- **Blocks in the way** are removed where the build has a block. Where it has air, the terrain stays. Builds are not turned.
+- **Size:** at most 1,000,000 blocks without air, and 10,000,000 for the whole selection including air. All of the selection has to be loaded to save it. From 100,000 blocks on, `save`, `info` and `start` warn that this may cause stutters,
+  or in red that not enough RAM is allocated: 1.5 GB for the game and 1 GB for each million blocks. That is an estimate, and it only warns: the bots build anyway. The numbers are in `BuildLimits`.
+- **Blocks in the way** are removed where the build has a block. Where it has air, the terrain stays.
+- **Turned builds** keep the middle in the same place. Stairs, doors, rails, redstone and so on turn with them. The saved file does not change.
 - A bot that is attacked fights first. Builds are not continued after a restart. If you stop all bots, the scaffolding they have put up so far stays.
 
 ### Teaching bots: `/apexbot move`
@@ -133,17 +142,22 @@ You do something once, and bots do it too, adapted to their opponent.
 | --- | --- |
 | `/apexbot move record <name>` | Records you, up to 30 seconds. A bot called Apprentice, who looks like Herobrine, appears where you look, as your opponent. It takes no damage and does nothing. Hits knock it back, but explosions such as wind charges and Wind Burst do not. It leaves when the recording ends |
 | `/apexbot move record stop`, `cancel` | Saves it, or not. A recording of the same name is replaced |
-| `/apexbot move teach\|forget <move> <bots>` | From now on, they use it in their fights, or no longer. For `forget`, Tab offers only the bots that know the move |
+| `/apexbot move teach\|forget <move> <bots>` | From now on, they use it in their fights, or no longer. For `forget`, Tab offers only the bots that know the move. Here and below, `<bots>` can also be the name of a team, which means the bots in it right now |
+| `/apexbot move give <move> <bots>` | Gives them the items they lack for it, enchanted as in the recording: one of each tool, a stack of what is used up, and arrows for a bow. Nothing they have is replaced. Something similar they have counts, such as another sword |
 | `/apexbot move use <move> <bots>` | They do it as soon as it fits, within 20 seconds, whether they were taught it or not |
+| `/apexbot move rename <move> <new_name>` | Bots in this world still know it. Moves are shared by all your worlds, but what bots know is not, so those in other worlds have to be taught it again |
 | `/apexbot move list`, `info <move>`, `delete <move>` | `info` says what the mod understood, which items it takes, and how often it worked for whom |
 
-A move, for example: stand where you would begin, look at the spot for your opponent, `/apexbot move record slam`, do it, `/apexbot move record stop`, then `/apexbot move teach slam Bot1`.
+A move, for example: stand where you would begin, look at the spot for your opponent, `/apexbot move record slam`, do it, `/apexbot move record stop`, then `/apexbot move teach slam Bot1`. The [menu](#the-menu) can do all of it too, and with the mod installed, **B** ends any recording.
 
-- **Moves** should be short, a combo of 2 to 10 seconds. Bots keep the order and the rhythm, but aim at their own opponent, come closer if they are too far away, and wait with
-  a hit until it can land. They begin only if the distance is about right and they have the items. An item can be replaced by one of its kind, such as another sword.
+- **Moves** should be short, a combo of 2 to 10 seconds. Bots keep the order and the rhythm, and look where you looked, seen from your opponent. They only aim
+  themselves to land a hit or to get the right block. They come closer before they begin with a step, not while they charge an item, and wait with a hit until it can land. They begin only if the distance is about right and they have the items. An item can be replaced by one of its kind, such as another sword.
   Moves that hurt somebody are used more often. `taught_move_frequency` says how often, and the gamerule `taught_moves` turns them off.
-- **When something goes wrong** in a move, the bot does that part again, up to three times: it flies another round if the spear missed, puts the anchor down again if it was blown up,
-  or jumps again. If that does not help, it goes on without that part, and gives up only if nothing after it makes sense.
+- **When something goes wrong** in a move, the bot does that part again, up to two more times: it flies another round if the spear missed, puts the anchor down again if it was blown up,
+  or takes off again if a trident did not launch it. If that does not help, it goes on without that part, and gives up only if nothing after it makes sense.
+- **A bot drops a move** and fights normally if the opponent gets away, if it is low on health, or if the move takes a few seconds longer than you did. That does not count as a failure of the
+  move, except for the time. A move counts as "worked" only if the important steps did and somebody was hurt, if there were hits in it. `info` says what went wrong last.
+- **Riptide** only works in rain or water, so bots do not begin with such a move anywhere else. On the way down, they aim at where the opponent will be. They can still miss somebody who turns around.
 - **With an elytra**, bots do not repeat the keys, because fireworks burn for a random time. They fly the recorded way out, and aim at the opponent on the way in.
 - **An insta cart** (a shot from a bow with Flame, then rail and TNT minecart) counts as one trick, which bots do with their own timing.
 
@@ -164,6 +178,60 @@ crystals as an extreme one, and still easy in everything else.
 
 Others have a unit of their own, such as the health below which a bot eats, or the durability below which it repairs its armor. They only go as far as
 bots still fight sensibly. What always has to be the same, such as the time to eat an apple or from a jump to its critical hit, cannot be changed.
+
+### The menu
+
+Press **B** in a world. The key is in Minecraft's controls, under ApexBot. At the top are the categories.
+
+Home:
+
+- **What is new** in the version you have. If there is a newer one, what is new in it comes first, and **Download** opens its page.
+- **Updates:** the first time you open the menu after starting the game, the mod asks GitHub for its list of releases. It sends nothing about you, and never downloads anything itself. Betas, and versions without a jar for your Minecraft version, do not count.
+- **Size** makes the menu smaller or bigger than the rest of the game, by one step of Minecraft's GUI scale, which itself stays as it is. While the menu is open, what is behind it has the same size. It only offers what your window has room for.
+- **Settings** opens [the settings screen](#the-settings-screen). On a server, operators get the settings of the server, as with `/apexbot config`.
+
+Kits:
+
+- **Create a kit** shows the items in your inventory, asks for a name, and makes a kit from them. The name can have spaces. In commands, leave them out: the kit `My sword` is `/kit give Mysword`. That is why there cannot be a kit `Mysword` too.
+- **Click a kit** to equip it, to see what is in it, or to give it to others: tick players and bots, or type what `/kit give` takes, such as `@a !Steve`.
+- **The three dots** of a kit choose its icon, out of every item in the game, rename or duplicate it, overwrite the kit with your inventory, or delete it. Without a chosen icon, it is the first item in the kit.
+
+Gamerules:
+
+- **For:** says whose rules these are: all bots, a team or a single bot. Click it for a list, and type to search it.
+- **Click a rule** to change it, at once. Behind the value is where it comes from if it was not set here, such as `OFF (team reds)`. Point at a rule for an explanation.
+- **Reset** makes a bot follow its team again, a team follow all bots, and for all bots it goes back to the default. **Reset all** does that with every rule shown.
+
+Difficulties:
+
+- **For:** works as for the gamerules.
+- **Click a difficulty** to choose it, at once. The others turn gray, and can still be clicked. If the bots do not all have the same one, none is gray, and a line below says how many have which.
+- For all bots, it also counts for those in teams and those spawned later. For a team, also for bots that join it later. Whatever was chosen last counts.
+- What a difficulty means can be changed on [the settings screen](#the-settings-screen).
+
+Teams:
+
+- **Create a team** asks for its name. Every team has a box that says how many of its members are alive and how many kills it has, and is brought up to date every second. Point at it for deaths, difficulty and whom it is attacking.
+- **Click a team** to attack others (tick teams and players, or type what `/apexbot team start` takes), to stop it, to choose its members, to spawn bots in it where you stand, or to give it a kit.
+- **Members:** a tick counts at once. Whoever is in another team moves over. `Add shown` and `Remove shown` are for everyone the search finds.
+- **The three dots** of a team rename, color or delete it.
+
+Moves:
+
+- **Record a move** asks for a name, and closes the menu. The Apprentice appears where you look. Do the move once, then press **B**: that ends the recording at once, and you choose whether to save it, try again or discard it. A recording that waits for this is saved if you leave the game. After 30 seconds, or when you die, a recording ends and is saved by itself.
+- **Point at a move** to see which items it takes and how many bots know it. Its icon is what you hit with last, unless you choose another.
+- **Click a move** to teach it: a tick counts at once, and the one of a team is for all its bots. You can also have bots that are fighting use it now, give bots the items for it, or read every step and how often it worked.
+- **The three dots** of a move choose its icon, rename it, record it again or delete it. When you record it again, the old one stays until you save the new one.
+
+Builds:
+
+- **Save a build** saves what you have selected with the wooden axe or stick, and asks for a name.
+- **Point at a build** to see its size and number of blocks. Its icon is the block it has most of, unless you choose another. While bots are building it, a bar shows how far they are, in all places together, and is brought up to date every second.
+- **Click a build** to have it built, or to see the materials it takes. **Build...** asks where, with how many bots, in which mode and how far it is turned. **Show in the world** closes the menu, and white dots show the room it takes on top of the block you look at, up to 100 blocks away. **B** builds it there, and sneaking with **B** goes back to the menu with that place filled in. Only you see the dots.
+- **In progress...** is there while it is being built, with a bar for each place. You can send more bots there, or stop those that are building. Building it again in the same place carries on with what is missing.
+- **The three dots** of a build choose its icon, rename it, replace it with what you have selected now, or delete it.
+
+Except for Home, the menu does the same as `/kit`, `/apexbot gamerule`, `/apexbot difficulty`, `/apexbot team`, `/apexbot move` and `/bot build`, so only operators can use it, and everything it shows is kept on the server. On a server, both sides need the same version of the mod.
 
 ### The settings screen
 
@@ -220,10 +288,14 @@ Without the mod in your game, edit the file on the server and run `/apexbot conf
 | --- | --- |
 | `config/apexbot/config.json` | Your changes to the settings, see above |
 | `config/apexbot/kits.json` | Your kits, for all worlds. Appears with the first `/kit create` |
+| `config/apexbot/kit_icons.json` | The icons chosen for them in the menu |
 | `config/apexbot/known_accounts.json` | Names and skins of random accounts from earlier crowds, so that the next one needs fewer answers from Mojang. Can be deleted |
 | `config/apexbot/moves/<name>.json`, `builds/<name>.json` | Moves you have recorded and builds you have saved, for all worlds. The files can be copied to others, and replaced while the server runs |
-| `<world>/apexbot/teams.json` | Members of each team, online or not, and its own `friendly_fire` and `difficulty` |
-| `<world>/apexbot/bots.json` | Gamerules, and for each bot: whether it has a brain, difficulty, combat mode, own gamerules, moves it was taught, position, skin, nickname. Also whether the health display is on |
+| `config/apexbot/move_icons.json`, `build_icons.json` | The icons chosen for moves and builds in the menu |
+| `config/apexbot/menu.json` | The size of the menu, only on your own computer |
+| `config/apexbot/build_list.json` | Size, number of blocks and most common block of every build, so that the menu does not have to read them all. Can be deleted |
+| `<world>/apexbot/teams.json` | Members of each team, online or not, and its own `friendly_fire`, `difficulty`, `gamerules` and `color` |
+| `<world>/apexbot/bots.json` | Gamerules and difficulty for all bots, and for each bot: whether it has a brain, own difficulty, combat mode, own gamerules, moves it was taught, position, skin, nickname. Also whether the health display is on |
 
 **Kits** are all in one file, `config/apexbot/kits.json`, which can be copied to others. You may edit or
 replace the file while the server runs; the next kit command uses the new one. Kits that cannot be read (say, an item from
@@ -241,19 +313,20 @@ A file that is damaged is copied to `<name>.broken-<time>` before anything repla
 | --- | --- | --- |
 | `api` | Interfaces: `BotBodies` (spawn, find, remove), `BotBody` (one bot), `BotControls` (keys and view direction), `BotBackend` (all of it, plus server events) | Minecraft types only |
 | `entity` | The fake player behind those interfaces | `api`, `network`, `team` |
-| `network` | The connection to nobody, looking up skins, and `ConfigPackets`, what is sent for `/apexbot config` | Minecraft types, `config` |
+| `network` | The connection to nobody, looking up skins, `ConfigPackets`, what is sent for `/apexbot config`, and `KitPackets`, `GamerulePackets`, `DifficultyPackets`, `TeamPackets`, `MovePackets` and `BuildPackets`, the same for the menu | Minecraft types, `config` |
 | `ai` | `BotManager` runs all bots, `ApexBot` is what one bot knows, a `Brain` decides what it does | `api`, `team`, `config` |
 | `ai.nav` | Finding a way, jumps over gaps included, and not walking off cliffs | Minecraft types only |
 | `team`, `kit`, `config` | Teams, kits, gamerules, their files, and all numbers of the AI | Minecraft types only |
-| `teach` | Recording a player: `Recorder` watches, a `Recording` is frames (where, which keys) and acts (clicks), `Recordings` are the files | Minecraft types, `config` |
-| `build` | `Selections` is what players have selected, a `Build` is the saved blocks, `Builds` are the files. `BuildSite` is one order that several bots share: it divides the ground among them, and knows which block is next for whom. `BlockWork` knows what to click to get a certain block. `Supplies` is what survival bots are given | Minecraft types, `config`, `api`, `text` |
+| `teach` | Recording a player: `Recorder` watches, a `Recording` is frames (where, which keys) and acts (clicks), `Recordings` are the files. `Recorders` has everyone who is recorded, and the recordings that wait for a decision in the menu | Minecraft types, `config` |
+| `build` | `Selections` is what players have selected, a `Build` is the saved blocks, `Builds` are the files, and `BuildList` is what the menu shows about them. `BuildLimits` says how big they can be, and warns about big ones. `BuildSite` is one order that several bots share: it divides the ground among them, and knows which block is next for whom. `BuildSites` has all of them. `Placements` is who is looking for a place in the world, and `Outline` draws the white dots. `BlockWork` knows what to click to get a certain block. `Supplies` is what survival bots are given | Minecraft types, `config`, `api`, `text` |
 | `nick` | Nicknames: who really is who, and showing it to the clients | `api`, `network`, `health` |
 | `health` | The health below names, with vanilla's scoreboard | Minecraft types only |
 | `spawn` | Crowds: random names, places to stand, and spawning a few bots per tick | `ai`, `api`, `network` |
 | `mixin` | Leaves bots out of the player limit | `api` |
-| `gui` | The settings screen, made only of Minecraft's own widgets so that resource packs apply to it. `ConfigEditor` in `config` does the work. Opened by Mod Menu, or by `ServerConfig` when a server sends its settings. Never loaded on a server | `config`, `network`, `ApexBots` |
+| `gui` | The settings screen, made only of Minecraft's own widgets so that resource packs apply to it. `ConfigEditor` in `config` does the work. Opened by Mod Menu, or by `ServerConfig` when a server sends its settings. `MainMenu` has the key of the menu, `MainScreen` its categories, each of which is a `Page`. A `BoxesPage` shows things as boxes, and what they open are `MenuScreen`s, such as `AskScreen` for something to type, `ChooseWhoScreen` for players, `TickListScreen` for ticks that count at once `TextScreen` for something to read (`TextList`, also used for the changelog, which `ChangelogText` turns into text) and `IconScreen` for icons. `ProgressBar` is the game's own bar for bosses. `RecordingScreen` is what the key opens while a move is recorded. `SearchDropdown` is a search box with a list below, for any page, and `WhoseBar` is the one with all bots, teams and single bots. The names, groups and explanations of the gamerules are in `Gamerule`. `MenuSize` changes the scale while the menu is open. Never loaded on a server | `config`, `update`, `kit`, `team`, `teach`, `spawn`, `network`, `ApexBots` |
+| `update` | `Updates` looks for a newer version, on each `Site` that has the mod. The address of the mod on Modrinth belongs into `Site`; without it, only GitHub is asked. Only used by the menu | nothing else |
 | `text` | `Paint`: the colors of everything the mod says. Names, values and side notes are only marked in messages; which color that is, is decided here | nothing else |
-| `command` | `/apexbot`, with one class per group of subcommands, `/bot` (`BotCommand`, `OrderCommands`, `BuildCommand`), `/kit`, `/heal`, `/nick`, `/skin`, `/healthdisplay` and `/invsee` | everything above |
+| `command` | `/apexbot`, with one class per group of subcommands, `/bot` (`BotCommand`, `OrderCommands`, `BuildCommand`), `/kit`, `/heal`, `/nick`, `/skin`, `/healthdisplay` and `/invsee`. `KitRequests`, `GameruleRequests`, `DifficultyRequests`, `TeamRequests`, `MoveRequests` and `BuildRequests` do for the menu what the commands do. What can be done with a team, a move or a build is in `TeamActions`, `MoveActions` and `BuildActions`, for both | everything above |
 | `ApexBots`, `BotFile`, `FakePlayersMod` | Put the above together, save the bots, and connect it to Fabric's events | everything |
 
 The AI never moves a bot itself. It presses keys, clicks and turns the view through `api`, so clicks obey reach, cooldowns
@@ -293,8 +366,23 @@ can be hurt again. Nothing is ever interrupted for it: no jump, no meal, no half
 ### The modes
 
 `MeleeBrain` handles sword and diamond SMP. Each tick, the first of these with something to do gets the bot: washing away
-cobwebs, repairing armor, cobweb and pearl retreats, totem, bracing against dives, potions, golden apples, chasing with
+cobwebs, repairing armor, totem, getting away to heal, bracing against dives, potions, golden apples, chasing with
 pearls, opening up webbed targets, putting a cobweb on the target, and finally `Melee`, the fight itself.
+
+`Retreat` gets a hurt bot away in stages, depending on its health (1 heart is 2 health, the numbers are those of extreme bots):
+
+| Below | What it does |
+| --- | --- |
+| `eat_hp` (16) | Backs off while eating a golden apple |
+| `run_hp` (12) | Turns around and runs, then eats |
+| `bubble_hp` (8) | Covers itself with cobwebs (`WebBubble`) and eats in there |
+| `totem_hp` (6) | Takes a totem into the offhand, whatever else it is doing |
+| `retreat_hp` (3) | Throws a pearl, then eats |
+
+Running, cobwebs and pearls each have their own pause of `retreat_cd`. `WebBubble` first stops in the middle of a block, looks which blocks the body is in, and fills exactly those. It replaces what is
+broken. The crystal and minecart modes have no bubble and do not run. When a totem has saved the bot, `TotemSwap` notices in the same tick: the shield goes back into the offhand, and all potions are thrown again before anything else.
+
+Pearls are meant to last: there is a long pause between those thrown after a target (`pearl_cd`), and the last few (`pearl_reserve`) are only for getting away.
 
 `WebTrap` puts one cobweb where the feet of the target are, or will be in a moment. It does that right after a hit or while coming closer, so it costs hardly any hits, and never where the bot
 or a teammate would be caught too. After that, the bot hits above the cobweb. It works in sword, diamond SMP and mace mode, with cobwebs from the kit. `web_frequency` in the config says how often
@@ -303,6 +391,8 @@ or a teammate would be caught too. After that, the bot hits above the cobweb. It
 A bot stays with its target for `focus_time` ticks, or until that one dies or is more than 6 blocks away (32 for mace), and then goes for whoever is
 closest. `WebEscape` pours water on top of cobwebs at the feet, even if the bot only touches a corner, steps away from those beside its head, and washes
 away the ones it is inside of. Where water evaporates, it steps away from all of them. If that fails, it tries another way: water on the web's side or top, or a pearl.
+`WaterPickup` goes back for water that was left behind. In diamond SMP mode, a bot whose last bucket is empty fills it at the nearest water within 16 blocks, whoever poured that. This comes before fighting, but not before staying alive.
+If it cannot get to that water, it tries other water, or fights on.
 
 `MaceBrain` is a `MeleeBrain` that keeps a totem in the offhand and attacks from the air with `MaceAttack` whenever it can: up with
 the elytra and fireworks (or a wind charge when close), down onto the target, elytra off, mace out. It needs a mace, and for the
@@ -382,6 +472,7 @@ brain runs too and does what is urgent; while it holds keys or clicks, only `Ord
 | `TaughtMoves` | When a bot uses which move. It comes before `Director`, so it works in every combat mode |
 | `MoveBook` | All plans, shared by the bots |
 | `Clicks` | Finding items, and aiming at the right side of a block |
+| `SoftLanding` | Wind charge at the ground before a deep fall ends. `MaceAttack` uses it too |
 The crystal and minecart modes are both an `ExplosiveBrain`, which has all they share: keeping the distance, getting out of craters, totems, the sword. `Blasts`
 decides whom an explosion would hurt.
 
@@ -434,7 +525,7 @@ For a real player, some things exist twice, and PvP depends on the difference. B
 ## Details of how bots fight
 
 The shield comes down when a critical jump starts, the bot stops sprinting
-before it falls (the game allows no critical hits while sprinting), hard and extreme bots chain critical hits, and it only picks up water it has poured itself. In mace mode:
+before it falls (the game allows no critical hits while sprinting), hard and extreme bots chain critical hits, and it does not go for other water while it still has a full bucket. In mace mode:
 
 - Bots hit from 3 blocks away, like players. So they steer towards where the target will be when they arrive.
 - Whether a hit is a smash attack depends on the game's own fall distance, not on an estimate from the highest point.
@@ -470,10 +561,11 @@ In all modes:
 
 ```
 gradlew runGameTest      # The rest of the game treats bots as players; nothing is left behind; bots fight, eat, retreat...; files; config; cost of 200 bots
+gradlew runClientGameTest # Uses the menu and the settings screen with mouse and keyboard. Only the menu: environment variable APEXBOT_ONLY=main-menu
 gradlew physicsTest      # Opens three game windows and compares a bot with a real client, tick by tick
 ```
 
-The world of the server tests is kept between runs. If duels no longer end in time, delete `build/run/gameTest/world`: craters pile up in it. Even in a new one, about 2 in 100 minecart duels never end, because both bots are stuck at different depths of a crater. Then `minecartFightsEndWithAWinner` fails. Run it again before looking for a mistake.
+The tests are in `src/gametest`, which is not part of the repository. The mod builds without them. The world of the server tests is kept between runs. If duels no longer end in time, delete `build/run/gameTest/world`: craters pile up in it. Even in a new one, about 2 in 100 minecart duels never end, because both bots are stuck at different depths of a crater. Then `minecartFightsEndWithAWinner` fails. Run it again before looking for a mistake.
 
 `OptionsGameTest` lets bots fight with every setting at its lowest, middle and highest, and with random mixtures. That is hundreds of fights: with the environment variable
 `APEXBOT_PART` set to `1/5`, it plays the first fifth of them. To run only some tests, set `JAVA_TOOL_OPTIONS` to `-Dfabric-api.gametest.filter=*:options_game_test_mace*`.
@@ -510,6 +602,12 @@ and their kit in the brawl.
 4. If the physics differ, compare `net.minecraft.client.player.LocalPlayer` between the two versions. `aiStep`,
    `applyInput`, `modifyInput` and the sprinting checks have their counterpart in `ClientSimulatedPlayer`. Nothing else
    copies vanilla logic, except `jumpFromGround` in `FakeServerPlayer` and the formulas in `JumpBody`.
+
+## Publishing a version
+
+1. Change `version` in `gradle.properties`, and write what is new into `src/main/resources/assets/apexbot/changelog.md`. Its first line is `# ApexBot <version>`. The menu shows headings, lists, bold text, code and simple tables.
+2. Make a release on GitHub with the tag `v<version>`, the same text, and the jars. Their names have to stay as they are, because the end, such as `+mc26.3.jar`, tells the mod which Minecraft version they are for.
+3. Do not mark it as a pre-release, or players will not hear about it.
 
 ## Performance
 

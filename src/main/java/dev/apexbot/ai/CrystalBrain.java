@@ -21,7 +21,7 @@ final class CrystalBrain extends ExplosiveBrain {
 	@Override
 	protected boolean prepare(final LivingEntity target, final Vec3 chest, final double distance) {
 		Tuning tuning = this.bot.tuning();
-		if (distance >= tuning.pearlMinDist && this.bot.health() >= tuning.pearlMinHp && this.pearls.canThrow() && this.canThrowTowards(chest)) {
+		if (distance >= tuning.pearlMinDist && this.bot.health() >= tuning.pearlMinHp && this.pearls.canChase() && this.canThrowTowards(chest)) {
 			this.shot.stop();
 			this.pearls.throwAfter(target, chest);
 			return true;

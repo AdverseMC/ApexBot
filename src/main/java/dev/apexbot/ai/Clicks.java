@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
@@ -17,12 +18,15 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
 /** Finding items, and turning to exactly the right part of a block, for everything that was taught. */
 final class Clicks {
 	/** From the point somebody else clicked on, to the middle of that side of the block. */
 	private static final double[] TOWARDS_MIDDLE = {0.0, 0.3, 0.6, 1.0};
+	/** Where else on a side to look if somebody stands in the way: close to its edges. */
+	private static final double[] EDGES = {0.03, 0.5, 0.97};
 	private static final double REACH = 4.5;
 
 	private final ApexBot bot;
@@ -37,13 +41,65 @@ final class Clicks {
 
 	// ---- Looking ----
 
+	/** The middle of one side of a block, whatever its shape is. The top of a pressure plate is hardly above the ground. */
+	Vec3 middleOf(final BlockPos block, final Direction face) {
+		AABB box = this.boxOf(block);
+		Vec3 size = new Vec3(box.getXsize(), box.getYsize(), box.getZsize());
+		return box.getCenter().add(face.getUnitVec3().multiply(size.scale(0.5)));
+	}
+
+	private AABB boxOf(final BlockPos block) {
+		VoxelShape shape = this.level().getBlockState(block).getShape(this.level(), block);
+		return shape.isEmpty() ? new AABB(block) : shape.bounds().move(block);
+	}
+
 	/** Turns to one side of a block, preferably to that point. @return whether the bot sees it */
 	boolean aimAt(final BlockPos block, final Direction face, final Vec3 point) {
-		Vec3 middle = Vec3.atCenterOf(block).add(face.getUnitVec3().scale(0.5));
+		Vec3 middle = this.middleOf(block, face);
+		boolean blocked = false;
 		for (double share : TOWARDS_MIDDLE) {
-			this.bot.lookAt(point.lerp(middle, share));
-			if (this.bot.controls().crosshair() instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(block) && hit.getDirection() == face) {
+			if (this.sees(block, face, point.lerp(middle, share))) {
 				return true;
+			}
+
+			blocked |= this.bot.controls().crosshair() instanceof EntityHitResult;
+		}
+
+		return blocked && this.aimPastSomebody(block, face);
+	}
+
+	private boolean sees(final BlockPos block, final Direction face, final Vec3 point) {
+		this.bot.lookAt(point);
+		return block.equals(this.blockInView()) && ((BlockHitResult)this.bot.controls().crosshair()).getDirection() == face;
+	}
+
+	/** The block under the crosshair, or null. */
+	private @Nullable BlockPos blockInView() {
+		return this.bot.controls().crosshair() instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK ? hit.getBlockPos() : null;
+	}
+
+	/** The cell where a block would end up if the bot clicked right now, or null. */
+	@Nullable BlockPos cellInView() {
+		BlockPos block = this.blockInView();
+		if (block == null || this.isRoomAt(block)) {
+			return block;
+		}
+
+		return this.canClickOn(block) ? block.relative(((BlockHitResult)this.bot.controls().crosshair()).getDirection()) : null;
+	}
+
+	private boolean aimPastSomebody(final BlockPos block, final Direction face) {
+		AABB box = this.boxOf(block);
+		Vec3 middle = this.middleOf(block, face);
+		for (double x : EDGES) {
+			for (double y : EDGES) {
+				for (double z : EDGES) {
+					Vec3 inside = new Vec3(Mth.lerp(x, box.minX, box.maxX), Mth.lerp(y, box.minY, box.maxY), Mth.lerp(z, box.minZ, box.maxZ));
+					Vec3 point = inside.with(face.getAxis(), middle.get(face.getAxis()));
+					if (this.sees(block, face, point)) {
+						return true;
+					}
+				}
 			}
 		}
 
@@ -89,7 +145,7 @@ final class Clicks {
 		for (Direction side : faces) {
 			BlockPos neighbour = cell.relative(side.getOpposite());
 			if (this.canClickOn(neighbour)) {
-				Vec3 middle = Vec3.atCenterOf(neighbour).add(side.getUnitVec3().scale(0.5));
+				Vec3 middle = this.middleOf(neighbour, side);
 				if (this.aimAt(neighbour, side, side.getAxis().isVertical() ? middle : new Vec3(middle.x, neighbour.getY() + safeHeight, middle.z))) {
 					return true;
 				}

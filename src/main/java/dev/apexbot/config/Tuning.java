@@ -115,10 +115,14 @@ public final class Tuning {
 	public boolean fightWithTotem = false;
 	/** Puts the totem away after this time anyway. Higher: keeps it longer when it cannot heal. */
 	public int recTimeout = 600;
-	/** Gets away with pearls or cobwebs below this health. Higher: flees earlier. 0: never. */
-	public double retreatHp = 8;
-	/** Pause between retreats with pearls. Lower: escapes more often, but uses more pearls. */
-	public int retreatCd = 200;
+	/** Runs away to heal below this health, if it has something to eat. Higher: flees earlier. 0: never. */
+	public double runHp = 9;
+	/** Covers itself with cobwebs to heal below this health. Higher: hides earlier. 0: never. */
+	public double bubbleHp = 7;
+	/** Gets away with a pearl below this health. Higher: flees earlier, but uses more pearls. 0: never. */
+	public double retreatHp = 6;
+	/** Pause before it runs, hides in cobwebs or throws a pearl to get away again. Each has its own. Lower: escapes more often, but uses more pearls. */
+	public int retreatCd = 500;
 	/** Retreats only from targets closer than this. Higher: also flees from distant ones. */
 	public double retreatEnemyDist = 8;
 	/** How far away a retreat pearl is aimed. Higher: gets further away, up to the range of a pearl. */
@@ -137,14 +141,14 @@ public final class Tuning {
 
 	// ---- Ender pearls ----
 
-	/** Pause between pearls. Lower: chases faster. The game itself allows one every 20. */
-	public int pearlCd = 25;
+	/** Pause between pearls thrown after a target. Lower: chases faster, but uses more pearls. The game itself allows one every 20. */
+	public int pearlCd = 400;
+	/** Throws none after a target if it has no more than this, to be able to get away. Higher: keeps more. */
+	public int pearlReserve = 4;
 	/** Chases with pearls only beyond this distance. Lower: throws more pearls. Higher: runs instead. */
-	public double pearlMinDist = 10;
+	public double pearlMinDist = 18;
 	/** Throws no chase pearls below this health, because landing hurts. Lower: riskier. A pearl costs 5 health without armor. */
 	public double pearlMinHp = 7;
-	/** Takes its totem before a retreat pearl below this health. Higher: safer, but slower. */
-	public double pearlDamage = 2;
 	/** A target that moves this far in one tick has thrown a pearl. Lower: also follows short pearls. */
 	public double pearlJump = 8;
 	/** How long it may throw a pearl after an escaping target. Higher: lets fewer escape. */
@@ -244,7 +248,7 @@ public final class Tuning {
 	/** Pause between minecarts with the crossbow. Lower: uses the crossbow more. */
 	public int tmXbowCd = 200;
 	/** Pause between chase pearls. Lower: harder to get away from. */
-	public int tmChaseCd = 120;
+	public int tmChaseCd = 400;
 
 	// ---- Inventory ----
 

@@ -57,15 +57,24 @@ final class PlayerList {
 	 */
 	static List<Entity> resolve(final CommandSourceStack source, final List<String> words, final Collection<? extends Entity> everyone)
 		throws CommandSyntaxException {
+		return resolve(words, everyone, word -> find(source, word));
+	}
+
+	/** What one word of a list stands for, without the exclamation mark. */
+	interface Finder {
+		Collection<? extends Entity> find(String word) throws CommandSyntaxException;
+	}
+
+	static List<Entity> resolve(final List<String> words, final Collection<? extends Entity> everyone, final Finder finder) throws CommandSyntaxException {
 		Set<Entity> included = new LinkedHashSet<>();
 		Set<Entity> excluded = new HashSet<>();
 		boolean named = false;
 		for (String word : words) {
 			if (word.startsWith("!")) {
-				excluded.addAll(find(source, word.substring(1)));
+				excluded.addAll(finder.find(word.substring(1)));
 			} else {
 				named = true;
-				included.addAll(find(source, word));
+				included.addAll(finder.find(word));
 			}
 		}
 
@@ -78,7 +87,8 @@ final class PlayerList {
 		return result;
 	}
 
-	private static Collection<? extends Entity> find(final CommandSourceStack source, final String word) throws CommandSyntaxException {
+	/** One name, selector or UUID. */
+	static Collection<? extends Entity> find(final CommandSourceStack source, final String word) throws CommandSyntaxException {
 		if (word.startsWith("@")) {
 			StringReader reader = new StringReader(word);
 			Collection<? extends Entity> found = new EntitySelectorParser(reader, true).parse().findEntities(source);

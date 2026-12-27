@@ -10,6 +10,7 @@ import dev.apexbot.api.BotBody;
 import dev.apexbot.api.BotSpawnException;
 import dev.apexbot.api.BotSpawnRequest;
 import dev.apexbot.config.JsonFile;
+import dev.apexbot.config.Profiles;
 import dev.apexbot.health.HealthDisplay;
 import dev.apexbot.network.SkinLookup.Account;
 import dev.apexbot.nick.Nicknames;
@@ -34,6 +35,7 @@ import org.slf4j.LoggerFactory;
 final class BotFile {
 	private static final Logger LOGGER = LoggerFactory.getLogger("apexbot");
 	private static final String RULES = "gamerules";
+	private static final String DIFFICULTY = "difficulty";
 	private static final String HEALTH_DISPLAY = "health_display";
 	private static final String BOTS = "bots";
 	private static final String PLACE = "in_world";
@@ -82,11 +84,13 @@ final class BotFile {
 		JsonObject botsJson = new JsonObject();
 		bots.forEach(botsJson::add);
 		JsonObject rules = this.manager.globalRules().toJson();
+		String difficulty = this.manager.sharedDifficulty();
 		// Worlds without bots don't get a file
-		this.worthSaving |= !botsJson.isEmpty() || !rules.isEmpty() || !this.healthDisplay.isOn();
+		this.worthSaving |= !botsJson.isEmpty() || !rules.isEmpty() || !difficulty.equals(Profiles.DEFAULT_DIFFICULTY) || !this.healthDisplay.isOn();
 		if (this.worthSaving) {
 			JsonObject json = new JsonObject();
 			json.add(RULES, rules);
+			json.addProperty(DIFFICULTY, difficulty);
 			json.addProperty(HEALTH_DISPLAY, this.healthDisplay.isOn());
 			json.add(BOTS, botsJson);
 			this.file.write(json);
@@ -128,6 +132,10 @@ final class BotFile {
 		this.worthSaving = true;
 		if (json.get(RULES) instanceof JsonObject rules) {
 			this.manager.globalRules().read(rules);
+		}
+
+		if (json.get(DIFFICULTY) instanceof JsonPrimitive difficulty) {
+			this.manager.loadSharedDifficulty(difficulty.getAsString());
 		}
 
 		if (json.get(HEALTH_DISPLAY) instanceof JsonPrimitive on && on.isBoolean()) {

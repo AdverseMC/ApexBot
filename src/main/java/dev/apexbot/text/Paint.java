@@ -21,6 +21,7 @@ public final class Paint {
 	private static final ChatFormatting VALUE = ChatFormatting.YELLOW;
 	private static final ChatFormatting YES = ChatFormatting.GREEN;
 	private static final ChatFormatting NO = ChatFormatting.RED;
+	private static final ChatFormatting CAUTION = ChatFormatting.YELLOW;
 	private static final ChatFormatting NOTE = ChatFormatting.GRAY;
 	private static final ChatFormatting COMMAND = ChatFormatting.GOLD;
 
@@ -60,6 +61,11 @@ public final class Paint {
 	/** Marks something that went wrong. */
 	public static String warning(final String text) {
 		return mark(NO, text);
+	}
+
+	/** Marks something to be careful about. */
+	public static String caution(final String text) {
+		return mark(CAUTION, text);
 	}
 
 	/** Marks something less important. */

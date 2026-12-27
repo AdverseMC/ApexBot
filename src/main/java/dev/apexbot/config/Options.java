@@ -70,11 +70,17 @@ public final class Options {
 	@Setting(label = "Fight on with the totem", modes = {"diamond_smp", "mace", "sword"}, value = "Keeps attacking after it has swapped its shield for a totem",
 		effect = "Off: backs away until it has recovered.")
 	public boolean fightWithTotem;
-	@Setting(label = "Retreat below", value = "Gets away with pearls or cobwebs below this health", max = 12, unit = Unit.HEALTH,
+	@Setting(label = "Run away below", modes = {"diamond_smp", "mace", "sword"}, value = "Runs away to heal below this health, if it has something to eat", max = 16, unit = Unit.HEALTH,
+		effect = "Higher: flees earlier. 0: never.")
+	public int runHp;
+	@Setting(label = "Web bubble below", modes = {"diamond_smp", "mace", "sword"}, value = "Covers itself with cobwebs to heal below this health", max = 16, unit = Unit.HEALTH,
+		effect = "Higher: hides earlier. 0: never.")
+	public int bubbleHp;
+	@Setting(label = "Retreat below", value = "Throws a pearl to get away below this health", max = 12, unit = Unit.HEALTH,
 		effect = "Higher: flees earlier. 0: never.")
 	public int retreatHp;
 	@Setting(label = "Retreat frequency", value = "How soon it retreats again after the last time", max = 100, unit = Unit.PERCENT,
-		effect = "Higher: escapes more often, but uses more pearls.")
+		effect = "Higher: runs, hides and throws pearls to get away more often, but uses more pearls.")
 	@Dial("retreatCd")
 	public int retreatFrequency;
 
@@ -90,7 +96,7 @@ public final class Options {
 
 	@Group("Ender pearls")
 	@Setting(label = "Pearl chasing", value = "How often and how well it follows its target with pearls", max = 100, unit = Unit.PERCENT,
-		effect = "Higher: harder to get away from.")
+		effect = "Higher: harder to get away from, but uses more pearls. It always keeps a few to get away itself.")
 	@Dial({"pearlCd", "pearlMinDist", "pearlMinHp", "pearlLead", "pearlWindow", "tmChaseCd"})
 	public int pearlChasing;
 

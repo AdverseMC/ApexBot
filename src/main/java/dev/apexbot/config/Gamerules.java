@@ -4,18 +4,22 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
-/** A set of gamerule values. A bot has its own, which falls back to the one shared by all bots. */
+/** A set of gamerule values. A bot has its own, which falls back to that of its team or to the one shared by all bots. */
 public final class Gamerules {
 	private static final String AUTOMATIC = "auto";
 
-	private final @Nullable Gamerules parent;
+	private final @Nullable Supplier<Gamerules> parent;
 	private final Runnable onChange;
 	private final Map<Gamerule, @Nullable Boolean> values = new EnumMap<>(Gamerule.class);
 
-	/** @param onChange called after every change */
-	public Gamerules(final @Nullable Gamerules parent, final Runnable onChange) {
+	/**
+	 * @param parent where to look for what is not set here. Asked each time, because a bot can change its team
+	 * @param onChange called after every change
+	 */
+	public Gamerules(final @Nullable Supplier<Gamerules> parent, final Runnable onChange) {
 		this.parent = parent;
 		this.onChange = onChange;
 	}
@@ -26,7 +30,7 @@ public final class Gamerules {
 			return this.values.get(rule);
 		}
 
-		return this.parent != null ? this.parent.get(rule) : rule.defaultValue();
+		return this.parent != null ? this.parent.get().get(rule) : rule.defaultValue();
 	}
 
 	public boolean isSet(final Gamerule rule) {
@@ -35,6 +39,12 @@ public final class Gamerules {
 
 	public void set(final Gamerule rule, final @Nullable Boolean value) {
 		this.values.put(rule, value);
+		this.onChange.run();
+	}
+
+	/** Forgets one value. */
+	public void reset(final Gamerule rule) {
+		this.values.remove(rule);
 		this.onChange.run();
 	}
 

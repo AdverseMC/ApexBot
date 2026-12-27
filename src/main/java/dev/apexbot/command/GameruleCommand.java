@@ -1,6 +1,5 @@
 package dev.apexbot.command;
 
-import static dev.apexbot.command.CommandArguments.bots;
 import static dev.apexbot.command.CommandArguments.mod;
 import static dev.apexbot.command.CommandArguments.text;
 import static dev.apexbot.command.CommandArguments.word;
@@ -17,7 +16,6 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.apexbot.ApexBots;
 import dev.apexbot.ai.ApexBot;
 import dev.apexbot.config.Gamerule;
-import dev.apexbot.config.Gamerules;
 import dev.apexbot.team.BotTeams;
 import dev.apexbot.text.Paint;
 import java.util.List;
@@ -70,76 +68,88 @@ final class GameruleCommand {
 	}
 
 	private static int listGamerules(final CommandContext<CommandSourceStack> context) {
-		Gamerules global = bots(context).globalRules();
+		GameruleScope all = GameruleScope.all(mod(context));
 		StringBuilder text = new StringBuilder(title("Gamerules for all bots and teams:"));
 		for (Gamerule rule : Gamerule.values()) {
-			text.append("\n  ").append(name(rule.id())).append(" = ").append(describe(global.get(rule)));
+			text.append("\n  ").append(name(rule.id())).append(" = ").append(describe(all.get(rule)));
 		}
 
-		for (ApexBot bot : bots(context).all()) {
-			for (Gamerule rule : Gamerule.ofBots()) {
-				if (bot.hasBrain() && bot.rules().isSet(rule)) {
-					text.append("\n").append(note(bot.label() + ": ")).append(name(rule.id())).append(" = ").append(describe(bot.rules().get(rule)));
-				}
-			}
-		}
-
-		text.append(ownFriendlyFire(context));
+		text.append(exceptions(all.mod(), List.of(Gamerule.values())));
 		show(context.getSource(), text.toString());
 		return Gamerule.values().length;
 	}
 
-	/** One line for each team that has its own setting. */
-	private static String ownFriendlyFire(final CommandContext<CommandSourceStack> context) {
-		BotTeams teams = mod(context).teams();
+	/** One line for each value that a team or a bot has for itself. */
+	private static String exceptions(final ApexBots mod, final List<Gamerule> rules) {
 		StringBuilder text = new StringBuilder();
-		for (PlayerTeam team : teams.all()) {
-			Boolean own = teams.ownFriendlyFire(team);
-			if (own != null) {
-				text.append("\n").append(note("Team " + BotTeams.displayName(team) + ": ")).append(name(Gamerule.FRIENDLY_FIRE.id())).append(" = ").append(describe(own));
+		for (PlayerTeam team : mod.teams().all()) {
+			appendOwn(text, "Team " + BotTeams.displayName(team), GameruleScope.of(mod, team), rules);
+		}
+
+		for (ApexBot bot : mod.manager().all()) {
+			if (bot.hasBrain()) {
+				appendOwn(text, bot.label(), GameruleScope.of(mod, bot), rules);
 			}
 		}
 
 		return text.toString();
 	}
 
+	private static void appendOwn(final StringBuilder text, final String who, final GameruleScope scope, final List<Gamerule> rules) {
+		for (Gamerule rule : rules) {
+			if (scope.isSet(rule)) {
+				text.append("\n").append(note(who + ": ")).append(name(rule.id())).append(" = ").append(describe(scope.get(rule)));
+			}
+		}
+	}
+
 	private static int showGamerule(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
 		Gamerule rule = rule(context);
-		show(context.getSource(), name(rule.id()) + " = " + describe(bots(context).globalRules().get(rule)) + (rule.isForTeams() ? ownFriendlyFire(context) : ""));
+		GameruleScope all = GameruleScope.all(mod(context));
+		show(context.getSource(), name(rule.id()) + " = " + describe(all.get(rule)) + exceptions(all.mod(), List.of(rule)));
 		return 1;
 	}
 
-	private static int setGamerule(final CommandContext<CommandSourceStack> context, final String scope) throws CommandSyntaxException {
-		boolean global = scope.equalsIgnoreCase("global");
-		if (!global && !text(context, "rule").equalsIgnoreCase("all") && rule(context).isForTeams()) {
-			return setFriendlyFire(context, scope);
-		}
-
-		ApexBot bot = global ? null : CommandArguments.onlyFighters(List.of(CommandArguments.oneBot(context, scope))).getFirst();
-		Gamerules rules = global ? bots(context).globalRules() : bot.rules();
-		String where = global ? "" : " for " + name(bot.label());
-		Boolean value = value(context);
-
+	private static int setGamerule(final CommandContext<CommandSourceStack> context, final String who) throws CommandSyntaxException {
 		if (text(context, "rule").equalsIgnoreCase("all")) {
+			GameruleScope scope = scope(context, who, null);
+			Boolean value = value(context);
 			if (value == null) {
-				rules.reset();
-				reply(context.getSource(), "Reset " + name("all") + " gamerules" + where);
+				scope.resetAll();
+				reply(context.getSource(), "Reset " + name("all") + " gamerules" + scope.where());
 			} else {
-				Gamerule.ofBots().forEach(rule -> rules.set(rule, value));
-				reply(context.getSource(), "Set " + name("all") + " gamerules to " + describe(value) + where);
+				Gamerule.ofBots().forEach(rule -> scope.set(rule, value));
+				reply(context.getSource(), "Set " + name("all") + " gamerules to " + describe(value) + scope.where());
 			}
 
 			return Gamerule.values().length;
 		}
 
 		Gamerule rule = rule(context);
-		if (value == null && !rule.canBeAutomatic()) {
+		GameruleScope scope = scope(context, who, rule);
+		Boolean value = value(context);
+		if (value != null || rule.canBeAutomatic()) {
+			reply(context.getSource(), set(scope, rule, value));
+		} else if (scope.team() != null) {
+			reply(context.getSource(), reset(scope, rule));
+		} else {
 			throw error(rule.id() + " can only be true or false");
 		}
 
-		rules.set(rule, value);
-		reply(context.getSource(), name(rule.id()) + " = " + describe(value) + where);
 		return 1;
+	}
+
+	/** @return what to tell people about it */
+	static String set(final GameruleScope scope, final Gamerule rule, final @Nullable Boolean value) {
+		scope.set(rule, value);
+		return name(rule.id()) + " = " + describe(value) + scope.where();
+	}
+
+	/** @return what to tell people about it */
+	static String reset(final GameruleScope scope, final Gamerule rule) {
+		scope.reset(rule);
+		String origin = scope.origin(rule);
+		return name(rule.id()) + " = " + describe(scope.get(rule)) + scope.where() + (origin.isEmpty() ? ", the default" : ", like " + origin);
 	}
 
 	private static @Nullable Boolean value(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -151,20 +161,27 @@ final class GameruleCommand {
 		};
 	}
 
-	/** For one team. Automatic means: like all teams. */
-	private static int setFriendlyFire(final CommandContext<CommandSourceStack> context, final String name) throws CommandSyntaxException {
-		BotTeams teams = mod(context).teams();
-		PlayerTeam team = teams.get(name);
-		if (team == null) {
-			throw error("There is no team named " + name + ". " + Gamerule.FRIENDLY_FIRE.id() + " is set for teams, not for bots");
+	/**
+	 * If a bot and a team have the same name, the bot is meant, except for the rule only teams can have.
+	 *
+	 * @param rule null for all of them
+	 */
+	private static GameruleScope scope(final CommandContext<CommandSourceStack> context, final String who, final @Nullable Gamerule rule) throws CommandSyntaxException {
+		ApexBots mod = mod(context);
+		if (who.equalsIgnoreCase("global")) {
+			return GameruleScope.all(mod);
 		}
 
-		Boolean value = value(context);
-		teams.setFriendlyFire(team, value);
-		reply(
-			context.getSource(),
-			name(Gamerule.FRIENDLY_FIRE.id()) + " = " + describe(team.isAllowFriendlyFire()) + " for team " + name(BotTeams.displayName(team)) + (value == null ? ", like all teams" : "")
-		);
-		return 1;
+		boolean onlyTeams = rule != null && rule.isForTeams();
+		if (!onlyTeams && CommandArguments.bot(context.getSource().getServer(), who) != null) {
+			return GameruleScope.of(mod, CommandArguments.onlyFighters(List.of(CommandArguments.oneBot(context, who))).getFirst());
+		}
+
+		PlayerTeam team = mod.teams().get(who);
+		if (team == null) {
+			throw error(onlyTeams ? "There is no team named " + who + ". " + rule.id() + " is set for teams, not for bots" : "There is no bot or team named " + who);
+		}
+
+		return GameruleScope.of(mod, team);
 	}
 }

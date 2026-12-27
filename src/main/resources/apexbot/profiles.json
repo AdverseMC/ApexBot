@@ -6,9 +6,9 @@
 			"hit_check": 20, "axe_lockout": 300, "axe_swap_delay": 15,
 			"strafe_flip_chance": 0.05, "strafe_min_ticks": 50, "strafe_extra_ticks": 60,
 			"block_dist": 3.2, "shield_predict_ticks": 0, "shield_min_hold": 10, "brace_lead": 5,
-			"eat_cd": 200, "retreat_cd": 800,
+			"eat_cd": 200, "retreat_cd": 900,
 			"buff_min_hp": 12, "buff_cd": 120,
-			"pearl_cd": 160, "pearl_min_dist": 20, "pearl_min_hp": 12, "pearl_lead": 0, "pearl_window": 10,
+			"pearl_cd": 800, "pearl_min_dist": 24, "pearl_min_hp": 12, "pearl_lead": 0, "pearl_window": 10,
 			"web_cd": 80, "web_drop_cd": 400, "web_trap_cd": 600, "refill_interval": 40
 		},
 		"easy": {
@@ -17,9 +17,9 @@
 			"hit_check": 10, "axe_lockout": 160, "axe_swap_delay": 10,
 			"strafe_flip_chance": 0.2, "strafe_min_ticks": 30, "strafe_extra_ticks": 40,
 			"block_dist": 3.5, "block_chance": 0.8, "shield_predict_ticks": 1, "shield_min_hold": 8, "brace_lead": 5,
-			"eat_hp": 15, "eat_cd": 100, "totem_hp": 6, "rec_exit_hp": 10, "retreat_hp": 8, "retreat_cd": 400,
+			"eat_hp": 15, "eat_cd": 100, "totem_hp": 6, "rec_exit_hp": 10, "run_hp": 9, "bubble_hp": 7, "retreat_hp": 6, "retreat_cd": 700,
 			"buff_min_hp": 10, "buff_cd": 60,
-			"pearl_cd": 80, "pearl_min_dist": 14, "pearl_min_hp": 10, "pearl_lead": 0.2, "pearl_window": 20,
+			"pearl_cd": 600, "pearl_min_dist": 20, "pearl_min_hp": 10, "pearl_lead": 0.2, "pearl_window": 20,
 			"web_cd": 40, "web_drop_cd": 200, "web_trap_cd": 300, "refill_interval": 20,
 			"mending_threshold": 0.2, "mending_reserve": 0.4, "mending_throw_delay": 4, "mending_fail_cooldown": 300
 		},
@@ -29,9 +29,9 @@
 			"hit_check": 5, "axe_lockout": 100, "axe_swap_delay": 5,
 			"strafe_flip_chance": 0.45, "strafe_min_ticks": 18, "strafe_extra_ticks": 30,
 			"block_dist": 4.6, "block_chance": 0.7, "shield_predict_ticks": 3, "shield_min_hold": 5, "brace_lead": 9,
-			"eat_hp": 13, "eat_cd": 60, "totem_hp": 6, "rec_exit_hp": 10, "retreat_hp": 7, "retreat_cd": 200,
+			"eat_hp": 13, "eat_cd": 60, "totem_hp": 6, "rec_exit_hp": 10, "run_hp": 9, "bubble_hp": 7, "retreat_hp": 6, "retreat_cd": 500,
 			"buff_min_hp": 8, "buff_cd": 25,
-			"pearl_cd": 40, "pearl_min_dist": 12, "pearl_min_hp": 9, "pearl_lead": 0.6, "pearl_window": 40,
+			"pearl_cd": 400, "pearl_min_dist": 18, "pearl_min_hp": 9, "pearl_lead": 0.6, "pearl_window": 40,
 			"web_cd": 20, "web_drop_cd": 100, "web_trap_cd": 200, "refill_interval": 10,
 			"mending_threshold": 0.15, "mending_reserve": 0.6, "mending_throw_delay": 2, "mending_fail_cooldown": 200
 		},
@@ -41,9 +41,9 @@
 			"hit_check": 2, "axe_lockout": 60, "axe_swap_delay": 2,
 			"strafe_flip_chance": 0.65, "strafe_min_ticks": 10, "strafe_extra_ticks": 22,
 			"block_dist": 5.0, "block_chance": 0.25, "shield_predict_ticks": 4, "shield_min_hold": 3, "brace_lead": 13,
-			"eat_hp": 11, "eat_cd": 40, "totem_hp": 5, "fight_with_totem": true, "rec_exit_hp": 14, "retreat_hp": 5, "retreat_cd": 120,
+			"eat_hp": 11, "eat_cd": 40, "totem_hp": 5, "fight_with_totem": true, "rec_exit_hp": 14, "run_hp": 9, "bubble_hp": 7, "retreat_hp": 5, "retreat_cd": 400,
 			"buff_min_hp": 6, "buff_cd": 5,
-			"pearl_cd": 25, "pearl_min_dist": 9, "pearl_min_hp": 8, "pearl_lead": 0.9, "pearl_window": 60,
+			"pearl_cd": 300, "pearl_min_dist": 16, "pearl_min_hp": 8, "pearl_lead": 0.9, "pearl_window": 60,
 			"web_cd": 5, "web_drop_cd": 60, "web_trap_cd": 150, "refill_interval": 5,
 			"mending_threshold": 0.1, "mending_reserve": 0.85, "mending_throw_delay": 1, "mending_fail_cooldown": 120
 		},
@@ -53,9 +53,9 @@
 			"hit_check": 1, "axe_lockout": 5, "axe_swap_delay": 1,
 			"strafe_flip_chance": 0.75, "strafe_min_ticks": 6, "strafe_extra_ticks": 16,
 			"block_dist": 5.0, "block_chance": 0.15, "shield_predict_ticks": 5, "shield_min_hold": 3, "brace_lead": 14,
-			"eat_hp": 10, "eat_cd": 30, "totem_hp": 4, "fight_with_totem": true, "rec_exit_hp": 16, "retreat_hp": 5, "retreat_cd": 40,
+			"eat_hp": 16, "eat_cd": 30, "totem_hp": 6, "fight_with_totem": true, "rec_exit_hp": 16, "run_hp": 12, "bubble_hp": 8, "retreat_hp": 3, "retreat_cd": 300,
 			"buff_min_hp": 4, "buff_cd": 2,
-			"pearl_cd": 20, "pearl_min_dist": 7, "pearl_min_hp": 7, "pearl_lead": 1.0, "pearl_window": 80,
+			"pearl_cd": 200, "pearl_min_dist": 14, "pearl_min_hp": 7, "pearl_lead": 1.0, "pearl_window": 80,
 			"web_cd": 2, "web_drop_cd": 15, "web_trap_cd": 100, "refill_interval": 2,
 			"mending_threshold": 0.03, "mending_reserve": 0.95, "mending_throw_delay": 1, "mending_fail_cooldown": 30
 		}
@@ -68,41 +68,41 @@
 		"extreme": {}
 	},
 	"cpvp": {
-		"slowest": { "cp_delay": 13, "cp_anchor_delay": 13, "cp_anchor_cd": 140, "cp_totem_delay": 30, "cp_bow_cd": 800, "eat_chance": 0.3, "pearl_min_dist": 22 },
+		"slowest": { "cp_delay": 13, "cp_anchor_delay": 13, "cp_anchor_cd": 140, "cp_totem_delay": 30, "cp_bow_cd": 800, "eat_chance": 0.3 },
 		"easy": {
 			"max_drop": 6, "ledge_drop": 9, "cp_delay": 10, "cp_anchor_delay": 10, "cp_min_self": 3.5, "cp_anchor_cd": 100, "cp_totem_delay": 15, "cp_bow_cd": 400,
-			"eat_chance": 0.5, "pearl_min_dist": 16
+			"eat_chance": 0.5
 		},
 		"medium": {
 			"max_drop": 6, "ledge_drop": 9, "cp_delay": 6, "cp_anchor_delay": 6, "cp_min_self": 3, "cp_anchor_cd": 60, "cp_totem_delay": 7, "cp_bow_cd": 240,
-			"eat_chance": 0.7, "pearl_min_dist": 14
+			"eat_chance": 0.7
 		},
 		"hard": {
 			"max_drop": 6, "ledge_drop": 9, "cp_delay": 4, "cp_anchor_delay": 4, "cp_min_self": 2.5, "cp_anchor_cd": 40, "cp_totem_delay": 4, "cp_bow_cd": 160,
-			"eat_chance": 0.9, "pearl_min_dist": 12
+			"eat_chance": 0.9
 		},
 		"extreme": {
 			"max_drop": 6, "ledge_drop": 9, "cp_delay": 2, "cp_anchor_delay": 2, "cp_min_self": 2, "cp_anchor_cd": 20, "cp_totem_delay": 1, "cp_bow_cd": 100,
-			"eat_chance": 1.0, "pearl_min_dist": 10
+			"eat_hp": 10, "totem_hp": 4, "retreat_hp": 5, "eat_chance": 1.0
 		}
 	},
 	"tnt_minecart": {
-		"slowest": { "tm_cart_cd": 300, "tm_chase_cd": 400, "cp_totem_delay": 30, "eat_chance": 0.3, "pearl_min_dist": 30 },
+		"slowest": { "tm_cart_cd": 300, "tm_chase_cd": 800, "cp_totem_delay": 30, "eat_chance": 0.3, "pearl_min_dist": 30 },
 		"easy": {
-			"max_drop": 6, "ledge_drop": 9, "tm_cart_cd": 160, "tm_chase_cd": 200, "cp_min_self": 3.5, "cp_totem_delay": 15,
+			"max_drop": 6, "ledge_drop": 9, "tm_cart_cd": 160, "tm_chase_cd": 600, "cp_min_self": 3.5, "cp_totem_delay": 15,
 			"eat_chance": 0.5, "pearl_min_dist": 24
 		},
 		"medium": {
-			"max_drop": 6, "ledge_drop": 9, "tm_cart_cd": 80, "tm_chase_cd": 120, "cp_min_self": 3.2, "cp_totem_delay": 7,
+			"max_drop": 6, "ledge_drop": 9, "tm_cart_cd": 80, "tm_chase_cd": 400, "cp_min_self": 3.2, "cp_totem_delay": 7,
 			"eat_chance": 0.7, "pearl_min_dist": 20
 		},
 		"hard": {
-			"max_drop": 6, "ledge_drop": 9, "tm_cart_cd": 40, "tm_xbow": true, "tm_xbow_cd": 100, "tm_chase_cd": 80, "cp_min_self": 3, "cp_totem_delay": 3,
+			"max_drop": 6, "ledge_drop": 9, "tm_cart_cd": 40, "tm_xbow": true, "tm_xbow_cd": 100, "tm_chase_cd": 300, "cp_min_self": 3, "cp_totem_delay": 3,
 			"eat_chance": 0.9, "pearl_min_dist": 18
 		},
 		"extreme": {
-			"max_drop": 6, "ledge_drop": 9, "tm_cart_cd": 20, "tm_xbow": true, "tm_xbow_cd": 40, "tm_chase_cd": 60, "cp_min_self": 2.5, "cp_totem_delay": 1,
-			"eat_chance": 1.0, "pearl_min_dist": 16
+			"max_drop": 6, "ledge_drop": 9, "tm_cart_cd": 20, "tm_xbow": true, "tm_xbow_cd": 40, "tm_chase_cd": 200, "cp_min_self": 2.5, "cp_totem_delay": 1,
+			"eat_hp": 10, "totem_hp": 4, "retreat_hp": 5, "eat_chance": 1.0, "pearl_min_dist": 16
 		}
 	},
 	"mace": {

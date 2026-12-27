@@ -101,7 +101,7 @@ public final class BlockWork {
 	}
 
 	/** What to place it with. */
-	private static Item item(final BlockState state) {
+	static Item item(final BlockState state) {
 		if (state.getBlock() instanceof LiquidBlock) {
 			return bucketOf(state);
 		} else if (state.getBlock() instanceof FlowerPotBlock) {

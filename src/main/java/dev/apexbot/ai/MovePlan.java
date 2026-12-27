@@ -5,6 +5,9 @@ import dev.apexbot.teach.Frame;
 import dev.apexbot.teach.Recording;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
@@ -34,11 +37,20 @@ final class MovePlan {
 	private static final double AROUND_FOE = 3.5;
 	/** From the shot to the minecart. More, and the arrow has long landed. */
 	private static final int CART_TICKS = 30;
+	/** What a move is about, if it has any of them. */
+	private static final Set<Kind> MAIN_KINDS = Set.of(Kind.HIT, Kind.STAB, Kind.CHARGE, Kind.CART);
 	/** Within this many degrees, they look towards the opponent rather than away. */
 	private static final float TURNED = 60.0F;
 	/** A wind charge that throws them up comes no earlier than this before the jump. */
 	private static final int TAKE_OFF_TICKS = 10;
 	private static final double MAX_FLIGHT_START = 30.0;
+	/** A trident that is let go sooner does nothing. */
+	static final int TRIDENT_TICKS = 10;
+	/** So long after that, they hit whomever they touch. */
+	private static final int SPIN_TICKS = 20;
+	private static final int AFTER_SPIN_TICKS = 4;
+	/** So much further away than in the recording is fine. The bot comes closer before the first step. */
+	private static final double APPROACH = 3.0;
 
 	/**
 	 * One tick.
@@ -78,13 +90,14 @@ final class MovePlan {
 	/**
 	 * @param offset of the block or entity, as forward, up and left, see {@link #offset}
 	 * @param aroundFoe whether that is measured from the opponent, rather than from the bot
+	 * @param underFoe it went into the very block that the opponent stood in
 	 * @param falling for a critical hit or a smash
 	 * @param fall how deep they had fallen by then
 	 * @param holdFrom when they took the item in hand
 	 * @param aim where they looked when they clicked
 	 * @param until the beat to go on with afterwards. For {@link Kind#CHARGE}, that is when they were closest to the opponent
 	 */
-	record Step(int tick, Kind kind, Act act, Vec3 offset, boolean aroundFoe, boolean falling, double fall, int holdFrom, Beat aim, int until) {
+	record Step(int tick, Kind kind, Act act, Vec3 offset, boolean aroundFoe, boolean underFoe, boolean falling, double fall, int holdFrom, Beat aim, int until) {
 		ItemStack item() {
 			return this.act.item();
 		}
@@ -98,13 +111,32 @@ final class MovePlan {
 			return this.kind == Kind.PLACE ? this.act.change().after().getBlock() : this.act.spot().state().getBlock();
 		}
 
+		/** A trident with Riptide, which throws them through the air. */
+		boolean launches() {
+			return this.kind == Kind.USE && BotItems.RIPTIDE.test(this.item());
+		}
+
+		/** Makes no sense from the ground. */
+		boolean isOnlyInAir() {
+			return this.falling || this.launches() && !this.aim.onGround();
+		}
+
+		/** The hit that comes right after this one, while they are still falling as deep. */
+		private Step before(final Step next) {
+			return new Step(this.tick, next.kind, next.act, next.offset, next.aroundFoe, next.underFoe, this.falling, this.fall, this.holdFrom, next.aim, next.until);
+		}
+
+		private Step heldFrom(final int beat) {
+			return new Step(this.tick, this.kind, this.act, this.offset, this.aroundFoe, this.underFoe, this.falling, this.fall, beat, this.aim, this.until);
+		}
+
 		/** Works only close to the opponent. */
 		boolean isAtFoe() {
 			return this.kind == Kind.HIT || this.aroundFoe && this.kind != Kind.CART;
 		}
 
 		private Step as(final Kind other, final Step last, final int goOn) {
-			return new Step(this.tick, other, last.act, last.offset, last.aroundFoe, this.falling, this.fall, this.holdFrom, this.aim, goOn);
+			return new Step(this.tick, other, last.act, last.offset, last.aroundFoe, last.underFoe, this.falling, this.fall, this.holdFrom, this.aim, goOn);
 		}
 	}
 
@@ -119,6 +151,10 @@ final class MovePlan {
 	final int ticksInAir;
 	/** The bot can join in at any beat before this one: until then, they only came closer. */
 	final int firstStep;
+	/** A trident with Riptide is part of it, so it only works in rain or water. */
+	final boolean needsWater;
+	/** The furthest they were from the opponent. */
+	final double furthest;
 	/** It is done with an elytra, by {@link Flight}. */
 	final boolean flies;
 
@@ -173,9 +209,12 @@ final class MovePlan {
 			}
 		}
 
+		this.mergeSpins();
 		this.mergeCarts();
 		this.steps.replaceAll(step -> step.kind() == Kind.CHARGE ? step.as(Kind.CHARGE, step, this.closest(step)) : step);
 		this.flies = this.steps.stream().anyMatch(step -> step.kind() == Kind.CHARGE) || this.beats.stream().anyMatch(Beat::gliding);
+		this.needsWater = this.steps.stream().anyMatch(Step::launches);
+		this.furthest = this.beats.stream().mapToDouble(Beat::distance).max().orElse(0.0);
 		this.firstStep = this.steps.isEmpty() ? 0 : Math.min(this.steps.getFirst().tick(), this.beats.size() - 1);
 	}
 
@@ -193,9 +232,9 @@ final class MovePlan {
 		return plan;
 	}
 
-	/** Clicks that did nothing: a totem has no use, and older recordings took changing to a spear for a stab. */
+	/** Clicks that did nothing: a totem has no use, a trident was let go too soon, and older recordings took changing to a spear for a stab. */
 	private static boolean isIdle(final Act act, final int holdFrom) {
-		return act.kind() == Act.Kind.USE && BotItems.TOTEM.test(act.item()) || act.kind() == Act.Kind.ATTACK && act.victim() == null && act.tick() == holdFrom && holdFrom > 0;
+		return act.kind() == Act.Kind.USE && act.item().is(Items.TRIDENT) && act.ticks() < TRIDENT_TICKS || act.kind() == Act.Kind.USE && BotItems.TOTEM.test(act.item()) || act.kind() == Act.Kind.ATTACK && act.victim() == null && act.tick() == holdFrom && holdFrom > 0;
 	}
 
 	/** When they were gliding. Older recordings do not say, but it begins with a jump in the air. */
@@ -247,6 +286,27 @@ final class MovePlan {
 		}
 	}
 
+	/**
+	 * Whoever flies into somebody with Riptide hits them without a click. So only what comes right after that counts, such as a smash with a mace. It is due
+	 * in the same moment, because the bot is on the ground a tick later.
+	 */
+	private void mergeSpins() {
+		Step launch = null;
+		for (int i = 0; i < this.steps.size(); i++) {
+			Step step = this.steps.get(i);
+			if (step.launches()) {
+				launch = step;
+			} else if (launch != null && step.kind() == Kind.HIT && BotItems.RIPTIDE.test(step.item()) && step.tick() <= launch.tick() + launch.act().ticks() + SPIN_TICKS) {
+				Step next = i + 1 < this.steps.size() ? this.steps.get(i + 1) : null;
+				if (next != null && next.kind() == Kind.HIT && next.tick() - step.tick() <= AFTER_SPIN_TICKS) {
+					this.steps.set(i + 1, step.before(next).heldFrom(launch.tick() + launch.act().ticks() + 1));
+				}
+
+				this.steps.remove(i--);
+			}
+		}
+	}
+
 	private int closest(final Step charge) {
 		int best = Math.min(charge.tick(), this.beats.size() - 1);
 		for (int i = best; i < this.beats.size() && i <= charge.tick() + charge.act().ticks() + 3; i++) {
@@ -283,8 +343,9 @@ final class MovePlan {
 		};
 		boolean hasPlace = kind == Kind.PLACE || kind == Kind.CLICK || kind == Kind.DIG || kind == Kind.HIT_OTHER || kind == Kind.CLICK_ENTITY;
 		boolean aroundFoe = hasPlace && place.distanceTo(foe) < AROUND_FOE && place.distanceTo(foe) <= place.distanceTo(frame.pos()) + 1.0;
+		boolean underFoe = kind == Kind.PLACE && act.change().cell().equals(BlockPos.containing(foe));
 		boolean falling = !frame.onGround() && frame.pos().y < before.pos().y;
-		return new Step(act.tick(), kind, act, offset(place.subtract(aroundFoe ? foe : frame.pos()), reference), aroundFoe, falling, top - frame.pos().y, holdFrom, beat(frame, act.yaw(), act.pitch(), foe, reference, gliding), act.tick());
+		return new Step(act.tick(), kind, act, offset(place.subtract(aroundFoe ? foe : frame.pos()), reference), aroundFoe, underFoe, falling, top - frame.pos().y, holdFrom, beat(frame, act.yaw(), act.pitch(), foe, reference, gliding), act.tick());
 	}
 
 	/** Whether what is there now came from the item. An anchor that blows up leaves fire, but nobody put that there. */
@@ -348,7 +409,7 @@ final class MovePlan {
 			}
 		}
 
-		return entry >= 0 && distance <= this.beats.get(entry).distance() * 1.3 + 1.5 ? entry : -1;
+		return entry >= 0 && distance <= this.beats.get(entry).distance() * 1.3 + APPROACH ? entry : -1;
 	}
 
 	// ---- Finding the way back in after a mistake ----
@@ -397,19 +458,34 @@ final class MovePlan {
 
 	/** Where they took off for something they did in the air, with whatever threw them up. */
 	int takeOffBefore(final Step step) {
-		int beat = Math.clamp(step.tick() - 1L, 0, this.beats.size() - 1);
-		while (beat > 0 && !this.beats.get(beat).onGround()) {
-			beat--;
-		}
+		for (int beat = Math.clamp(step.tick() - 1L, 0, this.beats.size() - 1); beat > 0; beat--) {
+			if (!this.beats.get(beat).onGround()) {
+				continue;
+			}
 
-		int from = beat;
-		for (Step other : this.steps) {
-			if (other.kind() == Kind.USE && other.tick() <= beat && other.tick() > beat - TAKE_OFF_TICKS) {
-				from = Math.min(from, other.tick() - 1);
+			int from = beat;
+			for (Step other : this.steps) {
+				if (other.kind() == Kind.USE && other.tick() <= beat && other.tick() + other.act().ticks() > beat - TAKE_OFF_TICKS) {
+					from = Math.min(from, other.tick() - 1);
+				}
+			}
+
+			if (this.isTakeOff(from)) {
+				return Math.max(0, from);
 			}
 		}
 
-		return Math.max(0, from);
+		return 0;
+	}
+
+	/** Whether something they did from there on threw them up. Bouncing off the opponent does not count, because the bot has missed them. */
+	private boolean isTakeOff(final int beat) {
+		int step = this.stepAfter(beat);
+		if (step >= this.steps.size() || !this.steps.get(step).isOnlyInAir()) {
+			return true;
+		}
+
+		return this.beats.subList(Math.max(0, beat), Math.min(this.beats.size(), this.steps.get(step).tick())).stream().anyMatch(other -> other.keys().jump());
 	}
 
 	/** The step before this one that put down the block it needs, or -1. */
@@ -423,15 +499,34 @@ final class MovePlan {
 		return -1;
 	}
 
+	/** The step before this one that put down the block this one was placed on, or -1. */
+	int baseOf(final int step) {
+		Act act = this.steps.get(step).act();
+		for (int i = step - 1; i >= 0 && this.steps.get(step).kind() == Kind.PLACE && act.spot() != null; i--) {
+			BlockPos cell = this.steps.get(i).kind() == Kind.PLACE ? this.steps.get(i).act().change().cell() : null;
+			if (act.spot().block().equals(cell) && !act.change().cell().equals(cell)) {
+				return i;
+			}
+		}
+
+		return -1;
+	}
+
 	/** Whether a later step makes no sense without this one. */
 	boolean isNeeded(final int step) {
 		for (int i = step + 1; i < this.steps.size(); i++) {
-			if (this.placedBefore(i) == step) {
+			if (this.placedBefore(i) == step || this.baseOf(i) == step || this.steps.get(step).launches() && this.steps.get(i).falling()) {
 				return true;
 			}
 		}
 
 		return false;
+	}
+
+	/** The item of the last hit. If there is none, the first item used. */
+	ItemStack mainItem() {
+		Stream<Step> hits = this.steps.stream().filter(step -> !step.item().isEmpty() && MAIN_KINDS.contains(step.kind()));
+		return hits.reduce((earlier, later) -> later).or(() -> this.steps.stream().filter(step -> !step.item().isEmpty()).findFirst()).map(Step::item).orElse(ItemStack.EMPTY);
 	}
 
 	boolean hits() {

@@ -64,14 +64,14 @@ final class SettingList extends DrawnList {
 		for (SettingInfo setting : settings) {
 			if (!setting.group().equals(group)) {
 				group = setting.group();
-				this.addEntry(new TextRow(Component.literal(group)));
+				this.addEntry(this.text(group));
 			}
 
 			this.addEntry(new SettingRow(setting));
 		}
 
 		if (settings.isEmpty()) {
-			this.addEntry(new TextRow(Component.literal("Nothing here for this mode, difficulty and search")));
+			this.addEntry(this.text("Nothing here for this mode, difficulty and search"));
 		}
 
 		// The first one in view that is still there keeps its place
@@ -86,6 +86,10 @@ final class SettingList extends DrawnList {
 		// With nothing in common, such as another mode, there is no place to keep
 		boolean isNew = before.stream().noneMatch(row -> row instanceof SettingRow setting && this.indexOf(setting.setting) >= 0);
 		this.setScrollAmount(isNew ? 0.0 : scroll);
+	}
+
+	private TextRow text(final String text) {
+		return new TextRow(this.font, Component.literal(text), Integer.MAX_VALUE, 8);
 	}
 
 	private int indexOf(final SettingInfo setting) {
@@ -111,16 +115,20 @@ final class SettingList extends DrawnList {
 	@Override
 	void drawTooltip(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
 		if (this.getHovered() instanceof SettingRow row) {
-			graphics.setTooltipForNextFrame(this.font, row.tooltip, (screenWidth, screenHeight, x, y, width, height) -> this.besideTheControls(row, screenHeight, width, height), mouseX, mouseY, true);
+			graphics.setTooltipForNextFrame(this.font, row.tooltip, (screenWidth, screenHeight, x, y, width, height) -> besideButtons(this, this.controlsLeft(), row.getY(), screenHeight, width, height), mouseX, mouseY, true);
 		}
 	}
 
-	/** Not at the mouse, where it would cover the slider that is being moved. */
-	private Vector2ic besideTheControls(final SettingRow row, final int screenHeight, final int width, final int height) {
-		int left = this.getRowLeft() - width - TOOLTIP_MARGIN;
+	/**
+	 * Where a tooltip goes. Not at the mouse, where it would cover the slider that is being moved.
+	 *
+	 * @param buttonsLeft where the buttons, sliders and boxes of a row start
+	 */
+	static Vector2ic besideButtons(final DrawnList list, final int buttonsLeft, final int rowTop, final int screenHeight, final int width, final int height) {
+		int left = list.getRowLeft() - width - TOOLTIP_MARGIN;
 		// Over the names if there is no room next to the list
-		int x = left >= TOOLTIP_MARGIN ? left : Math.max(this.controlsLeft() - width - TOOLTIP_MARGIN, TOOLTIP_MARGIN);
-		int y = Math.max(Math.min(row.getY() + TOOLTIP_MARGIN, screenHeight - height - TOOLTIP_MARGIN), TOOLTIP_MARGIN);
+		int x = left >= TOOLTIP_MARGIN ? left : Math.max(buttonsLeft - width - TOOLTIP_MARGIN, TOOLTIP_MARGIN);
+		int y = Math.max(Math.min(rowTop + TOOLTIP_MARGIN, screenHeight - height - TOOLTIP_MARGIN), TOOLTIP_MARGIN);
 		return new Vector2i(x, y);
 	}
 
@@ -134,29 +142,6 @@ final class SettingList extends DrawnList {
 			if (row instanceof SettingRow setting) {
 				setting.fitTexts();
 			}
-		}
-	}
-
-	private final class TextRow extends Row {
-		private final Component text;
-
-		private TextRow(final Component text) {
-			this.text = text;
-		}
-
-		@Override
-		void draw(final GuiGraphicsExtractor graphics, final Consumer<AbstractWidget> widgets) {
-			graphics.text(SettingList.this.font, this.text, this.getContentXMiddle() - SettingList.this.font.width(this.text) / 2, this.getContentY() + 8, WHITE);
-		}
-
-		@Override
-		public List<? extends GuiEventListener> children() {
-			return List.of();
-		}
-
-		@Override
-		public List<? extends NarratableEntry> narratables() {
-			return List.of();
 		}
 	}
 

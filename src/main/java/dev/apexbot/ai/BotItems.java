@@ -55,6 +55,8 @@ final class BotItems {
 	static final Predicate<ItemStack> SPEAR = stack -> stack.is(ItemTags.SPEARS);
 	/** A spear that throws whoever stabs with it forward. */
 	static final Predicate<ItemStack> LUNGE_SPEAR = stack -> SPEAR.test(stack) && EnchantmentHelper.has(stack, EnchantmentEffectComponents.POST_PIERCING_ATTACK);
+	/** A trident that throws whoever uses it in rain or water through the air. */
+	static final Predicate<ItemStack> RIPTIDE = stack -> EnchantmentHelper.has(stack, EnchantmentEffectComponents.TRIDENT_SPIN_ATTACK_STRENGTH);
 	static final Predicate<ItemStack> GLIDER = stack -> stack.has(DataComponents.GLIDER);
 	static final Predicate<ItemStack> PLANKS = stack -> stack.is(ItemTags.PLANKS);
 	/** To hide behind from a TNT minecart. Planks take a little more of the blast than logs. */

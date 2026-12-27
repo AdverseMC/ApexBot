@@ -39,7 +39,9 @@ import org.jspecify.annotations.Nullable;
  */
 final class MoveRun {
 	enum Outcome {
-		RUNNING, DONE, FAILED
+		RUNNING, DONE, FAILED,
+		/** The situation has changed, so an ordinary fight makes more sense now. */
+		DROPPED
 	}
 
 	private enum Result {
@@ -47,20 +49,33 @@ final class MoveRun {
 	}
 
 	/** Ticks to wait for the moment to do a step, on the ground and in the air. */
-	private static final int PATIENCE = 30;
+	private static final int PATIENCE = 20;
 	private static final int PATIENCE_IN_AIR = 100;
 	/** This much further away than in the recording, the bot comes closer before it goes on. */
 	private static final double TOO_FAR = 1.0;
 	private static final double CLOSE = 2.0;
 	/** There may be no way to them, such as across a crater. After so many ticks, the move goes on from where the bot is. */
-	private static final int LONGEST_STALL = 60;
+	private static final int LONGEST_STALL = 40;
+	/** If the opponent is further away than ever in the recording, and this much more, they have got away. */
+	private static final double GOT_AWAY = 5.0;
+	private static final double GOT_AWAY_FLYING = 64.0;
+	/** Ticks for coming closer and for mistakes, on top of what the move takes. */
+	private static final int SPARE_TICKS = 100;
+	/** So long after letting go of a trident with Riptide, the bot has to be on its way. */
+	private static final int LAUNCH_TICKS = 2;
+	/** Further away than this, a hit can wait, and the bot looks where it was shown. */
+	private static final double AIM_DISTANCE = 8.0;
 	private static final float FULL_CHARGE = 0.9F;
+	/** So close, looking straight down is enough to hit somebody, and turning around would only look silly. */
+	private static final double RIGHT_BELOW = 0.2;
+	/** Blocks per tick, with Riptide III. */
+	private static final double DIVE_SPEED = 3.3;
 	/** Falling deeper than this makes a smash with the mace. Less than that is a critical hit. */
 	private static final double SMASH = 1.5;
 	private static final double SEARCH = 2.5;
 	private static final double REACH = 4.5;
 	/** How often the same part of the move is done again before the bot gives up. */
-	private static final int MAX_RETRIES = 3;
+	private static final int MAX_RETRIES = 2;
 	private static final int MAX_CLICKS = 4;
 	/** Placing depends on where the opponent stands and what has been blown up. Looking at every place in detail would take too long. */
 	private static final int PLACES = 12;
@@ -82,6 +97,7 @@ final class MoveRun {
 	private final LivingEntity target;
 	private final float healthBefore;
 	private final long startedAt;
+	private final double startDistance;
 	private final Deque<int[]> swapped = new ArrayDeque<>();
 
 	private int clock;
@@ -92,6 +108,8 @@ final class MoveRun {
 	private boolean clicked;
 	private int tries;
 	private boolean wasInAir;
+	/** How high up it was during this step. */
+	private double top = Double.NEGATIVE_INFINITY;
 	private boolean jump;
 	private boolean chasing;
 	/** For how many ticks it has been coming closer, for this step. */
@@ -113,6 +131,15 @@ final class MoveRun {
 	private boolean resting;
 	/** Where it has put things during this move. */
 	private final Map<Block, BlockPos> placed = new HashMap<>();
+	/** The same by step, for what is placed on top of it. */
+	private final Map<Integer, BlockPos> cells = new HashMap<>();
+	/** The trident that should have thrown the bot up by now, or -1. */
+	private int launch = -1;
+	private int skipped;
+	private boolean gotAway;
+	/** It was dropped in the air, and still has to come down. */
+	private boolean falling;
+	private final SoftLanding softLanding;
 	private @Nullable BlockPos clickedCell;
 	private @Nullable BlockState clickedState;
 	/** Hits the target took, and how many it was when the charge began. */
@@ -130,9 +157,11 @@ final class MoveRun {
 		this.target = target;
 		this.clock = entry;
 		this.startedAt = bot.now();
+		this.startDistance = target.position().subtract(bot.position()).horizontalDistance();
 		this.reference = MovePlan.yawTo(target.position().subtract(bot.position()));
 		this.healthBefore = target.getHealth() + target.getAbsorptionAmount();
 		this.lowestHealth = this.healthBefore;
+		this.softLanding = new SoftLanding(bot);
 		this.blasts = new Blasts(bot);
 		this.carts = new MinecartAttack(bot);
 		this.flight = new Flight(bot, plan, target);
@@ -141,13 +170,24 @@ final class MoveRun {
 		this.arrange();
 	}
 
-	String name() {
-		return this.plan.name;
+	/** Whether the move is meant to hurt the target. */
+	boolean hits() {
+		return this.plan.hits();
 	}
 
 	/** The target has lost health meanwhile. */
 	boolean hasHurt() {
 		return this.hurt;
+	}
+
+	/** Whether most of it went as it was shown. */
+	boolean isComplete() {
+		return 3 * this.skipped <= this.plan.steps.size();
+	}
+
+	/** The target, if it got away from the bot, or else null. */
+	@Nullable LivingEntity gone() {
+		return this.gotAway ? this.target : null;
 	}
 
 	String problem() {
@@ -241,23 +281,35 @@ final class MoveRun {
 		this.strikes += health < this.lowestHealth ? 1 : 0;
 		// A totem or an apple may heal it in between
 		this.lowestHealth = health;
-		if (this.bot.now() - this.startedAt > 3L * this.plan.beats.size() + 3L * PATIENCE_IN_AIR) {
+		Vec3 way = this.target.position().subtract(this.bot.position());
+		if (this.falling) {
+			this.softLanding.tick();
+			return onGround ? Outcome.DROPPED : Outcome.RUNNING;
+		} else if (this.bot.now() - this.startedAt > this.longest()) {
 			return this.fail("took too long");
-		} else if (onGround && this.bot.health() <= this.bot.tuning().totemHp && !this.bot.has(Hotbar.OFFHAND, BotItems.TOTEM)) {
-			return this.fail("too hurt");
+		} else if (onGround && this.bot.health() < this.bot.tuning().retreatHp) {
+			return this.drop("too hurt");
+		} else if (way.horizontalDistance() > (this.plan.flies ? GOT_AWAY_FLYING : Math.max(this.plan.furthest, this.startDistance) + GOT_AWAY)) {
+			this.gotAway = true;
+			return this.drop("they got away");
+		} else if (this.launch >= 0 && !this.checkLaunch()) {
+			return this.fail("the trident did not launch the bot");
 		}
 
-		Vec3 way = this.target.position().subtract(this.bot.position());
 		this.reference = way.horizontalDistance() < MovePlan.TOO_CLOSE ? this.reference : MovePlan.yawTo(way);
 		this.jump = false;
 		boolean looking = false;
 		boolean waiting = false;
 		Step step = this.next < this.plan.steps.size() ? this.plan.steps.get(this.next) : null;
-		if (this.resting && this.rest(way, onGround)) {
+		if (step != null && step.launches() && onGround && !this.isHolding() && !this.bot.player().isInWaterOrRain()) {
+			return this.drop("no rain here");
+		} else if (this.resting && this.rest(way, onGround)) {
 			return Outcome.RUNNING;
 		}
 
-		if (step != null && this.isDue(step, onGround)) {
+		// Until the item is let go, nothing else may turn the bot or change what it holds
+		boolean holding = this.isHolding();
+		if (step != null && !holding && this.isDue(step, onGround) && !this.isTooFar(step, way, onGround)) {
 			this.waitingSince = this.waitingSince < 0L ? this.bot.now() : this.waitingSince;
 			Result result = this.work(step, onGround);
 			// In flight, and while changing armor, the eyes stay on the way
@@ -277,12 +329,13 @@ final class MoveRun {
 		}
 
 		this.wasInAir |= !onGround;
+		this.top = Math.max(this.top, this.bot.position().y);
 		if (this.bot.now() < this.holdUntil) {
 			this.bot.holdUse();
 		}
 
 		if (!looking) {
-			if (step != null && this.clock + 1 >= step.holdFrom() && this.bot.now() >= this.holdUntil && step.kind() != Kind.DIG) {
+			if (step != null && this.clock + 1 >= step.holdFrom() && !holding && step.kind() != Kind.DIG) {
 				// In time, because weapons have to charge
 				this.clicks.take(step.item(), step.hand());
 			}
@@ -297,6 +350,47 @@ final class MoveRun {
 		}
 
 		return this.next >= this.plan.steps.size() && this.clock >= this.plan.beats.size() - 1 && !this.isLanding(onGround) ? Outcome.DONE : Outcome.RUNNING;
+	}
+
+	/** Flights and minecarts take as long as they take. */
+	private long longest() {
+		boolean isOpen = this.plan.flies || this.plan.steps.stream().anyMatch(step -> step.kind() == Kind.CART);
+		return isOpen ? 3L * this.plan.beats.size() + 3L * PATIENCE_IN_AIR : this.plan.beats.size() + SPARE_TICKS;
+	}
+
+	/** Leaves the rest to the brain. High up, a bot with nothing but wind charges softens its landing first. A pearl is the brain's business. */
+	private Outcome drop(final String why) {
+		this.problem = why;
+		boolean canPearl = this.bot.rule(Gamerule.PEARLING) && this.bot.find(BotItems.PEARL) >= 0;
+		this.falling = !this.bot.player().onGround() && !canPearl && !this.plan.flies && this.bot.find(BotItems.WIND_CHARGE) >= 0;
+		return this.falling ? Outcome.RUNNING : Outcome.DROPPED;
+	}
+
+	/** While the bot holds the button, and in the tick when it lets go. */
+	private boolean isHolding() {
+		return this.bot.now() <= this.holdUntil;
+	}
+
+	/** Without rain, for example, nothing happens. Then the rest makes no sense, so the bot begins with this again. @return false if it gives up */
+	private boolean checkLaunch() {
+		if (this.isHolding()) {
+			return true;
+		} else if (this.bot.player().isAutoSpinAttack()) {
+			this.launch = -1;
+			return true;
+		} else if (this.bot.now() <= this.holdUntil + LAUNCH_TICKS) {
+			return true;
+		}
+
+		this.next = this.launch;
+		this.launch = -1;
+		return this.recover(this.plan.steps.get(this.next));
+	}
+
+	/** On the ground, the bot comes closer before it begins with a step, not during it. */
+	private boolean isTooFar(final Step step, final Vec3 way, final boolean onGround) {
+		boolean canWalk = onGround && !this.hasComeDown(step) && this.stalled < LONGEST_STALL && !this.plan.flies && step.kind() != Kind.CART && step.kind() != Kind.WEAR;
+		return canWalk && way.horizontalDistance() - this.beat().distance() > TOO_FAR;
 	}
 
 	private Outcome fail(final String why) {
@@ -337,6 +431,7 @@ final class MoveRun {
 		this.clickedCell = null;
 		this.tries = 0;
 		this.wasInAir = false;
+		this.top = Double.NEGATIVE_INFINITY;
 		this.stalled = 0;
 	}
 
@@ -351,6 +446,7 @@ final class MoveRun {
 	/** A step went wrong. @return false if there is nothing to be done about it */
 	private boolean recover(final Step step) {
 		int placing = this.plan.placedBefore(this.next);
+		int base = this.plan.baseOf(this.next);
 		if (this.retriedStep != this.next) {
 			this.retriedStep = this.next;
 			this.retries = 0;
@@ -367,7 +463,10 @@ final class MoveRun {
 				this.placed.remove(step.block());
 				this.goBackTo(this.plan.steps.get(placing).tick() - 1);
 				return true;
-			} else if (step.falling()) {
+			} else if (base >= 0 && !this.isThere(base)) {
+				this.goBackTo(this.plan.steps.get(base).tick() - 1);
+				return true;
+			} else if (step.falling() || step.launches()) {
 				this.goBackTo(this.plan.takeOffBefore(step));
 				this.resting = true;
 				return true;
@@ -375,7 +474,9 @@ final class MoveRun {
 		}
 
 		if (this.next + 1 < this.plan.steps.size() && !this.plan.isNeeded(this.next)) {
+			this.skipped++;
 			this.retried = "without step " + (this.next + 1);
+			this.problem = this.retried + ", " + step.kind();
 			this.goOn(step);
 			return true;
 		}
@@ -390,13 +491,18 @@ final class MoveRun {
 			return false;
 		}
 
-		this.turn(this.reference, this.pitchToTarget());
+		this.look();
 		this.footwork.walk(way.horizontalDistance() > this.beat().distance() + TOO_FAR ? way : Vec3.ZERO, false);
 		return true;
 	}
 
 	private Beat beat() {
 		return this.plan.beats.get(Math.min(this.clock + 1, this.plan.beats.size() - 1));
+	}
+
+	/** Too late for a smash, because it missed. */
+	private boolean hasComeDown(final Step step) {
+		return step.falling() && step.fall() > SMASH && this.bot.player().onGround() && this.top - this.bot.position().y > step.fall() / 2.0;
 	}
 
 	/** Falling takes as long as it takes, so a hit from the air comes as soon as it can. */
@@ -410,7 +516,9 @@ final class MoveRun {
 			return this.flight.isGliding() && this.flight.isApproaching(this.clock, step) && this.flight.way().length() < this.chargeDistance(step);
 		}
 
-		if (step.kind() != Kind.HIT || !step.falling() || onGround || this.bot.player().getKnownMovement().y >= 0.0) {
+		if (step.kind() != Kind.HIT || !step.falling() || this.bot.player().getKnownMovement().y >= 0.0 && !onGround) {
+			return false;
+		} else if (onGround && !this.hasComeDown(step)) {
 			return false;
 		}
 
@@ -445,14 +553,14 @@ final class MoveRun {
 		boolean needsFoe = step != null && step.isAtFoe();
 		double gap = distance - beat.distance();
 		boolean tooFar = gap > TOO_FAR && step != null && this.stalled < LONGEST_STALL;
-		this.chasing = onGround && distance > CLOSE && (waiting && needsFoe || tooFar);
+		this.chasing = onGround && !this.isHolding() && distance > CLOSE && (waiting && needsFoe || tooFar);
 		this.stalled += this.chasing && !waiting ? 1 : 0;
 		Vec3 direction;
 		boolean run = beat.keys().sprint();
 		if (this.chasing) {
 			direction = way;
 			run = true;
-		} else if (!onGround && step != null && step.kind() == Kind.HIT && step.falling()) {
+		} else if (!onGround && step != null && (step.kind() == Kind.HIT && step.falling() || step.launches() && step.isOnlyInAir())) {
 			// Towards where they are, but not past them
 			Vec3 off = way.subtract(this.bot.body().velocity().scale(4.0)).multiply(1.0, 0.0, 1.0);
 			direction = off.length() > 0.4 ? off : Vec3.ZERO;
@@ -513,9 +621,39 @@ final class MoveRun {
 			return;
 		}
 
-		float yaw = this.reference + (this.chasing ? 0.0F : beat.yaw());
-		float pitch = this.chasing ? this.pitchToTarget() : beat.aimed() ? this.pitchToTarget() + beat.pitch() : beat.pitch();
-		this.turn(yaw, pitch);
+		if (this.isHolding() && this.isDiving()) {
+			this.aimDive();
+			return;
+		}
+
+		// Exactly as it was shown, even while the bot walks: whatever it uses next goes in that direction
+		float yaw = this.reference + beat.yaw();
+		if (this.isHolding() && !beat.aimed()) {
+			this.bot.controls().look(yaw, beat.pitch());
+		} else {
+			this.turn(yaw, beat.aimed() ? this.pitchToTarget() + beat.pitch() : beat.pitch());
+		}
+	}
+
+	/** Holds a trident to come down on the opponent. */
+	private boolean isDiving() {
+		return this.launch >= 0 && this.plan.steps.get(this.launch).isOnlyInAir() && this.next < this.plan.steps.size() && this.plan.steps.get(this.next).kind() == Kind.HIT;
+	}
+
+	/** At where they will be when the bot gets there. They have walked on since it took off, and on the way down it is too late to correct much. */
+	private void aimDive() {
+		Vec3 eye = this.bot.player().getEyePosition();
+		double ticks = this.holdUntil - this.bot.now() + this.target.position().distanceTo(eye) / DIVE_SPEED;
+		Vec3 line = this.target.position().add(this.target.getKnownMovement().multiply(ticks, 0.0, ticks)).subtract(eye);
+		this.turnTo(line);
+	}
+
+	private void turnTo(final Vec3 line) {
+		if (line.horizontalDistance() < RIGHT_BELOW) {
+			this.turn(this.bot.player().getYRot(), 90.0F);
+		} else {
+			this.turn(MovePlan.yawTo(line), (float)(-Mth.atan2(line.y, line.horizontalDistance()) * 180.0 / Math.PI));
+		}
 	}
 
 	private void turn(final float yaw, final float pitch) {
@@ -553,7 +691,8 @@ final class MoveRun {
 			case HIT -> this.hit(step, onGround);
 			case STAB -> this.stab(step);
 			case HIT_OTHER, CLICK_ENTITY -> this.clickOther(step);
-			case USE -> this.use(step);
+			// It came down before it could dive
+			case USE -> onGround && step.isOnlyInAir() ? Result.FAILED : this.use(step);
 			case PLACE -> this.place(step);
 			case CLICK -> this.click(step);
 			case DIG -> this.dig(step);
@@ -563,14 +702,21 @@ final class MoveRun {
 	}
 
 	private boolean isCharged(final Step step) {
-		return this.bot.player().getAttackStrengthScale(0.5F) >= Math.min(step.act().charge(), FULL_CHARGE) - 0.05F;
+		// A smash gets its damage from the fall, and there is no time to wait for more
+		boolean smashes = BotItems.MACE.test(step.item()) && this.bot.player().fallDistance > SMASH;
+		return smashes || this.bot.player().getAttackStrengthScale(0.5F) >= Math.min(step.act().charge(), FULL_CHARGE) - 0.05F;
 	}
 
 	private Result hit(final Step step, final boolean onGround) {
 		Vec3 aim = this.target.position().add(this.jitter(), 0.9 + this.jitter(), this.jitter());
 		Vec3 eye = this.bot.player().getEyePosition();
 		Vec3 line = aim.subtract(eye);
-		this.turn(MovePlan.yawTo(line), (float)(-Mth.atan2(line.y, line.horizontalDistance()) * 180.0 / Math.PI));
+		if (line.length() > AIM_DISTANCE && !this.bot.player().isAutoSpinAttack()) {
+			this.look();
+		} else {
+			this.turnTo(line);
+		}
+
 		if (step.falling()) {
 			if (onGround && step.fall() > SMASH) {
 				// It came down without a hit
@@ -583,7 +729,8 @@ final class MoveRun {
 			}
 		}
 
-		if (this.isCharged(step) && this.bot.controls().crosshair() instanceof EntityHitResult hit && hit.getEntity() == this.target) {
+		// While it spins, every hit is one with the trident
+		if (!this.bot.player().isAutoSpinAttack() && this.isCharged(step) && this.bot.controls().crosshair() instanceof EntityHitResult hit && hit.getEntity() == this.target) {
 			this.bot.controls().attack();
 			return Result.DONE;
 		}
@@ -685,7 +832,8 @@ final class MoveRun {
 
 		this.aim(step);
 		if (step.act().ticks() > 1) {
-			this.holdUntil = this.bot.now() + step.act().ticks();
+			this.launch = step.launches() ? this.next : -1;
+			this.holdUntil = this.bot.now() + (step.launches() ? Math.max(step.act().ticks(), MovePlan.TRIDENT_TICKS + 1) : step.act().ticks());
 			this.bot.holdUse();
 		} else {
 			this.bot.controls().use();
@@ -696,7 +844,7 @@ final class MoveRun {
 
 	/** Where a place in the recording is in this fight. */
 	private Vec3 position(final Step step) {
-		return (step.aroundFoe() ? this.target.position() : this.bot.position()).add(MovePlan.way(step.offset(), this.reference));
+		return step.underFoe() ? Vec3.atCenterOf(this.target.blockPosition()) : (step.aroundFoe() ? this.target.position() : this.bot.position()).add(MovePlan.way(step.offset(), this.reference));
 	}
 
 	private Level level() {
@@ -709,11 +857,17 @@ final class MoveRun {
 	}
 
 	private Result place(final Step step) {
-		Vec3 wanted = this.position(step);
+		int base = this.plan.baseOf(this.next);
+		if (base >= 0 && !this.isThere(base)) {
+			return Result.FAILED;
+		}
+
+		Vec3 wanted = base < 0 ? this.position(step) : Vec3.atCenterOf(this.cells.get(base).offset(this.cellOf(step).subtract(this.cellOf(this.plan.steps.get(base)))));
 		BlockPos exactly = BlockPos.containing(wanted);
 		BlockPos done = this.clicked ? this.clickedCell : exactly;
 		if (done != null && this.level().getBlockState(done).is(step.block())) {
 			this.placed.put(step.block(), done);
+			this.cells.put(this.next, done);
 			return Result.DONE;
 		}
 
@@ -724,29 +878,54 @@ final class MoveRun {
 			}
 		}
 
-		// Near the opponent, the ground may have been blown away in the meantime
-		int around = step.aroundFoe() ? 2 : 1;
-		boolean solid = !step.act().change().after().getCollisionShape(this.level(), exactly).isEmpty();
-		List<BlockPos> cells = new ArrayList<>();
-		for (BlockPos cell : BlockPos.betweenClosed(exactly.offset(-around, -around - 1, -around), exactly.offset(around, 1, around))) {
-			if (this.clicks.isRoomAt(cell) && (!solid || this.level().getEntitiesOfClass(LivingEntity.class, new AABB(cell)).isEmpty())
-				&& (!step.block().equals(Blocks.RESPAWN_ANCHOR) || this.blasts.canHurt(this.target, Vec3.atCenterOf(cell), cell))) {
-				cells.add(cell.immutable());
-			}
+		float yaw = this.bot.player().getYRot();
+		float pitch = this.bot.player().getXRot();
+		// The way it was shown, if that leads to the right place
+		this.aim(step);
+		BlockPos cell = this.isPlace(step, exactly) && exactly.equals(this.clicks.cellInView()) ? exactly : this.aimAtPlace(step, wanted, base >= 0 || step.underFoe());
+		if (cell == null) {
+			// Trying to aim must not show
+			this.bot.controls().look(yaw, pitch);
+			this.look();
+			return Result.WAIT;
 		}
 
-		cells.sort(Comparator.comparingDouble(cell -> Vec3.atCenterOf(cell).distanceToSqr(wanted)));
-		for (BlockPos cell : cells.subList(0, Math.min(PLACES, cells.size()))) {
-			if (this.clicks.aimToPlace(cell, this.face(step), 0.5)) {
-				this.bot.controls().use();
-				this.clicked = true;
-				this.clickedCell = cell;
-				return Result.WAIT;
-			}
-		}
-
-		this.turn(this.reference, this.pitchToTarget());
+		this.bot.controls().use();
+		this.clicked = true;
+		this.clickedCell = cell;
 		return Result.WAIT;
+	}
+
+	private static BlockPos cellOf(final Step step) {
+		return step.act().change().cell();
+	}
+
+	/** Whether what the bot has put down in that step is still there. */
+	private boolean isThere(final int step) {
+		BlockPos cell = this.cells.get(step);
+		return cell != null && this.level().getBlockState(cell).is(this.plan.steps.get(step).block());
+	}
+
+	private boolean isPlace(final Step step, final BlockPos cell) {
+		boolean solid = !step.act().change().after().getCollisionShape(this.level(), cell).isEmpty();
+		return this.clicks.isRoomAt(cell) && (!solid || this.level().getEntitiesOfClass(LivingEntity.class, new AABB(cell)).isEmpty())
+			&& (!step.block().equals(Blocks.RESPAWN_ANCHOR) || this.blasts.canHurt(this.target, Vec3.atCenterOf(cell), cell));
+	}
+
+	/** @param onlyThere nowhere else will do. @return where the block will be, or null if the bot cannot put it anywhere */
+	private @Nullable BlockPos aimAtPlace(final Step step, final Vec3 wanted, final boolean onlyThere) {
+		BlockPos exactly = BlockPos.containing(wanted);
+		// Near the opponent, the ground may have been blown away in the meantime
+		int around = onlyThere ? 0 : step.aroundFoe() ? 2 : 1;
+		List<BlockPos> found = new ArrayList<>();
+		for (BlockPos cell : BlockPos.betweenClosed(exactly.offset(-around, onlyThere ? 0 : -around - 1, -around), exactly.offset(around, onlyThere ? 0 : 1, around))) {
+			if (this.isPlace(step, cell)) {
+				found.add(cell.immutable());
+			}
+		}
+
+		found.sort(Comparator.comparingDouble(cell -> Vec3.atCenterOf(cell).distanceToSqr(wanted)));
+		return found.stream().limit(PLACES).filter(cell -> this.clicks.aimToPlace(cell, this.face(step), 0.5)).findFirst().orElse(null);
 	}
 
 	/** The block of that kind that the bot has put down itself, or else the nearest one. */
@@ -786,9 +965,13 @@ final class MoveRun {
 			return this.plan.placedBefore(this.next) >= 0 ? Result.FAILED : Result.WAIT;
 		}
 
+		float yaw = this.bot.player().getYRot();
+		float pitch = this.bot.player().getXRot();
 		Direction face = this.face(step);
 		Vec3 middle = Vec3.atCenterOf(block);
-		if (!this.clicks.aimAt(block, face, middle.add(face.getUnitVec3().scale(0.5))) && !this.clicks.aimAt(block, middle)) {
+		if (!this.clicks.aimAt(block, face, this.clicks.middleOf(block, face)) && !this.clicks.aimAt(block, middle)) {
+			this.bot.controls().look(yaw, pitch);
+			this.look();
 			return Result.WAIT;
 		}
 

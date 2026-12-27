@@ -92,7 +92,7 @@ final class MinecartBrain extends ExplosiveBrain {
 
 	private boolean wantsChase(final LivingEntity target, final Vec3 chest, final double distance) {
 		Tuning tuning = this.bot.tuning();
-		if (distance < tuning.pearlMinDist || this.bot.health() < tuning.pearlMinHp || this.bot.now() < this.nextChaseAt || !this.pearls.canThrow()) {
+		if (distance < tuning.pearlMinDist || this.bot.health() < tuning.pearlMinHp || this.bot.now() < this.nextChaseAt || !this.pearls.canChase()) {
 			return false;
 		}
 

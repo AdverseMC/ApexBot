@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -46,6 +47,7 @@ public final class BotManager {
 	private final BotBodies bodies;
 	private final Config config;
 	private final Gamerules globalRules;
+	private final Function<ServerPlayer, Gamerules> sharedRules;
 	private final Runnable onChange;
 	private final MoveBook moveBook;
 	/** What the last ticks cost, in a ring. */
@@ -61,15 +63,24 @@ public final class BotManager {
 	private final List<ApexBot> bots = new ArrayList<>();
 	private final Map<UUID, ApexBot> byId = new HashMap<>();
 	private final Map<String, BotSettings> settings = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+	/** For bots without one of their own. */
+	private String sharedDifficulty = Profiles.DEFAULT_DIFFICULTY;
 
-	/** @param onChange called whenever a setting has changed */
-	public BotManager(final MinecraftServer server, final BotBodies bodies, final Config config, final Recordings moves, final Runnable onChange) {
+	/**
+	 * @param globalRules for all bots
+	 * @param sharedRules what a bot goes by if it has no rule of its own: those of its team, or the global ones
+	 * @param onChange called whenever a setting has changed
+	 */
+	public BotManager(
+		final MinecraftServer server, final BotBodies bodies, final Config config, final Recordings moves, final Gamerules globalRules, final Function<ServerPlayer, Gamerules> sharedRules, final Runnable onChange
+	) {
 		this.server = server;
 		this.bodies = bodies;
 		this.config = config;
 		this.onChange = onChange;
 		this.moveBook = new MoveBook(moves);
-		this.globalRules = new Gamerules(null, onChange);
+		this.globalRules = globalRules;
+		this.sharedRules = sharedRules;
 	}
 
 	// ---- Bots ----
@@ -86,8 +97,9 @@ public final class BotManager {
 		}
 
 		BotSettings saved = this.settingsOf(body.name());
+		saved.body = body;
 		ApexBot bot = saved.brain
-			? new ApexBot(this, body, true, saved.difficulty, saved.mode, saved.rules, saved.moves)
+			? new ApexBot(this, body, true, saved.difficulty != null ? saved.difficulty : this.sharedDifficulty, saved.mode, saved.rules, saved.moves)
 			: new ApexBot(this, body, false, Profiles.DEFAULT_DIFFICULTY, CombatMode.DEFAULT, saved.rules, saved.moves);
 		this.bots.add(bot);
 		this.byId.put(body.uuid(), bot);
@@ -149,7 +161,7 @@ public final class BotManager {
 	}
 
 	private BotSettings settingsOf(final String name) {
-		return this.settings.computeIfAbsent(name, key -> new BotSettings(new Gamerules(this.globalRules, this.onChange)));
+		return this.settings.computeIfAbsent(name, key -> new BotSettings(body -> body == null ? this.globalRules : this.sharedRules.apply(body.player()), this.onChange));
 	}
 
 	/** Settings that differ from the defaults, by bot name. The bots do not have to be in the world. */
@@ -175,6 +187,25 @@ public final class BotManager {
 		this.onChange.run();
 	}
 
+	/** For every bot there is, was and will be. Those that had one of their own lose it. */
+	public void setSharedDifficulty(final String difficulty) {
+		this.sharedDifficulty = difficulty;
+		this.settings.values().forEach(known -> known.difficulty = null);
+		this.all().stream().filter(ApexBot::hasBrain).forEach(bot -> bot.setDifficulty(difficulty));
+		this.onChange.run();
+	}
+
+	public String sharedDifficulty() {
+		return this.sharedDifficulty;
+	}
+
+	/** Must happen before any bot is spawned. */
+	public void loadSharedDifficulty(final String difficulty) {
+		if (this.profiles().difficulties().contains(difficulty)) {
+			this.sharedDifficulty = difficulty;
+		}
+	}
+
 	/** @param mode null for {@code auto} */
 	public void setMode(final ApexBot bot, final @Nullable CombatMode mode) {
 		this.settingsOf(bot.name()).mode = mode;
@@ -194,6 +225,20 @@ public final class BotManager {
 		boolean known = this.settingsOf(bot.name()).moves.remove(move);
 		this.onChange.run();
 		return known;
+	}
+
+	/** Call this after the recording has another name. Bots that are not in the world right now know it by the new one too. */
+	public void renameMove(final String name, final String newName) {
+		for (BotSettings known : this.settings.values()) {
+			if (known.moves.remove(name)) {
+				// It may still know a deleted one with other capital letters
+				known.moves.remove(newName);
+				known.moves.add(newName);
+			}
+		}
+
+		this.bots.forEach(bot -> bot.moves().rename(name, newName));
+		this.onChange.run();
 	}
 
 	public MoveBook moveBook() {

@@ -7,10 +7,16 @@ import net.minecraft.world.phys.Vec3;
 final class Eating {
 	/** Deciding anew every tick would make even a small chance a certainty. */
 	private static final int RECONSIDER_TICKS = 60;
+	/** The game ignores the button for a few ticks after a click with something else. Whoever cannot begin by then never will. */
+	private static final int LONGEST_START = 20;
 
 	private final ApexBot bot;
 	private boolean active;
 	private boolean backAway;
+	private boolean still;
+	/** Whether the apple is at the mouth. The time only counts from then on. */
+	private boolean begun;
+	private long startedAt;
 	private long doneAt;
 	/** When the last apple allows another. */
 	private long readyAt;
@@ -25,8 +31,18 @@ final class Eating {
 		return this.active;
 	}
 
+	/** Then it is better to finish than to run. */
+	boolean isAlmostDone() {
+		return this.active && this.doneAt - this.bot.now() <= this.bot.tuning().eatTime / 2;
+	}
+
 	void stop() {
 		this.active = false;
+	}
+
+	/** In a {@link WebBubble}, backing away would lead out of it. */
+	void standStill(final boolean still) {
+		this.still = still;
 	}
 
 	/** Whether the bot would eat if nothing more urgent came up. */
@@ -67,17 +83,26 @@ final class Eating {
 			}
 
 			this.active = true;
+			this.begun = false;
+			this.startedAt = now;
 			this.doneAt = now + this.bot.tuning().eatTime;
 			this.bot.controls().selectSlot(Hotbar.APPLE);
 		}
 
 		if (!this.bot.holdUseMainHand()) {
-			// Only now does it really begin
+			// The shield is still up
+			this.startedAt = now;
+		} else if (!this.begun && this.bot.player().isUsingItem()) {
+			this.begun = true;
+			this.doneAt = now + this.bot.tuning().eatTime;
+		}
+
+		if (!this.begun && now - this.startedAt < LONGEST_START) {
 			this.doneAt = now + this.bot.tuning().eatTime;
 		}
 
 		Vec3 back = Vec3.directionFromRotation(0.0F, this.bot.player().getYRot()).reverse();
-		this.backAway = this.bot.isFighting() && this.bot.terrain().isSafe(this.bot.position(), back.x, back.z, 1.2, this.bot.tuning().maxDrop);
+		this.backAway = !this.still && this.bot.isFighting() && this.bot.terrain().isSafe(this.bot.position(), back.x, back.z, 1.2, this.bot.tuning().maxDrop);
 		this.bot.press(this.backAway ? -1 : 0, 0, false, false);
 		return true;
 	}

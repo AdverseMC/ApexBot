@@ -33,6 +33,8 @@ import org.jspecify.annotations.Nullable;
  * Mojang gives out about 200 skins per minute. Whoever is left over when that is used up has to wait longer.
  */
 public final class MassSpawner {
+	/** At once. */
+	public static final int MAX_COUNT = 1000;
 	/** How many names are looked up at the same time. */
 	private static final int LOOKUPS = 200;
 	/** After this many lookups without an answer, the others will not get one either. */
@@ -64,6 +66,15 @@ public final class MassSpawner {
 	private record LateSkin(String bot, Accounts accounts) {
 	}
 
+	/** Bots that have been sent for. */
+	public interface Arrival {
+		/** Whether some of them are not here yet. */
+		boolean isComing();
+
+		/** Those who are here already stay. */
+		void cancel();
+	}
+
 	/** @param skin still on its way, or null if there is nothing to wait for */
 	private record Candidate(Account account, @Nullable CompletableFuture<Answer> skin) {
 	}
@@ -87,13 +98,15 @@ public final class MassSpawner {
 	 * @param middle of the square they stand in
 	 * @param accounts null to use random names with default skins
 	 * @param onSpawn called for each bot
-	 * @param onDone called when all are there and it is known who has to wait for a skin. Not if they are cancelled
+	 * @param onDone called when all are there and it is known who has to wait for a skin. Not if they are {@linkplain Arrival#cancel cancelled}
 	 */
-	public void spawn(
+	public Arrival spawn(
 		final int count, final ServerLevel level, final Vec3 middle, final float yaw, final @Nullable Accounts accounts, final Consumer<BotBody> onSpawn,
 		final Consumer<Result> onDone
 	) {
-		this.crowds.add(new Crowd(count, new SpawnGrid(level, middle, count), level, yaw, accounts, onSpawn, onDone));
+		Crowd crowd = new Crowd(count, new SpawnGrid(level, middle, count), level, yaw, accounts, onSpawn, onDone);
+		this.crowds.add(crowd);
+		return crowd;
 	}
 
 	public void tick() {
@@ -161,6 +174,11 @@ public final class MassSpawner {
 		}
 	}
 
+	/** Whether somebody typed a number of bots that is allowed. */
+	public static boolean isValidCount(final String typed) {
+		return typed.matches("[1-9][0-9]{0,3}") && Integer.parseInt(typed) <= MAX_COUNT;
+	}
+
 	/** Those who are here already stay. */
 	public void cancelAll() {
 		this.crowds.clear();
@@ -173,7 +191,7 @@ public final class MassSpawner {
 			&& this.server.getScoreboard().getPlayersTeam(name) == null;
 	}
 
-	private final class Crowd {
+	private final class Crowd implements Arrival {
 		private final int count;
 		private final SpawnGrid places;
 		private final ServerLevel level;
@@ -209,6 +227,16 @@ public final class MassSpawner {
 					this.ready.add(new Candidate(account, null));
 				}
 			}
+		}
+
+		@Override
+		public boolean isComing() {
+			return this.spawned < this.count && MassSpawner.this.crowds.contains(this);
+		}
+
+		@Override
+		public void cancel() {
+			MassSpawner.this.crowds.remove(this);
 		}
 
 		private boolean isDone() {

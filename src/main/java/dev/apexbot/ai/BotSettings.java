@@ -3,15 +3,18 @@ package dev.apexbot.ai;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.apexbot.api.BotBody;
 import dev.apexbot.config.Gamerules;
 import dev.apexbot.config.Profiles;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /** What has been set for one bot. It outlives the bot, until {@code /apexbot kill}. */
 final class BotSettings {
-	String difficulty = Profiles.DEFAULT_DIFFICULTY;
+	/** Null to go with the one for all bots. */
+	@Nullable String difficulty;
 	/** Null for {@code auto}. */
 	@Nullable CombatMode mode;
 	/** False for bots from {@code /bot spawn}: they only do what they are told, and nothing else in here counts. */
@@ -22,14 +25,18 @@ final class BotSettings {
 	/** The names of the moves it was taught. */
 	final Set<String> moves = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
-	BotSettings(final Gamerules rules) {
-		this.rules = rules;
+	/** Whoever has these settings, once it was in the world. */
+	@Nullable BotBody body;
+
+	/** @param sharedRules what counts for a body without rules of its own */
+	BotSettings(final Function<@Nullable BotBody, Gamerules> sharedRules, final Runnable onChange) {
+		this.rules = new Gamerules(() -> sharedRules.apply(this.body), onChange);
 	}
 
 	/** Only what differs from the defaults. */
 	JsonObject toJson() {
 		JsonObject json = new JsonObject();
-		if (!this.difficulty.equals(Profiles.DEFAULT_DIFFICULTY)) {
+		if (this.difficulty != null) {
 			json.addProperty("difficulty", this.difficulty);
 		}
 

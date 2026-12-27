@@ -1,9 +1,9 @@
 package dev.apexbot.ai;
 
 import dev.apexbot.config.Gamerule;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -19,6 +19,10 @@ public final class TaughtMoves {
 	/** After this many ticks, the bot gives up on a move it was told to do. */
 	private static final int REQUEST_TICKS = 400;
 	private static final double MAX_STEP = 1.5;
+	/** After somebody got away, the next chance may come soon. */
+	private static final int DROPPED_TICKS = 30;
+	/** Running away for longer than this does not matter: on the way down, they aim at the target again. */
+	private static final int LONGEST_FLEEING = 15;
 
 	private static final class Record {
 		private int tried;
@@ -33,13 +37,17 @@ public final class TaughtMoves {
 	private final MoveBook book;
 	/** Shared with the settings that are saved. */
 	private final Set<String> names;
-	private final Map<String, Record> records = new HashMap<>();
+	private final Map<String, Record> records = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 	private @Nullable MoveRun run;
+	/** Of the one it does right now, or did last. */
+	private String runName = "";
 	/** Is over, but has yet to put the items back. */
 	private @Nullable MoveRun finishing;
 	private long nextAt;
 	private long lookAt;
 	private @Nullable String requested;
+	/** The one it does right now was asked for. */
+	private boolean onRequest;
 	private long requestedUntil;
 	private String last = "";
 
@@ -63,6 +71,17 @@ public final class TaughtMoves {
 	public void request(final String name) {
 		this.requested = name;
 		this.requestedUntil = this.bot.now() + REQUEST_TICKS;
+	}
+
+	/** Whether it has been taught this one or not. The names it knows are changed by whoever keeps them. */
+	void rename(final String name, final String newName) {
+		Record record = this.records.remove(name);
+		if (record != null) {
+			this.records.put(newName, record);
+		}
+
+		this.requested = name.equalsIgnoreCase(this.requested) ? newName : this.requested;
+		this.runName = name.equalsIgnoreCase(this.runName) ? newName : this.runName;
 	}
 
 	/** Whether one of its moves takes such an item, so that the bot does not throw it away. */
@@ -97,26 +116,35 @@ public final class TaughtMoves {
 
 		MoveRun current = this.run;
 		MoveRun.Outcome outcome = current.tick();
-		if (outcome != MoveRun.Outcome.RUNNING) {
-			boolean worked = current.hasHurt() || outcome == MoveRun.Outcome.DONE && !this.book.get(current.name(), this.bot.now()).hits();
-			Record record = this.records.computeIfAbsent(current.name(), key -> new Record());
+		if (outcome == MoveRun.Outcome.DROPPED) {
+			this.last = this.runName + " was dropped: " + current.problem();
+			this.requested = this.onRequest ? this.runName : null;
+			this.end(current, DROPPED_TICKS);
+			if (current.gone() != null) {
+				this.bot.brain().onTargetGone(current.gone());
+			}
+		} else if (outcome != MoveRun.Outcome.RUNNING) {
+			boolean worked = outcome == MoveRun.Outcome.DONE && current.isComplete() && (current.hasHurt() || !current.hits());
+			Record record = this.records.computeIfAbsent(this.runName, key -> new Record());
 			record.tried++;
 			record.worked += worked ? 1 : 0;
-			this.last = current.name() + (worked ? " worked" : " did not work") + (current.problem().isEmpty() ? "" : ": " + current.problem());
-			boolean clicking = this.bot.controls().busy();
-			this.run = null;
-			// The last click has not been carried out yet, and still needs its item
-			if (!clicking) {
-				current.finish();
-			} else {
-				this.finishing = current;
-			}
-
+			this.last = this.runName + (worked ? " worked" : " did not work") + (current.problem().isEmpty() ? "" : ": " + current.problem());
 			int pause = this.bot.tuning().taughtMoveCd;
-			this.nextAt = this.bot.now() + pause + this.bot.random().nextInt(pause / 2 + 1);
+			this.end(current, pause + this.bot.random().nextInt(pause / 2 + 1));
 		}
 
 		return true;
+	}
+
+	private void end(final MoveRun over, final int pause) {
+		this.run = null;
+		this.nextAt = this.bot.now() + pause;
+		// The last click has not been carried out yet, and still needs its item
+		if (!this.bot.controls().busy()) {
+			over.finish();
+		} else {
+			this.finishing = over;
+		}
 	}
 
 	/** Call this at the start of each tick. */
@@ -145,7 +173,7 @@ public final class TaughtMoves {
 		this.lookAt = now + LOOK_TICKS;
 		LivingEntity target = this.bot.target();
 		if (!this.bot.isFighting() || target == null || !this.bot.player().onGround() || this.bot.brain().isBusy()
-			|| this.bot.health() < this.bot.tuning().retreatHp || Math.abs(target.getY() - this.bot.position().y) > MAX_STEP) {
+			|| this.bot.isBadlyHurt() || Math.abs(target.getY() - this.bot.position().y) > MAX_STEP) {
 			return false;
 		}
 
@@ -165,8 +193,10 @@ public final class TaughtMoves {
 		}
 
 		this.requested = null;
+		this.onRequest = wanted;
 		this.bot.brain().reset();
 		this.bot.controls().releaseAll();
+		this.runName = best;
 		this.run = new MoveRun(this.bot, this.book.get(best, now), target, this.entry(best, target));
 		return true;
 	}
@@ -180,13 +210,14 @@ public final class TaughtMoves {
 
 		Clicks clicks = new Clicks(this.bot);
 		boolean hasItems = plan.items.stream().allMatch(item -> clicks.find(item, 0, Hotbar.OFFHAND + 1) >= 0 && !this.bot.player().getCooldowns().isOnCooldown(item));
+		boolean wet = !plan.needsWater || this.bot.player().isInWaterOrRain() && this.bot.find(BotItems.RIPTIDE) >= 0;
 		Vec3 pos = this.bot.position();
 		Vec3 eyes = this.bot.player().getEyePosition();
 		boolean room = plan.rise < MAX_STEP || this.bot.terrain().isClear(pos.add(0.0, 2.0, 0.0), pos.add(0.0, 2.0 + plan.rise, 0.0), 1 + 2 * (int)plan.rise);
 		Vec3 way = target.position().subtract(pos).multiply(1.0, 0.0, 1.0);
 		// In the air, the bot cannot catch up with somebody who runs away
-		double flees = plan.rise < MAX_STEP || plan.flies ? 0.0 : Math.max(0.0, target.getKnownMovement().dot(way.normalize())) * plan.ticksInAir;
-		return hasItems && room && this.bot.terrain().isClear(eyes, target.getEyePosition(), 6) ? plan.entry(way.length() + flees) : -1;
+		double flees = plan.rise < MAX_STEP || plan.flies ? 0.0 : Math.max(0.0, target.getKnownMovement().dot(way.normalize())) * Math.min(plan.ticksInAir, LONGEST_FLEEING);
+		return hasItems && wet && room && this.bot.terrain().isClear(eyes, target.getEyePosition(), 6) ? plan.entry(way.length() + flees) : -1;
 	}
 
 	void describe(final BotReport report) {

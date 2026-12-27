@@ -10,11 +10,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,7 +20,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,9 +30,6 @@ import org.jspecify.annotations.Nullable;
 public final class Selections {
 	private static final String ITEM = "item";
 	private static final int OUTLINE_TICKS = 10;
-	/** Longer edges get the same number of dots, further apart. */
-	private static final int MOST_DOTS = 32;
-	private static final DustParticleOptions DOT = new DustParticleOptions(0xFFFFFF, 0.8F);
 
 	private static final class Corners {
 		private final ServerLevel level;
@@ -117,7 +110,7 @@ public final class Selections {
 		if (selection == null) {
 			text += ". " + (isFirst ? "Right" : "Left") + "-click the opposite one";
 		} else {
-			text += ". Selected " + describe(selection.size());
+			text += ". Selected " + describe(selection.size()) + BuildLimits.warning(selection);
 		}
 
 		player.sendSystemMessage(Paint.text(text, Paint.PLAIN));
@@ -146,26 +139,8 @@ public final class Selections {
 		this.corners.forEach((id, chosen) -> {
 			Selection selection = chosen.selection();
 			if (selection != null && chosen.level.getEntity(id) instanceof ServerPlayer player && holdsTool(player)) {
-				drawOutline(player, selection);
+				Outline.draw(player, selection);
 			}
 		});
-	}
-
-	private static void drawOutline(final ServerPlayer player, final Selection selection) {
-		Vec3 low = Vec3.atLowerCornerOf(selection.low());
-		Vec3 size = Vec3.atLowerCornerOf(selection.size());
-		for (Direction.Axis along : Direction.Axis.values()) {
-			double length = size.get(along);
-			int dots = (int)Math.min(MOST_DOTS, length + 1.0);
-			Direction.Axis one = along == Direction.Axis.X ? Direction.Axis.Y : Direction.Axis.X;
-			Direction.Axis other = along == Direction.Axis.Z ? Direction.Axis.Y : Direction.Axis.Z;
-			for (int edge = 0; edge < 4; edge++) {
-				Vec3 corner = low.with(one, low.get(one) + (edge & 1) * size.get(one)).with(other, low.get(other) + (edge >> 1) * size.get(other));
-				for (int i = 0; i < dots; i++) {
-					Vec3 dot = corner.with(along, corner.get(along) + length * i / (dots - 1));
-					selection.level().sendParticles(player, DOT, true, false, dot.x, dot.y, dot.z, 1, 0.0, 0.0, 0.0, 0.0);
-				}
-			}
-		}
 	}
 }

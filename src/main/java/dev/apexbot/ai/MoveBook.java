@@ -2,9 +2,14 @@ package dev.apexbot.ai;
 
 import dev.apexbot.teach.Recording;
 import dev.apexbot.teach.Recordings;
+import java.util.ArrayList;
+import java.util.function.Predicate;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.TreeMap;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
@@ -55,7 +60,7 @@ public final class MoveBook {
 
 	/** Why a move is no use in a fight, or null if it is fine. Looks at the file again. */
 	public @Nullable String problem(final String name) {
-		this.entries.remove(name);
+		this.entries.computeIfAbsent(name, key -> new Entry()).checkAt = Long.MIN_VALUE;
 		Entry entry = this.entry(name, 0L);
 		return entry.plan != null ? null : entry.problem != null ? entry.problem : "there is no such move";
 	}
@@ -64,6 +69,46 @@ public final class MoveBook {
 	public List<ItemStack> items(final String name) {
 		MovePlan plan = this.entry(name, 0L).plan;
 		return plan == null ? List.of() : List.copyOf(plan.items);
+	}
+
+	/** The id of the item that a move is about. */
+	public String mainItem(final String name) {
+		MovePlan plan = this.entry(name, 0L).plan;
+		ItemStack item = plan == null ? ItemStack.EMPTY : plan.mainItem();
+		return BuiltInRegistries.ITEM.getKey(item.isEmpty() ? Items.WOODEN_SWORD : item.getItem()).toString();
+	}
+
+	/** What a bot would have to be given for a move that is fine. As in a fight, something similar it has will do. */
+	public List<ItemStack> lacking(final String name, final ApexBot bot) {
+		MovePlan plan = this.entry(name, 0L).plan;
+		if (plan == null) {
+			return List.of();
+		}
+
+		Clicks clicks = new Clicks(bot);
+		List<ItemStack> result = new ArrayList<>();
+		for (ItemStack item : plan.items) {
+			if (clicks.find(item, 0, Hotbar.OFFHAND + 1) < 0) {
+				ItemStack fresh = item.copyWithCount(item.getMaxStackSize());
+				fresh.setDamageValue(0);
+				result.add(fresh);
+			}
+		}
+
+		if (plan.items.stream().anyMatch(BotItems.BOW.or(BotItems.CROSSBOW)) && !has(bot, BotItems.ARROW) && result.stream().noneMatch(BotItems.ARROW)) {
+			result.add(new ItemStack(Items.ARROW, Items.ARROW.getDefaultMaxStackSize()));
+		}
+
+		// Whoever recorded it may have worn them from the beginning
+		if (plan.flies && !has(bot, BotItems.GLIDER) && result.stream().noneMatch(BotItems.GLIDER)) {
+			result.add(new ItemStack(Items.ELYTRA));
+		}
+
+		return result;
+	}
+
+	private static boolean has(final ApexBot bot, final Predicate<ItemStack> kind) {
+		return IntStream.rangeClosed(0, Hotbar.OFFHAND).mapToObj(bot::item).anyMatch(kind);
 	}
 
 	/** Every step in a few words, such as "hit from the air". */
@@ -79,7 +124,7 @@ public final class MoveBook {
 			case HIT -> "hit with " + (item.isEmpty() ? "a bare hand" : item) + (step.falling() ? " while falling" : "");
 			case STAB -> "stab with " + item;
 			case HIT_OTHER -> "hit " + step.act().victim().type().replace("minecraft:", "");
-			case USE -> (step.act().ticks() > 1 ? "hold " : "use ") + item;
+			case USE -> step.launches() ? "launch with " + item : (step.act().ticks() > 1 ? "hold " : "use ") + item;
 			case WEAR -> "put on " + item;
 			case CHARGE -> "charge with " + item;
 			case CART -> "shoot a TNT minecart" + where;

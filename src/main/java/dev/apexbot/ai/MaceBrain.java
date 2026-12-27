@@ -14,7 +14,7 @@ final class MaceBrain extends MeleeBrain {
 	private long nextTotemAt;
 
 	MaceBrain(final ApexBot bot) {
-		super(bot, true, false, new Sorter(bot, Sorter.Layout.MACE));
+		super(bot, true, false, false, new Sorter(bot, Sorter.Layout.MACE));
 		this.bot = bot;
 		this.attack = new MaceAttack(bot, this.buffs(), this.pearls());
 	}

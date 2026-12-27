@@ -55,7 +55,7 @@ abstract class ExplosiveBrain implements Brain {
 		this.sorter = new Sorter(bot, layout);
 		this.planks = new Planks(bot);
 		this.junk = new Junk(bot);
-		this.pearls = new Pearls(bot, null);
+		this.pearls = new Pearls(bot);
 		this.eating = new Eating(bot);
 		this.brace = new Brace(bot);
 		this.footwork = new Footwork(bot);

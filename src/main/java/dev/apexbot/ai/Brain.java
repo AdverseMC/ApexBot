@@ -1,5 +1,7 @@
 package dev.apexbot.ai;
 
+import net.minecraft.world.entity.LivingEntity;
+
 /** Decides what one bot does. There is one implementation per style of fighting. */
 public interface Brain {
 	/** Called every tick while the bot is alive and not in the middle of a click. */
@@ -12,6 +14,10 @@ public interface Brain {
 
 	/** How many attacks it has finished since the bot was spawned, whether they hit or not. {@link Director} counts turns by it. */
 	int finished();
+
+	/** The target got away while the bot was busy with a taught move, so the brain could not see it. */
+	default void onTargetGone(final LivingEntity target) {
+	}
 
 	/** Whether its special attack could start soon. */
 	default boolean isReady() {

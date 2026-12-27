@@ -4,3 +4,5 @@
 .idea/
 .vscode/
 *.iml
+# The tests stay on the computer they are written on
+/src/gametest/

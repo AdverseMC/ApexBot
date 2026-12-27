@@ -63,8 +63,20 @@ final class Buffs {
 		return this.bot.rule(Gamerule.POTION_USE) && this.bot.health() >= this.bot.tuning().buffMinHp && this.bot.find(this::isNeeded) >= 0;
 	}
 
+	/** A totem has just taken all effects away. */
+	void renewAll() {
+		this.thrownAt.clear();
+		this.fetchAt = 0L;
+		this.nextAt = 0L;
+	}
+
 	/** @return true if the bot is throwing one */
 	boolean tick() {
+		return this.tick(this.bot.tuning().buffMinHp);
+	}
+
+	/** @param minHealth throws none below this */
+	boolean tick(final double minHealth) {
 		if (!this.bot.rule(Gamerule.POTION_USE)) {
 			return false;
 		}
@@ -81,7 +93,7 @@ final class Buffs {
 		}
 
 		ItemStack potion = this.bot.item(Hotbar.POTION);
-		if (this.bot.now() < this.nextAt || this.bot.health() < this.bot.tuning().buffMinHp || !this.isNeeded(potion)) {
+		if (this.bot.now() < this.nextAt || this.bot.health() < minHealth || !this.isNeeded(potion)) {
 			return false;
 		}
 

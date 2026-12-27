@@ -1,16 +1,21 @@
 package dev.apexbot.build;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Something that bots can build: which block is where.
@@ -19,15 +24,12 @@ import net.minecraft.world.level.block.state.BlockState;
  * @param blocks where each block is, measured from the {@link Selection#center() center} of the selection. Without air, and from the bottom up
  */
 public record Build(Vec3i size, Map<BlockPos, BlockState> blocks) {
-	/** More would take a moment to look at, and bots a very long time to build. */
-	public static final int MAX_VOLUME = 1_000_000;
-
 	/**
-	 * What is in a selection.
+	 * What is in a selection, or null if that is more than {@link BuildLimits#MAX_BLOCKS}.
 	 *
 	 * @param leftOut gets the names of blocks that nobody can place, such as fire, and how many there are
 	 */
-	public static Build of(final Selection selection, final Map<String, Integer> leftOut) {
+	public static @Nullable Build of(final Selection selection, final Map<String, Integer> leftOut) {
 		BlockPos center = selection.center();
 		Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();
 		// In this order, x changes first, then y. The lowest layer has to be first
@@ -41,6 +43,10 @@ public record Build(Vec3i size, Map<BlockPos, BlockState> blocks) {
 				}
 
 				if (BlockWork.canBePlaced(block)) {
+					if (blocks.size() == BuildLimits.MAX_BLOCKS) {
+						return null;
+					}
+
 					blocks.put(pos.subtract(center).immutable(), block);
 				} else {
 					leftOut.merge(block.getBlock().getName().getString(), 1, Integer::sum);
@@ -49,6 +55,40 @@ public record Build(Vec3i size, Map<BlockPos, BlockState> blocks) {
 		}
 
 		return new Build(selection.size(), blocks);
+	}
+
+	/** The corner of the selection with the lowest coordinates, measured from its {@link Selection#center() center}. */
+	private static BlockPos low(final Vec3i size) {
+		return new BlockPos(-(size.getX() - 1) / 2, 0, -(size.getZ() - 1) / 2);
+	}
+
+	/** The box it takes, with the air around it. @param center where the center of the build goes */
+	public Selection at(final ServerLevel level, final BlockPos center) {
+		BlockPos low = center.offset(low(this.size));
+		return new Selection(level, low, low.offset(this.size).offset(-1, -1, -1));
+	}
+
+	/** The same build, turned as seen from above. Its center stays in the middle. */
+	public Build turned(final Rotation turn) {
+		if (turn == Rotation.NONE) {
+			return this;
+		}
+
+		Vec3i newSize = turn == Rotation.CLOCKWISE_180 ? this.size : new Vec3i(this.size.getZ(), this.size.getY(), this.size.getX());
+		BlockPos low = low(this.size);
+		BlockPos high = low.offset(this.size.getX() - 1, 0, this.size.getZ() - 1);
+		// If a side is an even number of blocks long, its center is not exactly in the middle
+		BlockPos shift = low(newSize).subtract(BlockPos.min(low.rotate(turn), high.rotate(turn)));
+		Map<BlockPos, BlockState> turned = new LinkedHashMap<>();
+		this.blocks.forEach((pos, block) -> turned.put(pos.rotate(turn).offset(shift), block.rotate(turn)));
+		return new Build(newSize, turned);
+	}
+
+	/** The id of what most of it is made of, as an item. */
+	String mainItem() {
+		Map<Item, Integer> counts = new HashMap<>();
+		this.blocks.values().forEach(block -> counts.merge(BlockWork.item(block), 1, Integer::sum));
+		return BuiltInRegistries.ITEM.getKey(counts.entrySet().stream().max(Map.Entry.comparingByValue()).orElseThrow().getKey()).toString();
 	}
 
 	/** How many of each item this takes in survival mode. */

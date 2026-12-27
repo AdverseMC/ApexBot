@@ -40,7 +40,7 @@ public final class ServerConfig implements ClientModInitializer {
 
 		this.revision = open.revision();
 		client.gui.setScreen(ConfigScreen.open(
-			null,
+			client.gui.screen() instanceof MainScreen menu ? menu : null,
 			ConfigScreen.isOnOtherServer() ? "ApexBot settings of this server" : "ApexBot settings",
 			new ConfigEditor(open.values(), open.problem().orElse(null)),
 			screen -> {

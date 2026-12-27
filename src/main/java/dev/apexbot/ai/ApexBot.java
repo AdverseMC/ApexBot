@@ -492,6 +492,11 @@ public final class ApexBot {
 		return this.player().getHealth();
 	}
 
+	/** Getting to safety is more important now than anything that can wait. */
+	boolean isBadlyHurt() {
+		return this.health() < Math.max(this.tuning.bubbleHp, this.tuning.retreatHp);
+	}
+
 	/** For rules that cannot be automatic. They do not apply to bots without a brain, which only have to get where they are sent. */
 	boolean rule(final Gamerule rule) {
 		if (!this.hasBrain) {

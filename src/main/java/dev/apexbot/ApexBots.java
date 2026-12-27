@@ -6,25 +6,30 @@ import dev.apexbot.ai.nav.JumpTable;
 import dev.apexbot.api.BotBackend;
 import dev.apexbot.api.BotBodies;
 import dev.apexbot.api.BotBody;
+import dev.apexbot.build.BuildSites;
 import dev.apexbot.build.Builds;
+import dev.apexbot.build.Placements;
 import dev.apexbot.build.Selections;
 import dev.apexbot.command.RecordCommand;
 import dev.apexbot.config.Config;
 import dev.apexbot.config.Gamerule;
+import dev.apexbot.config.Gamerules;
 import dev.apexbot.entity.FakePlayerManager;
 import dev.apexbot.health.HealthDisplay;
 import dev.apexbot.kit.Kits;
+import dev.apexbot.network.BuildPackets;
 import dev.apexbot.network.SkinLookup;
 import dev.apexbot.nick.Nicknames;
 import dev.apexbot.spawn.KnownAccounts;
 import dev.apexbot.spawn.MassSpawner;
-import dev.apexbot.teach.Recorder;
 import dev.apexbot.teach.Recorders;
 import dev.apexbot.teach.Recordings;
 import dev.apexbot.team.BotTeams;
 import dev.apexbot.team.TeamFile;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -48,6 +53,8 @@ public final class ApexBots {
 	private final Recordings moves;
 	private final Builds builds;
 	private final Selections selections = new Selections(FOLDER.resolve("build_tool.json"));
+	private final Placements placements = new Placements(player -> ServerPlayNetworking.send(player, new BuildPackets.Placing("")));
+	private final BuildSites buildSites;
 	private final Recorders recorders;
 	private final BotManager manager;
 	private final MassSpawner massSpawner;
@@ -73,13 +80,15 @@ public final class ApexBots {
 		this.moves = new Recordings(configFolder.resolve("moves"), server.registryAccess());
 		this.builds = new Builds(configFolder.resolve("builds"), server.registryAccess());
 		this.recorders = new Recorders((recorder, recording) -> RecordCommand.saveAndTell(this, recorder, recording));
-		this.manager = new BotManager(server, this.bodies, this.config, this.moves, this::markChanged);
+		Gamerules rules = new Gamerules(null, this::markChanged);
+		this.teams = new BotTeams(server, rules, this::markChanged);
+		this.manager = new BotManager(server, this.bodies, this.config, this.moves, rules, this.teams::rulesFor, this::markChanged);
+		this.buildSites = new BuildSites(() -> this.manager.all().stream().map(bot -> bot.orders().site()).filter(Objects::nonNull));
 		this.massSpawner = new MassSpawner(server, this.bodies, this.manager, (bot, skin) -> {
 			this.nicknames.setOwnSkin(bot.player(), skin);
 			this.markChanged();
 		});
 		this.knownAccounts = new KnownAccounts(configFolder.resolve("known_accounts.json"));
-		this.teams = new BotTeams(server);
 		this.kits = new Kits(configFolder.resolve("kits.json"), server.registryAccess());
 		this.teamFile = new TeamFile(this.teams, worldFolder.resolve("teams.json"), this.nicknames::realNames);
 		this.botFile = new BotFile(server, this.bodies, this.manager, this.nicknames, this.healthDisplay, worldFolder.resolve("bots.json"));
@@ -160,6 +169,9 @@ public final class ApexBots {
 		this.manager.tick();
 		this.massSpawner.tick();
 		this.selections.tick(this.server.getTickCount());
+		this.placements.tick(this.server.getTickCount());
+		this.buildSites.tick(this.server.getTickCount());
+		this.builds.tick();
 		// Bots can die by the dozen, and one save is enough for all of them
 		if (--this.saveIn <= 0) {
 			this.saveIn = this.config.server().saveInterval;
@@ -182,15 +194,14 @@ public final class ApexBots {
 
 	void playerLeft(final ServerPlayer player) {
 		// First, so that the opponent they practised on is not saved with the world
-		if (this.recorders.of(player) instanceof Recorder recorder) {
-			this.recorders.end(recorder);
-		}
+		this.recorders.endAll(player);
 
 		if (this.bodies.isTakenByClosingWorld(player)) {
 			this.saveForGood();
 		}
 
 		this.selections.forget(player);
+		this.placements.forget(player);
 		this.nicknames.onPlayerLeft(player);
 		this.bodies.onPlayerLeft(player);
 		// Not when the world closes: then they come back
@@ -303,6 +314,14 @@ public final class ApexBots {
 
 	public Selections selections() {
 		return this.selections;
+	}
+
+	public Placements placements() {
+		return this.placements;
+	}
+
+	public BuildSites buildSites() {
+		return this.buildSites;
 	}
 
 	public Recorders recorders() {

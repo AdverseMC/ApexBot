@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -24,10 +25,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -155,7 +158,14 @@ public final class BuildSite {
 		BUILDING, CLEARING_UP, OVER
 	}
 
-	private final String name;
+	/** So that the menu can say which one it means. */
+	private static int lastId;
+
+	private final int id = ++lastId;
+	private String name;
+	private final Build build;
+	private final Rotation turn;
+	private final GameType mode;
 	private final ServerLevel level;
 	private final BlockPos center;
 	private final Map<BlockPos, BlockState> wanted = new HashMap<>();
@@ -192,6 +202,10 @@ public final class BuildSite {
 	private final List<Cell> doors = new ArrayList<>();
 	private int putInDirectly;
 	private final List<Runnable> whenOver = new ArrayList<>();
+	/** For each time that bots were sent, whether some of them are still on their way. */
+	private final List<BooleanSupplier> arrivals = new ArrayList<>();
+	/** The most blocks that have been right at the same time. */
+	private int mostDone;
 	private Stage stage = Stage.BUILDING;
 	private int repairs;
 	private long tickedAt = -1L;
@@ -199,11 +213,19 @@ public final class BuildSite {
 	private int plansLeft;
 
 	/**
+	 * @param build turned already
+	 * @param turn how much
+	 * @param mode of the first bots
 	 * @param center where the {@link Selection#center() center} of the build goes
 	 * @param report is told once how it went
 	 */
-	public BuildSite(final String name, final Build build, final ServerLevel level, final BlockPos center, final long now, final Consumer<String> report) {
+	public BuildSite(
+		final String name, final Build build, final Rotation turn, final GameType mode, final ServerLevel level, final BlockPos center, final long now, final Consumer<String> report
+	) {
 		this.name = name;
+		this.build = build;
+		this.turn = turn;
+		this.mode = mode;
 		this.level = level;
 		this.center = center;
 		this.report = report;
@@ -230,8 +252,30 @@ public final class BuildSite {
 		this.bounds = box;
 	}
 
+	public int id() {
+		return this.id;
+	}
+
 	public String name() {
 		return this.name;
+	}
+
+	/** After the saved build. */
+	public void rename(final String newName) {
+		this.name = newName;
+	}
+
+	public Build build() {
+		return this.build;
+	}
+
+	public Rotation turn() {
+		return this.turn;
+	}
+
+	/** Of the first bots. */
+	public GameType mode() {
+		return this.mode;
 	}
 
 	public ServerLevel level() {
@@ -259,6 +303,34 @@ public final class BuildSite {
 
 	public boolean isOver() {
 		return this.stage == Stage.OVER;
+	}
+
+	/** Everyone leaves, and what is built stays. */
+	public void stop() {
+		if (!this.isOver()) {
+			this.stage = Stage.OVER;
+			this.whenOver.forEach(Runnable::run);
+		}
+	}
+
+	/** @param isComing whether some of the bots that were sent are still on their way */
+	public void expect(final BooleanSupplier isComing) {
+		this.arrivals.add(isComing);
+	}
+
+	public boolean isExpectingBuilders() {
+		return this.arrivals.stream().anyMatch(BooleanSupplier::getAsBoolean);
+	}
+
+	/** How many blocks are as they should be. Never fewer than before, even if some have to be done again. */
+	public int done() {
+		int left = this.stage == Stage.BUILDING ? this.open.values().stream().mapToInt(Set::size).sum() : 0;
+		this.mostDone = Math.max(this.mostDone, this.wanted.size() - left - this.doors.size());
+		return this.mostDone;
+	}
+
+	public boolean isClearingUp() {
+		return this.stage == Stage.CLEARING_UP;
 	}
 
 	private void add(final Cell cell) {

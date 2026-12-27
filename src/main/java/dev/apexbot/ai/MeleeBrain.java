@@ -30,9 +30,11 @@ class MeleeBrain implements Brain {
 	private final Brace brace;
 	private final WebBreak webBreak;
 	private final WebTrap webTrap;
+	private final Retreat retreat;
 	private final Melee melee;
 
-	MeleeBrain(final ApexBot bot, final boolean escapesWebs, final boolean breaksWebs, final Sorter sorter) {
+	/** @param refillsBuckets whether it looks for water when its last bucket is empty */
+	MeleeBrain(final ApexBot bot, final boolean escapesWebs, final boolean breaksWebs, final boolean refillsBuckets, final Sorter sorter) {
 		this.bot = bot;
 		this.escapesWebs = escapesWebs;
 		this.breaksWebs = breaksWebs;
@@ -42,9 +44,9 @@ class MeleeBrain implements Brain {
 		Footwork footwork = new Footwork(bot);
 		this.climb = new Climb(bot, footwork);
 		this.parkour = new Parkour(bot, footwork);
-		this.waterPickup = new WaterPickup(bot);
+		this.waterPickup = new WaterPickup(bot, footwork, refillsBuckets);
 		this.webEscape = new WebEscape(bot, footwork, this.waterPickup);
-		this.pearls = new Pearls(bot, this.webEscape);
+		this.pearls = new Pearls(bot);
 		this.webEscape.setPearls(this.pearls);
 		this.webDrop = new WebDrop(bot, this.pearls);
 		this.eating = new Eating(bot);
@@ -54,6 +56,7 @@ class MeleeBrain implements Brain {
 		this.brace = new Brace(bot);
 		this.webBreak = new WebBreak(bot, this.webEscape, this.waterPickup);
 		this.webTrap = new WebTrap(bot);
+		this.retreat = new Retreat(bot, this.pearls, this.eating, new WebBubble(bot, footwork), this.webEscape, this.webDrop);
 		this.melee = new Melee(bot, this.totem, this.webBreak);
 	}
 
@@ -139,12 +142,12 @@ class MeleeBrain implements Brain {
 	/** Items must stay where they are. */
 	private boolean isUsingSlots() {
 		return this.isInSpecialAttack() || this.eating.isActive() || this.totem.isActive() || this.mending.isActive() || this.webEscape.isActive() || this.webDrop.isActive() || this.webBreak.isActive()
-			|| this.climb.isActive();
+			|| this.climb.isActive() || this.retreat.isPlacing();
 	}
 
 	@Override
 	public boolean isBusy() {
-		return this.isUsingSlots() || this.parkour.isCommitted() || this.pearls.isInFlight();
+		return this.isUsingSlots() || this.retreat.isActive() || this.parkour.isCommitted() || this.pearls.isInFlight();
 	}
 
 	@Override
@@ -153,6 +156,17 @@ class MeleeBrain implements Brain {
 	}
 
 	private boolean doSomethingUrgent() {
+		if (this.totem.watch()) {
+			this.buffs.renewAll();
+		}
+
+		// Shield and potions at once, even before getting out of a cobweb
+		if (this.totem.hasJustPopped() && !this.isInSpecialAttack() && (this.totem.tick(false) || this.buffs.tick(0.0))) {
+			this.eating.stop();
+			return true;
+		}
+
+		this.retreat.keepWebs();
 		if (this.escapesWebs && this.webEscape.tick()) {
 			this.eating.stop();
 			return true;
@@ -162,54 +176,37 @@ class MeleeBrain implements Brain {
 			return true;
 		}
 
-		if (!this.eating.isActive() && (this.webDrop.tick() || this.waterPickup.tick() || this.mending.tick())) {
-			return true;
-		}
-
-		if (this.pearls.placeWebs()) {
+		boolean retreating = this.retreat.isActive();
+		if (!this.eating.isActive() && !retreating && (this.webDrop.tick() || !this.isUsingSlots() && this.waterPickup.tick() || this.mending.tick())) {
 			return true;
 		}
 
 		boolean recovering = this.totem.isActive();
 		LivingEntity target = this.bot.target();
-		if (target != null && !recovering && this.startUrgentAttack(target)) {
+		if (target != null && !recovering && !retreating && this.startUrgentAttack(target)) {
 			this.eating.stop();
 			return true;
 		}
 
-		double hp = this.bot.health();
-		boolean wantsRetreat = target != null && this.pearls.wantsRetreat();
-		// Landing hurts, and could kill
-		boolean totemFirst = wantsRetreat && !recovering && this.totem.hasTotem() && hp <= this.bot.tuning().pearlDamage;
-		boolean retreat = wantsRetreat && !totemFirst;
-
-		if (target != null
-			&& !recovering
-			&& hp < this.bot.tuning().retreatHp
-			&& hp > this.bot.tuning().totemHp
-			&& this.bot.targetWithin(this.bot.tuning().retreatEnemyDist)
-			&& this.webDrop.isPossible()) {
-			this.eating.stop();
-			this.webDrop.start(this.bot.tuning().webRunTime);
-			return true;
-		}
-
-		if (this.totem.tick(retreat, totemFirst, this.eating.isActive())) {
+		// With a totem first, because landing with a pearl hurts
+		if (this.totem.tick(this.eating.isActive())) {
 			this.eating.stop();
 			return true;
 		}
 
-		if (!this.eating.isActive() && this.brace.tick()) {
+		if (target != null && this.retreat.throwPearl(target)) {
+			return true;
+		}
+
+		if (!this.eating.isActive() && !retreating && this.brace.tick()) {
+			return true;
+		}
+
+		if (target != null && this.retreat.tick(target)) {
 			return true;
 		}
 
 		if (this.bot.isFighting() && !recovering && !this.eating.isActive() && this.buffs.tick()) {
-			return true;
-		}
-
-		if (retreat) {
-			this.eating.stop();
-			this.pearls.retreatBehindWebs(target);
 			return true;
 		}
 
@@ -258,6 +255,11 @@ class MeleeBrain implements Brain {
 	}
 
 	@Override
+	public void onTargetGone(final LivingEntity target) {
+		this.pearls.expect(target);
+	}
+
+	@Override
 	public void reset() {
 		this.climb.reset();
 		this.parkour.reset();
@@ -268,6 +270,7 @@ class MeleeBrain implements Brain {
 		this.webBreak.reset();
 		this.webTrap.reset();
 		this.pearls.reset();
+		this.retreat.reset();
 		this.eating.stop();
 		this.melee.reset();
 	}
@@ -280,6 +283,7 @@ class MeleeBrain implements Brain {
 		this.eating.describe(report);
 		this.totem.describe(report);
 		this.pearls.describe(report);
+		this.retreat.describe(report);
 		this.webEscape.describe(report);
 		this.webDrop.describe(report);
 		this.webBreak.describe(report);

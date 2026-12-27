@@ -2,13 +2,17 @@ package dev.apexbot.kit;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.brigadier.StringReader;
+import dev.apexbot.config.IconFile;
 import dev.apexbot.config.JsonFile;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,10 +24,17 @@ import org.slf4j.LoggerFactory;
 public final class Kits {
 	private static final Logger LOGGER = LoggerFactory.getLogger("apexbot");
 
+	/** Commands cannot read spaces, so to them "My sword" is Mysword. That is why both are the same kit. */
+	static final Comparator<String> NAME_ORDER = Comparator.comparing(Kits::commandName, String.CASE_INSENSITIVE_ORDER);
+	/** On the screen. Commands take longer ones too. */
+	public static final int MAX_NAME_LENGTH = 32;
+	private static final String DEFAULT_ICON = "minecraft:chest";
+
 	private final JsonFile file;
+	private final IconFile icons;
 	private final KitFormat format;
-	/** Names keep the case they were made with, but any case finds them. */
-	private final Map<String, Entry> kits = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+	/** Names keep the spaces and the case they were made with, but are found without them. */
+	private final Map<String, Entry> kits = new TreeMap<>(NAME_ORDER);
 
 	/** Either a kit, or what is wrong with it. The original is kept, so that saving never loses a kit that cannot be read. */
 	private record Entry(JsonElement json, @Nullable Kit kit, @Nullable String problem) {
@@ -31,6 +42,7 @@ public final class Kits {
 
 	public Kits(final Path path, final HolderLookup.Provider registries) {
 		this.file = new JsonFile(path);
+		this.icons = new IconFile(path.resolveSibling("kit_icons.json"), NAME_ORDER);
 		this.format = new KitFormat(registries);
 		this.refresh();
 	}
@@ -48,7 +60,15 @@ public final class Kits {
 
 		this.kits.clear();
 		if (json != null) {
-			json.asMap().forEach((name, kit) -> this.kits.put(name, this.parse(name, kit)));
+			json.asMap().forEach((name, kit) -> {
+				String free = name;
+				// Only if somebody has written two into the file that commands cannot tell apart
+				while (this.kits.containsKey(free)) {
+					free += "_2";
+				}
+
+				this.kits.put(free, this.parse(free, kit));
+			});
 			LOGGER.info("Loaded {} kits", this.kits.size());
 		}
 	}
@@ -101,7 +121,57 @@ public final class Kits {
 	public boolean remove(final String name) {
 		this.refresh();
 		this.kits.remove(name);
-		return this.save();
+		return this.icons.set(name, null) & this.save();
+	}
+
+	/**
+	 * Gives a kit that is there another name, which nobody else has. The icon stays.
+	 *
+	 * @return false if this could not be saved
+	 */
+	public boolean rename(final String name, final String newName) {
+		this.refresh();
+		String icon = this.icons.get(name);
+		this.kits.put(newName, this.kits.remove(name));
+		return this.icons.set(name, null) & this.icons.set(newName, icon) & this.save();
+	}
+
+	/** Like {@link #rename}, but the old one stays too. */
+	public boolean duplicate(final String name, final String newName) {
+		this.refresh();
+		this.kits.put(newName, this.kits.get(name));
+		return this.icons.set(newName, this.icons.get(name)) & this.save();
+	}
+
+	/** The id of the item that stands for a kit: the one that was chosen, or else the first one in it. */
+	public String icon(final String name) {
+		String chosen = this.icons.get(name);
+		Kit kit = this.get(name);
+		if (chosen != null || kit == null) {
+			return chosen != null ? chosen : DEFAULT_ICON;
+		}
+
+		return kit.items().stream().filter(item -> !item.isEmpty()).findFirst().map(item -> BuiltInRegistries.ITEM.getKey(item.getItem()).toString()).orElse(DEFAULT_ICON);
+	}
+
+	/** @return false if this could not be saved */
+	public boolean setIcon(final String name, final String item) {
+		return this.icons.set(name, item);
+	}
+
+	/** Whether commands can read it as one word, once the spaces are gone. */
+	public static boolean isValidName(final String name) {
+		String word = commandName(name);
+		return !word.isEmpty() && name.equals(name.strip()) && name.length() <= MAX_NAME_LENGTH && word.chars().allMatch(c -> StringReader.isAllowedInUnquotedString((char)c));
+	}
+
+	/** How to type it in a command. */
+	public static String commandName(final String name) {
+		return name.replace(" ", "");
+	}
+
+	public static boolean isSameName(final String name, final String other) {
+		return NAME_ORDER.compare(name, other) == 0;
 	}
 
 	public Set<String> names() {

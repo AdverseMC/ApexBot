@@ -10,7 +10,6 @@ import org.jspecify.annotations.Nullable;
 
 /** Throws ender pearls: after a target that got away, or away from one when health is low, leaving cobwebs behind. */
 final class Pearls {
-	private static final int WEBS = 3;
 	private static final double MAX_AIM_DISTANCE = 45.0;
 	/** Blocks per tick. */
 	private static final double PEARL_SPEED = 1.5;
@@ -23,26 +22,21 @@ final class Pearls {
 	private static final int[] ESCAPE_ANGLES = {0, 45, -45, 90, -90, 135, -135, 180};
 
 	private final ApexBot bot;
-	private final @Nullable WebEscape webEscape;
-	private long nextAt;
+	private long nextChaseAt;
 	private long nextRetreatAt;
 	private long thrownAt = -1L;
 	private @Nullable Vec3 lastPosition;
-	private int websToPlace;
 
 	private @Nullable UUID followed;
 	private Vec3 followedAt = Vec3.ZERO;
 	private long chaseUntil;
 	private long noChaseUntil;
 
-	/** @param webEscape has to leave the cobwebs alone that cover a retreat. Null if the bot does not place any */
-	Pearls(final ApexBot bot, final @Nullable WebEscape webEscape) {
+	Pearls(final ApexBot bot) {
 		this.bot = bot;
-		this.webEscape = webEscape;
 	}
 
 	void reset() {
-		this.websToPlace = 0;
 		this.thrownAt = -1L;
 		this.followed = null;
 	}
@@ -54,9 +48,22 @@ final class Pearls {
 	boolean canThrow() {
 		return this.bot.rule(Gamerule.PEARLING)
 			&& this.thrownAt < 0L
-			&& this.bot.now() >= this.nextAt
 			&& this.hasPearl()
 			&& !this.bot.player().getCooldowns().isOnCooldown(this.bot.item(Hotbar.PEARL));
+	}
+
+	/** The last few are for getting away. */
+	boolean canChase() {
+		return this.bot.now() >= this.nextChaseAt && this.canThrow() && this.count() > this.bot.tuning().pearlReserve;
+	}
+
+	private int count() {
+		int count = 0;
+		for (int slot = 0; slot < Hotbar.MAIN_END; slot++) {
+			count += this.bot.has(slot, BotItems.PEARL) ? this.bot.item(slot).getCount() : 0;
+		}
+
+		return count;
 	}
 
 	/** Can throw one soon. */
@@ -68,7 +75,6 @@ final class Pearls {
 	void throwAt(final Vec3 aim) {
 		this.bot.lookAt(aim);
 		this.bot.useSlot(Hotbar.PEARL);
-		this.nextAt = this.bot.now() + this.bot.tuning().pearlCd;
 		this.thrownAt = this.bot.now();
 	}
 
@@ -135,33 +141,6 @@ final class Pearls {
 		return false;
 	}
 
-	/** Also covers the retreat with cobwebs, placed where the bot stands until the pearl lands. */
-	void retreatBehindWebs(final LivingEntity threat) {
-		this.retreatFrom(threat, this.bot.tuning().retreatDist);
-		this.websToPlace = this.bot.rule(Gamerule.WEB_BUBBLE) ? WEBS : 0;
-	}
-
-	/** @return true while placing cobwebs */
-	boolean placeWebs() {
-		if (this.websToPlace == 0) {
-			return false;
-		}
-
-		if (!this.bot.fetch(Hotbar.COBWEB, BotItems.COBWEB)) {
-			this.websToPlace = 0;
-			return false;
-		}
-
-		this.websToPlace--;
-		if (this.webEscape != null) {
-			this.webEscape.pauseUntil(this.bot.now() + 40L);
-		}
-
-		this.bot.lookDown();
-		this.bot.useSlot(Hotbar.COBWEB);
-		return true;
-	}
-
 	/** Notices when the pearl has landed. */
 	void watchFlight() {
 		Vec3 pos = this.bot.position();
@@ -174,6 +153,13 @@ final class Pearls {
 	}
 
 	// ---- Chasing ----
+
+	/** They have just got away, in some way that {@link #chase} has not seen. */
+	void expect(final LivingEntity target) {
+		this.followed = target.getUUID();
+		this.followedAt = target.position();
+		this.chaseUntil = this.bot.now() + this.bot.tuning().pearlWindow;
+	}
 
 	/** @return true if the bot threw one after the target */
 	boolean chase(final LivingEntity target, final Vec3 chest) {
@@ -192,7 +178,7 @@ final class Pearls {
 			this.chaseUntil = now + tuning.pearlWindow;
 		}
 
-		if (now >= this.chaseUntil || now < this.noChaseUntil || distance < tuning.pearlMinDist || this.bot.health() < tuning.pearlMinHp || !this.canThrow()) {
+		if (now >= this.chaseUntil || now < this.noChaseUntil || distance < tuning.pearlMinDist || this.bot.health() < tuning.pearlMinHp || !this.canChase()) {
 			return false;
 		}
 
@@ -213,6 +199,7 @@ final class Pearls {
 
 	private void throwAfter(final LivingEntity target, final Vec3 chest, final Vec3 velocity) {
 		Tuning tuning = this.bot.tuning();
+		this.nextChaseAt = this.bot.now() + tuning.pearlCd;
 		double aimDistance = Math.min(this.bot.player().getEyePosition().distanceTo(chest), MAX_AIM_DISTANCE);
 		// A pearl also gets the movement of whoever throws it, except up and down while on the ground
 		Vec3 own = this.bot.player().getKnownMovement();
@@ -260,9 +247,8 @@ final class Pearls {
 	void describe(final BotReport report) {
 		report.topic("Pearls")
 			.add(this.isInFlight() ? "in the air" : this.hasPearl() ? "has some" : "none")
-			.ready("throw", this.nextAt)
+			.ready("chase", this.nextChaseAt)
 			.ready("retreat", this.nextRetreatAt)
-			.until("chasing", this.chaseUntil)
-			.addIf(this.websToPlace > 0, this.websToPlace + " cobwebs to place");
+			.until("chasing", this.chaseUntil);
 	}
 }

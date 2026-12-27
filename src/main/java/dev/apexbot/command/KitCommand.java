@@ -1,7 +1,5 @@
 package dev.apexbot.command;
 
-import static dev.apexbot.command.CommandArguments.bots;
-import static dev.apexbot.command.CommandArguments.mod;
 import static dev.apexbot.command.CommandArguments.someone;
 import static dev.apexbot.command.CommandArguments.text;
 import static dev.apexbot.command.CommandArguments.word;
@@ -20,10 +18,13 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.apexbot.ApexBots;
 import dev.apexbot.api.BotBody;
 import dev.apexbot.kit.Kit;
+import dev.apexbot.kit.Kits;
 import dev.apexbot.text.Paint;
 import java.util.Collection;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionCheck;
@@ -32,7 +33,7 @@ import net.minecraft.world.entity.Entity;
 
 /** {@code /kit}, and {@code /apexbot kit <kit> <targets>}, which only gives them out. */
 public final class KitCommand {
-	private static final String NOT_SAVED = ", but it could not be saved. The server log says why";
+	static final String NOT_SAVED = ", but it could not be saved. The server log says why";
 
 	private KitCommand() {
 	}
@@ -55,64 +56,124 @@ public final class KitCommand {
 		return Commands.literal(command).then(word("kit", KitCommand::kitNames).then(words("who", CommandArguments::anyone).executes(KitCommand::giveKit)));
 	}
 
+	/** As they are typed in commands. */
 	static Collection<String> kitNames(final MinecraftServer server) {
-		return ApexBots.of(server).kits().names();
+		return ApexBots.of(server).kits().names().stream().map(Kits::commandName).toList();
 	}
 
-	private static Kit kit(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		Kit kit = mod(context).kits().get(text(context, "kit"));
+	static Kit kit(final CommandSourceStack source, final String name) throws CommandSyntaxException {
+		Kits kits = ApexBots.of(source.getServer()).kits();
+		Kit kit = kits.get(name);
 		if (kit == null) {
-			String problem = mod(context).kits().problem(text(context, "kit"));
-			throw error(
-				problem == null
-					? "There is no kit named " + text(context, "kit") + ". Make one from what you carry with /kit create " + text(context, "kit")
-					: "Kit " + text(context, "kit") + " cannot be used, " + problem
-			);
+			String problem = kits.problem(name);
+			throw error(problem == null ? "There is no kit named " + name + ". Make one from what you carry with /kit create " + name : "Kit " + name + " cannot be used, " + problem);
 		}
 
 		return kit;
 	}
 
 	private static int createKit(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		String name = text(context, "kit");
-		boolean replaced = mod(context).kits().contains(name);
-		boolean saved = mod(context).kits().put(name, Kit.copyOf(context.getSource().getPlayerOrException()));
-		reply(context.getSource(), (replaced ? "Replaced kit " : "Created kit ") + name(name) + " with what you are carrying" + (saved ? "" : Paint.warning(NOT_SAVED)));
+		reply(context.getSource(), create(context.getSource(), text(context, "kit")));
 		return 1;
+	}
+
+	/** Also replaces one. This and the methods like it return what to tell the player. */
+	static String create(final CommandSourceStack source, final String name) throws CommandSyntaxException {
+		Kits kits = ApexBots.of(source.getServer()).kits();
+		boolean replaced = kits.contains(name);
+		boolean saved = kits.put(name, Kit.copyOf(source.getPlayerOrException()));
+		return (replaced ? "Replaced kit " : "Created kit ") + name(name) + " with what you are carrying" + (saved ? "" : Paint.warning(NOT_SAVED));
 	}
 
 	private static int deleteKit(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		if (!mod(context).kits().contains(text(context, "kit"))) {
-			throw error("There is no kit named " + text(context, "kit"));
-		}
-
-		boolean saved = mod(context).kits().remove(text(context, "kit"));
-		reply(context.getSource(), "Deleted kit " + name(text(context, "kit")) + (saved ? "" : Paint.warning(NOT_SAVED)));
+		reply(context.getSource(), delete(context.getSource(), text(context, "kit")));
 		return 1;
 	}
 
+	static String delete(final CommandSourceStack source, final String name) throws CommandSyntaxException {
+		Kits kits = ApexBots.of(source.getServer()).kits();
+		checkExists(kits, name);
+		boolean saved = kits.remove(name);
+		return "Deleted kit " + name(name) + (saved ? "" : Paint.warning(NOT_SAVED));
+	}
+
+	static String rename(final CommandSourceStack source, final String name, final String newName) throws CommandSyntaxException {
+		Kits kits = ApexBots.of(source.getServer()).kits();
+		checkExists(kits, name);
+		// Only other spaces or capital letters are fine
+		if (!Kits.isValidName(newName) || !Kits.isSameName(name, newName)) {
+			checkNewName(kits, newName);
+		}
+
+		boolean saved = kits.rename(name, newName);
+		return "Renamed kit " + name(name) + " to " + name(newName) + (saved ? "" : Paint.warning(NOT_SAVED));
+	}
+
+	static String duplicate(final CommandSourceStack source, final String name, final String newName) throws CommandSyntaxException {
+		Kits kits = ApexBots.of(source.getServer()).kits();
+		checkExists(kits, name);
+		checkNewName(kits, newName);
+		boolean saved = kits.duplicate(name, newName);
+		return "Duplicated kit " + name(name) + " as " + name(newName) + (saved ? "" : Paint.warning(NOT_SAVED));
+	}
+
+	static void checkExists(final Kits kits, final String name) throws CommandSyntaxException {
+		if (!kits.contains(name)) {
+			throw error("There is no kit named " + name);
+		}
+	}
+
+	static void checkNewName(final Kits kits, final String name) throws CommandSyntaxException {
+		if (!Kits.isValidName(name)) {
+			throw error("A kit cannot have that name");
+		} else if (kits.contains(name)) {
+			throw error("There already is a kit named " + name);
+		}
+	}
+
+	static String setIcon(final CommandSourceStack source, final String name, final String item) throws CommandSyntaxException {
+		Kits kits = ApexBots.of(source.getServer()).kits();
+		checkExists(kits, name);
+		checkItem(item);
+		boolean saved = kits.setIcon(name, item);
+		return "Changed the icon of kit " + name(name) + (saved ? "" : Paint.warning(NOT_SAVED));
+	}
+
+	/** @param item an id */
+	static void checkItem(final String item) throws CommandSyntaxException {
+		Identifier id = Identifier.tryParse(item);
+		if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
+			throw error("The server does not know the item " + item);
+		}
+	}
+
 	private static int listKits(final CommandContext<CommandSourceStack> context) {
-		Collection<String> names = mod(context).kits().names();
+		Collection<String> names = kitNames(context.getSource().getServer());
 		show(context.getSource(), names.isEmpty() ? "There are no kits yet. Make one from what you carry with " + command("/kit create <name>") : title("Kits: ") + Paint.names(names));
 		return names.size();
 	}
 
 	private static int giveKit(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		int given = give(context, someone(context, "who"));
-		reply(context.getSource(), "Gave kit " + name(text(context, "kit")) + " to " + given + (given == 1 ? " player" : " players"));
+		String kit = text(context, "kit");
+		int given = give(context.getSource(), kit, someone(context, "who"));
+		reply(context.getSource(), gave(kit, given));
 		return given;
 	}
 
-	/** Gives the kit of the argument. Bots in combat mode auto choose by the items how to fight. */
-	static int give(final CommandContext<CommandSourceStack> context, final Collection<? extends Entity> receivers) throws CommandSyntaxException {
-		Kit kit = kit(context);
+	static String gave(final String kit, final int given) {
+		return "Gave kit " + name(kit) + " to " + given + (given == 1 ? " player" : " players");
+	}
+
+	/** Bots in combat mode auto choose by the items how to fight. */
+	static int give(final CommandSourceStack source, final String name, final Collection<? extends Entity> receivers) throws CommandSyntaxException {
+		Kit kit = kit(source, name);
 		int given = 0;
 		for (Entity entity : receivers) {
 			if (entity instanceof ServerPlayer player) {
 				kit.giveTo(player);
 				given++;
 				if (entity instanceof BotBody body) {
-					bots(context).of(body).onItemsChanged();
+					ApexBots.of(source.getServer()).manager().of(body).onItemsChanged();
 				}
 			}
 		}
@@ -125,8 +186,12 @@ public final class KitCommand {
 	}
 
 	private static int equipKit(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		kit(context).giveTo(context.getSource().getPlayerOrException());
-		reply(context.getSource(), "Equipped kit " + name(text(context, "kit")));
+		reply(context.getSource(), equip(context.getSource(), text(context, "kit")));
 		return 1;
+	}
+
+	static String equip(final CommandSourceStack source, final String name) throws CommandSyntaxException {
+		kit(source, name).giveTo(source.getPlayerOrException());
+		return "Equipped kit " + name(name);
 	}
 }

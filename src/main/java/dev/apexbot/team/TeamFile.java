@@ -8,18 +8,22 @@ import dev.apexbot.config.JsonFile;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
 import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.TeamColor;
 
 /**
  * Remembers who is in which team, whether they are online or not: {@code {"pb_reds": {"members": ["Steve", "Bot1"]}}}, and
- * {@code "friendly_fire"} and {@code "difficulty"} for teams that have their own setting. Vanilla saves
+ * {@code "friendly_fire"}, {@code "difficulty"}, {@code "gamerules"} and {@code "color"} for teams that have their own. Vanilla saves
  * teams too, but only every few minutes, so after a crash this file is ahead of it.
  */
 public final class TeamFile {
 	private static final String MEMBERS = "members";
 	private static final String FRIENDLY_FIRE = "friendly_fire";
 	private static final String DIFFICULTY = "difficulty";
+	private static final String GAMERULES = "gamerules";
+	private static final String COLOR = "color";
 
 	private final BotTeams teams;
 	private final Function<String, Collection<String>> realNames;
@@ -64,6 +68,14 @@ public final class TeamFile {
 				if (saved.get(DIFFICULTY) instanceof JsonPrimitive difficulty) {
 					this.teams.setDifficulty(team, difficulty.getAsString());
 				}
+
+				if (saved.get(COLOR) instanceof JsonPrimitive color && TeamColor.CODEC.byName(color.getAsString()) instanceof TeamColor known) {
+					team.setColor(Optional.of(known));
+				}
+
+				if (saved.get(GAMERULES) instanceof JsonObject rules) {
+					this.teams.rules(team).read(rules);
+				}
 			}
 		});
 		this.saved = this.toJson();
@@ -96,6 +108,12 @@ public final class TeamFile {
 			String difficulty = this.teams.difficulty(team);
 			if (difficulty != null) {
 				saved.addProperty(DIFFICULTY, difficulty);
+			}
+
+			team.getColor().ifPresent(color -> saved.addProperty(COLOR, color.getSerializedName()));
+			JsonObject rules = this.teams.rules(team).toJson();
+			if (!rules.isEmpty()) {
+				saved.add(GAMERULES, rules);
 			}
 
 			json.add(team.getName(), saved);

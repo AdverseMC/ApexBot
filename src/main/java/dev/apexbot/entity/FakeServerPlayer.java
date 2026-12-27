@@ -34,6 +34,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PositionMoveRotation;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -53,6 +54,7 @@ import net.minecraft.world.item.component.PiercingWeapon;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -76,6 +78,8 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 	private static final double SPRINT_HIT_SLOWDOWN = 0.6;
 	private static final double SPRINT_SPEED = 1.0 + 0.3F;
 	private static final int USE_DELAY = 4;
+	/** Vanilla's number for whoever touches somebody during a spin. */
+	private static final double SPIN_BOUNCE = -0.2;
 	private static final double MOUNT_DISTANCE = 3.0;
 
 	/** The client's velocity, or while {@link #simulating}, the server's. */
@@ -85,6 +89,8 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 	/** {@link #tickServerMovement} is running. */
 	private boolean simulatingServer;
 	private Vec3 lastMove = Vec3.ZERO;
+	/** The server has already noticed that a spinning trident touched somebody, the "client" has not. */
+	private boolean bouncing;
 	/** Kept between {@link #startActingAsClient} and {@link #stopActingAsClient}. */
 	private double serverFallDistance;
 
@@ -164,6 +170,11 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 			this.yo = this.getY();
 			this.zo = this.getZ();
 			this.doTick();
+			if (this.bouncing) {
+				this.bouncing = false;
+				this.setDeltaMovement(this.getDeltaMovement().scale(SPIN_BOUNCE));
+			}
+
 			if (this.isFallFlying()) {
 				this.lastGlideDirection = this.getLookAngle();
 			}
@@ -180,6 +191,20 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 		this.reportSprinting();
 		this.lastMove = this.position().subtract(start);
 		this.afterMove(this.lastMove, serverOnGround);
+		this.touchOnServer();
+	}
+
+	/**
+	 * The server moves a player who spins with Riptide on by itself, so it is one tick ahead of the client when they touch somebody. That is why there is time
+	 * for a smash with a mace before they land.
+	 */
+	private void touchOnServer() {
+		if (this.isAutoSpinAttack()) {
+			AABB box = this.getBoundingBox();
+			Vec3 way = collideBoundingBox(this, this.getDeltaMovement(), box, this.level(), List.of());
+			this.checkAutoSpinAttack(box, box.move(way));
+			this.bouncing = !this.isAutoSpinAttack();
+		}
 	}
 
 	// ---- Mouse and hotbar, the counterpart of Minecraft.handleKeybinds ----
@@ -205,7 +230,7 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 		if (this.isUsingItem()) {
 			// A client ignores clicks while an item is in use. They are kept for the next tick, like a player clicking again.
 			if (!this.useHeld) {
-				this.releaseUsingItem();
+				this.letGo();
 			}
 
 			return;
@@ -227,6 +252,24 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 
 		if (this.attackHeld || this.digging != null) {
 			this.dig();
+		}
+	}
+
+	/** Right after take-off, they may touch somebody before the server has moved them on. Both sides bounce then. */
+	@Override
+	protected void doAutoAttackOnTouch(final LivingEntity entity) {
+		super.doAutoAttackOnTouch(entity);
+		if (this.simulating) {
+			this.otherVelocity = this.otherVelocity.scale(SPIN_BOUNCE);
+		}
+	}
+
+	/** A trident with Riptide pushes players on both sides, and what they really move with is their own client's half. */
+	private void letGo() {
+		Vec3 before = this.getDeltaMovement();
+		this.releaseUsingItem();
+		if (this.isAutoSpinAttack()) {
+			this.otherVelocity = this.otherVelocity.add(this.getDeltaMovement().subtract(before));
 		}
 	}
 

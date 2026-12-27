@@ -17,27 +17,31 @@ import org.jspecify.annotations.Nullable;
 
 /** {@code /apexbot mass_spawn} and {@code /apexbot team mass_spawn}. */
 final class MassSpawnCommand {
-	private static final int MAX = 1000;
-
 	private MassSpawnCommand() {
 	}
 
 	static RequiredArgumentBuilder<CommandSourceStack, Integer> count() {
-		return Commands.argument("number_of_bots", Arguments.wholeNumber(1, MAX));
+		return Commands.argument("number_of_bots", Arguments.wholeNumber(1, MassSpawner.MAX_COUNT));
 	}
 
 	static int spawn(final CommandContext<CommandSourceStack> context, final @Nullable PlayerTeam team) {
-		CommandSourceStack source = context.getSource();
-		ApexBots mod = mod(context);
 		int count = context.getArgument("number_of_bots", Integer.class);
+		spawn(context.getSource(), count, team);
+		return count;
+	}
+
+	/** @return what it has told the player already */
+	static String spawn(final CommandSourceStack source, final int count, final @Nullable PlayerTeam team) {
+		ApexBots mod = ApexBots.of(source.getServer());
 		String where = team == null ? "" : " in team " + name(BotTeams.displayName(team));
-		reply(source, "Spawning " + bots(count) + where);
+		String text = "Spawning " + bots(count) + where;
+		reply(source, text);
 		mod.massSpawner().spawn(
 			count, source.getLevel(), source.getPosition(), source.getRotation().y, accounts(mod),
 			bot -> {
-				// It may have been deleted since
-				if (team != null && mod.teams().get(BotTeams.displayName(team)) == team) {
-					TeamCommand.join(mod, team, bot.player());
+				// It may have been renamed or deleted since
+				if (team != null && mod.teams().current(team) instanceof PlayerTeam now) {
+					TeamActions.join(mod, now, bot.player());
 				}
 			},
 			result -> {
@@ -47,7 +51,7 @@ final class MassSpawnCommand {
 				reply(source, "Spawned " + bots(result.spawned()) + where + note(skins));
 			}
 		);
-		return count;
+		return text;
 	}
 
 	/** Null if the server should not ask Mojang. */

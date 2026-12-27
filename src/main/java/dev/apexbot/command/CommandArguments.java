@@ -95,8 +95,11 @@ final class CommandArguments {
 	}
 
 	static List<Entity> someone(final CommandContext<CommandSourceStack> context, final String argument) throws CommandSyntaxException {
-		CommandSourceStack source = context.getSource();
-		return PlayerList.resolve(source, PlayerList.split(text(context, argument)), source.getServer().getPlayerList().getPlayers());
+		return someone(context.getSource(), text(context, argument));
+	}
+
+	static List<Entity> someone(final CommandSourceStack source, final String who) throws CommandSyntaxException {
+		return PlayerList.resolve(source, PlayerList.split(who), source.getServer().getPlayerList().getPlayers());
 	}
 
 	/**
@@ -115,11 +118,12 @@ final class CommandArguments {
 
 	static List<ApexBot> someBots(final CommandContext<CommandSourceStack> context, final List<String> words) throws CommandSyntaxException {
 		List<ServerPlayer> everyBot = bots(context).all().stream().map(bot -> bot.body().player()).toList();
-		return onlyBots(context, PlayerList.resolve(context.getSource(), words, everyBot));
+		return onlyBots(context.getSource(), PlayerList.resolve(context.getSource(), words, everyBot));
 	}
 
-	static List<ApexBot> onlyBots(final CommandContext<CommandSourceStack> context, final List<Entity> entities) throws CommandSyntaxException {
-		List<ApexBot> result = entities.stream().filter(BotBody.class::isInstance).map(entity -> bots(context).of((BotBody)entity)).toList();
+	static List<ApexBot> onlyBots(final CommandSourceStack source, final List<Entity> entities) throws CommandSyntaxException {
+		BotManager manager = ApexBots.of(source.getServer()).manager();
+		List<ApexBot> result = entities.stream().filter(BotBody.class::isInstance).map(entity -> manager.of((BotBody)entity)).toList();
 		if (result.isEmpty()) {
 			throw error("None of those is a bot");
 		}

@@ -15,6 +15,7 @@
 			"dev.apexbot.FakePlayersMod"
 		],
 		"client": [
+			"dev.apexbot.gui.MainMenu",
 			"dev.apexbot.gui.ServerConfig",
 			"dev.apexbot.gui.TitleSplash"
 		],

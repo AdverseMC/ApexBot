@@ -1,5 +1,6 @@
 package dev.apexbot.command;
 
+import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
@@ -35,6 +36,12 @@ final class CommandText {
 	/** Reports something that was done. For the colors of single words, see {@link Paint}. */
 	static void reply(final CommandSourceStack source, final String message) {
 		source.sendSuccess(() -> Paint.text(message, Paint.DONE), true);
+	}
+
+	/** @return what the command returns */
+	static int report(final CommandContext<CommandSourceStack> context, final Done done) {
+		reply(context.getSource(), done.text());
+		return done.count();
 	}
 
 	static CompletableFuture<Suggestions> suggest(final Collection<String> options, final SuggestionsBuilder builder) {

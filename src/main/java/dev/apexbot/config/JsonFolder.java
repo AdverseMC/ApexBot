@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -60,8 +61,23 @@ public abstract class JsonFolder<T> {
 	}
 
 	/** As the file is called, whichever case was typed. */
-	private String realName(final String name) {
+	protected final String realName(final String name) {
 		return this.names().stream().filter(name::equalsIgnoreCase).findFirst().orElse(name);
+	}
+
+	/** Different after every change of its file. @param name one of {@link #names()} */
+	protected final String stamp(final String name) {
+		return JsonFile.stamp(this.folder.resolve(name + ENDING));
+	}
+
+	/** Whether it is in memory, or was not worth keeping there. */
+	protected final boolean isLoaded(final String name) {
+		return this.known.containsKey(name);
+	}
+
+	/** The next {@link #get} reads it again. */
+	protected final void unload(final String name) {
+		this.known.remove(name);
 	}
 
 	public boolean contains(final String name) {
@@ -103,6 +119,24 @@ public abstract class JsonFolder<T> {
 		entry.content = content;
 		entry.problem = null;
 		return saved;
+	}
+
+	/** Never onto another one. @return false if this did not work */
+	public boolean rename(final String name, final String newName) {
+		if (!name.equalsIgnoreCase(newName) && this.contains(newName)) {
+			return false;
+		}
+
+		try {
+			// Any other way, Windows does nothing if only capital letters change
+			Files.move(this.folder.resolve(this.realName(name) + ENDING), this.folder.resolve(newName + ENDING), StandardCopyOption.ATOMIC_MOVE);
+			this.known.remove(name);
+			this.known.remove(newName);
+			return true;
+		} catch (IOException e) {
+			LOGGER.error("Could not rename {} in {} to {}", name, this.folder, newName, e);
+			return false;
+		}
 	}
 
 	/** @return false if this did not work */

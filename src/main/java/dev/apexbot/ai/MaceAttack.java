@@ -83,7 +83,7 @@ final class MaceAttack {
 	private long waitingSince = -1L;
 	private long rocketAt;
 	private long smashAt = -1000L;
-	private boolean fallBroken;
+	private final SoftLanding softLanding;
 	/** The last hit threw the bot up, and it may fly back down. */
 	private boolean mayFlyAgain;
 	private boolean flyingAgain;
@@ -101,6 +101,7 @@ final class MaceAttack {
 
 	MaceAttack(final ApexBot bot, final Buffs buffs, final Pearls pearls) {
 		this.bot = bot;
+		this.softLanding = new SoftLanding(bot);
 		this.buffs = buffs;
 		this.pearls = pearls;
 	}
@@ -170,7 +171,7 @@ final class MaceAttack {
 			return false;
 		}
 
-		this.fallBroken = false;
+		this.softLanding.reset();
 		this.mayFlyAgain = false;
 		this.flyingAgain = false;
 		this.stunned = false;
@@ -292,7 +293,7 @@ final class MaceAttack {
 		} else if (this.age() >= ESCAPE_THROW) {
 			this.escaped = this.pearls.canThrow() && this.pearls.retreatInTheAir(this.middleOfEnemies());
 			if (!this.escaped) {
-				this.fallBroken = false;
+				this.softLanding.reset();
 				this.go(Phase.FALL);
 			}
 		}
@@ -406,7 +407,7 @@ final class MaceAttack {
 				this.pressJump();
 				this.go(Phase.REOPEN);
 			} else {
-				this.breakFall();
+				this.softLanding.tick();
 			}
 
 			return;
@@ -463,7 +464,7 @@ final class MaceAttack {
 				this.smash();
 			}
 		} else if (!onCourse) {
-			this.breakFall();
+			this.softLanding.tick();
 		}
 	}
 
@@ -471,7 +472,7 @@ final class MaceAttack {
 	private void landBeside(final LivingEntity target, final Vec3 velocity) {
 		this.bot.lookAt(target.position().add(0.0, 0.9, 0.0));
 		this.steer(target, target.position().add(this.bot.awayFrom(target).scale(LANDING_DISTANCE)), velocity);
-		this.breakFall();
+		this.softLanding.tick();
 	}
 
 	/**
@@ -533,7 +534,7 @@ final class MaceAttack {
 		this.smashAt = this.bot.now();
 		this.hits++;
 		this.phaseSince = this.bot.now();
-		this.fallBroken = false;
+		this.softLanding.reset();
 		this.mayFlyAgain = this.bot.tuning().maceRekite;
 		this.flyingAgain = false;
 	}
@@ -604,28 +605,6 @@ final class MaceAttack {
 
 	private static int direction(final double distance) {
 		return distance > 0.3 ? 1 : distance < -0.3 ? -1 : 0;
-	}
-
-	/** Going to miss: a wind charge at the ground softens the landing. */
-	private void breakFall() {
-		double fallSpeed = -this.bot.player().getKnownMovement().y;
-		if (this.fallBroken || fallSpeed < 0.6 || this.bot.player().fallDistance <= 5.0 || this.bot.player().isFallFlying()) {
-			return;
-		}
-
-		Vec3 pos = this.bot.position();
-		int depth = Math.max(4, Mth.ceil(fallSpeed * 2.5));
-		for (int i = 1; i <= depth; i++) {
-			if (this.bot.terrain().isSolid(pos.x, pos.y - i, pos.z)) {
-				if (this.bot.fetch(Hotbar.WIND_CHARGE, BotItems.WIND_CHARGE)) {
-					this.fallBroken = true;
-					this.bot.lookDown();
-					this.bot.useSlot(Hotbar.WIND_CHARGE);
-				}
-
-				return;
-			}
-		}
 	}
 
 	// ---- Keys and items ----

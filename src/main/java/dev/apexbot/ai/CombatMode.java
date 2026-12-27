@@ -9,8 +9,8 @@ import org.jspecify.annotations.Nullable;
 
 /** The styles of fighting. To add one, give it a {@link Brain} here numbers in {@code profiles.json}, and what it needs in {@link Arsenal}. */
 public enum CombatMode {
-	SWORD(bot -> new MeleeBrain(bot, true, false, new Sorter(bot, Sorter.Layout.MELEE))),
-	DIAMOND_SMP(bot -> new MeleeBrain(bot, true, true, new Sorter(bot, Sorter.Layout.MELEE))),
+	SWORD(bot -> new MeleeBrain(bot, true, false, false, new Sorter(bot, Sorter.Layout.MELEE))),
+	DIAMOND_SMP(bot -> new MeleeBrain(bot, true, true, true, new Sorter(bot, Sorter.Layout.MELEE))),
 	MACE(MaceBrain::new),
 	CPVP(CrystalBrain::new),
 	TNT_MINECART(MinecartBrain::new);

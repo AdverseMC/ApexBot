@@ -1,6 +1,7 @@
 package dev.apexbot.command;
 
 import static dev.apexbot.command.CommandArguments.bots;
+import static dev.apexbot.command.CommandArguments.mod;
 import static dev.apexbot.command.CommandArguments.text;
 import static dev.apexbot.command.CommandArguments.word;
 import static dev.apexbot.command.CommandText.show;
@@ -70,12 +71,18 @@ final class StatusCommand {
 			report.topic("Targets").add(describe(player, List.copyOf(bot.targets())));
 			report.topic("Gamerules");
 			for (Gamerule rule : Gamerule.ofBots()) {
-				report.line(name(rule.id()) + " = " + GameruleCommand.describe(bot.rules().get(rule)) + (bot.rules().isSet(rule) ? note(" (this bot)") : ""));
+				report.line(name(rule.id()) + " = " + GameruleCommand.describe(bot.rules().get(rule)) + note(origin(mod(context), bot, rule)));
 			}
 		}
 
 		show(context.getSource(), report.text());
 		return 1;
+	}
+
+	/** Nothing if it is the same for all bots. */
+	private static String origin(final ApexBots mod, final ApexBot bot, final Gamerule rule) {
+		String origin = GameruleScope.of(mod, bot).origin(rule);
+		return bot.rules().isSet(rule) ? " (this bot)" : origin.startsWith("team ") ? " (" + origin + ")" : "";
 	}
 
 	private static String describe(final ServerPlayer player, final List<UUID> targets) {
