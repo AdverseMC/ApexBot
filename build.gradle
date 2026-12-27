@@ -5,6 +5,8 @@ plugins {
 // The few things that differ between Minecraft versions, see src/mc*
 def minecraftSeries = project.minecraft_version.split(/\./)[0..1].join('.')
 sourceSets.main.java.srcDir "src/mc${minecraftSeries == '26.3' ? '26.3' : '26.4'}/java"
+// A folder of its own for the jars of each mod version
+base.libsDirectory = layout.buildDirectory.dir("libs/${project.version}")
 version = "${project.version}+mc${project.minecraft_version}"
 // Only for the configure button in Mod Menu. The mod works without it
 def modMenu = "com.terraformersmc:modmenu:${minecraftSeries == '26.3' ? '21.0.3' : '22.0.0-rc.3'}"

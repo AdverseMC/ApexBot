@@ -20,7 +20,7 @@ gradlew assemble
 gradlew assemble -Pminecraft_version=26.4.1 -Pfabric_api_version=0.170.0+26.4.1
 ```
 
-They end up in `build/libs` as `apexbot-0.1.0+mc<version>.jar`.
+They end up in `build/libs/<mod version>` as `apexbot-<mod version>+mc<version>.jar`.
 
 The mod comes without kits. Put on what a bot should have, then:
 
