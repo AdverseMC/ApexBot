@@ -99,7 +99,7 @@ enum MenuSize {
 		}
 
 		Screen screen = Minecraft.getInstance().gui.screen();
-		if (!(screen instanceof SlidingScreen || screen instanceof ConfigScreen || screen instanceof ConfirmScreen || screen instanceof AlertScreen)) {
+		if (!(screen instanceof SlidingScreen || screen instanceof ConfirmScreen || screen instanceof AlertScreen)) {
 			end();
 		} else if (Minecraft.getInstance().getWindow().getGuiScale() != chosen.scale()) {
 			resizeScreen();

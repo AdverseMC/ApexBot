@@ -3,8 +3,6 @@ package dev.apexbot.command;
 import static dev.apexbot.command.CommandArguments.mod;
 import static dev.apexbot.command.CommandArguments.text;
 import static dev.apexbot.command.CommandArguments.word;
-import static dev.apexbot.command.CommandText.error;
-import static dev.apexbot.command.CommandText.reply;
 import static dev.apexbot.command.CommandText.report;
 import static dev.apexbot.command.CommandText.show;
 import static dev.apexbot.text.Paint.command;
@@ -31,7 +29,6 @@ import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Rotation;
 
@@ -90,18 +87,7 @@ final class BuildCommand {
 	}
 
 	private static int setTool(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		Item item = ResourceArgument.getResource(context, "item", Registries.ITEM).value();
-		if (item == Items.AIR) {
-			throw error("Every click with an empty hand would select something. Choose an item");
-		}
-
-		Selections selections = mod(context).selections();
-		if (!selections.setTool(item)) {
-			throw error("The item could not be saved. The server log says why");
-		}
-
-		reply(context.getSource(), "Now select what to save with " + name(new ItemStack(item).getHoverName().getString()));
-		return 1;
+		return report(context, BuildActions.setTool(context.getSource(), ResourceArgument.getResource(context, "item", Registries.ITEM).value()));
 	}
 
 	private static int list(final CommandContext<CommandSourceStack> context) {

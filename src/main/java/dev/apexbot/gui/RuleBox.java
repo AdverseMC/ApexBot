@@ -48,7 +48,7 @@ final class RuleBox extends DrawnButton {
 		this.changing = changing;
 		this.name = Minecraft.getInstance().font.split(Component.literal(rule.label()), WIDTH - 4);
 		this.wheel = rule.canBeAutomatic()
-			? new ScrollWheel(rule.label(), VALUES.stream().map(RuleBox::text).toList(), "", false, WIDTH - 4, HEIGHT - NAME_HEIGHT - 4, 22, 1.0F, value -> this.change(VALUES.get(value))) : null;
+			? new ScrollWheel(rule.label(), VALUES.stream().map(RuleBox::text).toList(), false, WIDTH - 4, HEIGHT - NAME_HEIGHT - 4, 22, 1.0F, value -> this.change(VALUES.get(value))) : null;
 		this.setOverrideRenderHighlightedSprite(this::isLit);
 		this.state = state;
 		this.knob.jump(isOn(state) ? 1.0 : 0.0);

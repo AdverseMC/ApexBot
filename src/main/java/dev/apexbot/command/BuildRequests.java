@@ -25,13 +25,16 @@ import dev.apexbot.network.BuildPackets.Progress;
 import dev.apexbot.network.BuildPackets.Site;
 import dev.apexbot.network.BuildPackets.Sites;
 import dev.apexbot.network.BuildPackets.Start;
+import dev.apexbot.network.BuildPackets.Tool;
 import dev.apexbot.text.Paint;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -55,6 +58,7 @@ public final class BuildRequests {
 			return switch (ask.action()) {
 				case LIST -> new BuildList(Optional.of(refusal), List.of(), "", "");
 				case PLACE, PLACE_LATER -> new Placing("");
+				case TOOL, SET_TOOL -> new Tool(Optional.of(refusal), "");
 				default -> new Answer(false, refusal);
 			};
 		}
@@ -81,6 +85,12 @@ public final class BuildRequests {
 					yield sites(source, ask.build());
 				}
 				case PLACE_LATER -> placeLater(player);
+				case TOOL -> tool(source);
+				case SET_TOOL -> {
+					KitCommand.checkItem(ask.detail());
+					CommandText.reply(source, BuildActions.setTool(source, BuiltInRegistries.ITEM.getValue(Identifier.parse(ask.detail()))).text());
+					yield tool(source);
+				}
 				default -> done(source, carryOut(source, ask));
 			};
 		} catch (CommandSyntaxException e) {
@@ -186,6 +196,10 @@ public final class BuildRequests {
 			String dimension = site.level() == source.getLevel() ? "" : " in " + site.level().dimension().identifier().getPath();
 			return new Site(site.id(), site.center().toShortString() + dimension, progress(all, site), site.isClearingUp());
 		}).toList());
+	}
+
+	private static Tool tool(final CommandSourceStack source) {
+		return new Tool(Optional.empty(), BuiltInRegistries.ITEM.getKey(ApexBots.of(source.getServer()).selections().tool()).toString());
 	}
 
 	private static BuildSite site(final CommandSourceStack source, final int id) throws CommandSyntaxException {

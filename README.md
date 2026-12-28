@@ -1,7 +1,7 @@
 # ApexBot for Fabric
 
 PvP bots with real player physics, tested on Minecraft 26.3 and 26.4.1. The mod runs on the server; players don't
-need it installed. The only dependency is Fabric API; with the mod in your own game too, there is a [menu](#the-menu), and with Mod Menu a [settings screen](#the-settings-screen). There is one small mixin, which leaves bots out when
+need it installed. The only dependency is Fabric API; with the mod in your own game too, there is a [menu](#the-menu), and with Mod Menu its [settings](#the-settings). There is one small mixin, which leaves bots out when
 Minecraft checks whether the server is full, and a class tweaker of a few lines, which opens what `/nick` needs and what makes large crowds cheap.
 
 Bots fight in five modes: sword, diamond SMP, mace, crystal and TNT minecart. They choose by
@@ -43,7 +43,7 @@ The mod comes without kits. Put on what a bot should have, then:
 | `/apexbot stats <bot>` | State, difficulty, mode, team, health, position, targets, gamerules |
 | `/apexbot debug <bot>` | What goes on inside a bot: target, keys, route, cooldowns, every behaviour, items |
 | `/apexbot debug` | How many bots do what, and how much server time the AI takes |
-| `/apexbot config` | Opens the [settings screen](#the-settings-screen) for the server's settings. Needs the mod in your own game too |
+| `/apexbot config` | Opens the [settings screen](#the-settings) for the server's settings. Needs the mod in your own game too |
 | `/apexbot config show <setting>`, `config reload` | Explains a setting and shows its value everywhere; reads `config.json` again |
 | `/apexbot team create\|delete\|add\|remove\|list` | Teammates never target each other, and avenge each other. Whether they can hurt each other: `friendly_fire` below. The [menu](#the-menu) can do the same |
 | `/apexbot team rename <team> <new_name>` | Members, settings, score and a running fight stay. Bots that are still being spawned for the team join it too |
@@ -107,8 +107,8 @@ Build something, save it, and have any number of bots build it again together so
 
 | Command | What it does |
 | --- | --- |
-| Wooden axe or stick | Left-click one corner of what you have built, right-click the opposite one. White dots show the selection. Operators only. While sneaking, both work as usual |
-| `/bot build tool_item set <item>` | Select with this item instead. Applies to everyone and stays that way. Tab offers every item in the game |
+| Golden axe | Left-click one corner of what you have built, right-click the opposite one. White dots show the selection. Operators only. While sneaking, it works as usual |
+| `/bot build tool_item set <item>` | Select with this item instead. Applies to everyone and stays that way. The [menu](#the-menu) can do the same, under Settings, Customize. Tab offers every item in the game |
 | `/bot build save <name>` | Saves the blocks in the selection, each by its distance from the center. A build of the same name is replaced |
 | `/bot build start <build> <x y z> <creative\|survival> <number_of_bots> [90\|180\|270]` | Spawns that many bots next to the place, and they build it around that position, turned clockwise by that many degrees if you add them. Tab offers the block you look at, `~ ~ ~` is where you stand. The same command again sends more bots to help |
 | `/bot build stop <build>` | The bots that are building it leave, everywhere. What they have built stays, scaffolding too |
@@ -181,14 +181,13 @@ bots still fight sensibly. What always has to be the same, such as the time to e
 
 ### The menu
 
-Press **B** in a world. The key is in Minecraft's controls, under ApexBot. At the top are the categories.
+Press **B** in a world. The key is in Minecraft's controls, under ApexBot. At the top are the categories, with Home in the middle.
 
 Home:
 
 - **What is new** in the version you have. If there is a newer one, what is new in it comes first, and **Download** opens its page.
 - **Updates:** the first time you open the menu after starting the game, the mod asks GitHub for its list of releases. It sends nothing about you, and never downloads anything itself. Betas, and versions without a jar for your Minecraft version, do not count.
-- **Size** makes the menu smaller or bigger than the rest of the game, by one step of Minecraft's GUI scale, which itself stays as it is. While the menu is open, what is behind it has the same size. It only offers what your window has room for.
-- **Settings** opens [the settings screen](#the-settings-screen). On a server, operators get the settings of the server, as with `/apexbot config`.
+- **Settings** opens [the settings](#the-settings). On a server, operators get those of the server, as with `/apexbot config`.
 
 Kits:
 
@@ -199,15 +198,15 @@ Kits:
 Gamerules:
 
 - **For:** says whose rules these are: all bots, a team or a single bot. Click it for a list, and type to search it.
-- **Click a rule** to change it, at once. Behind the value is where it comes from if it was not set here, such as `OFF (team reds)`. Point at a rule for an explanation.
-- **Reset** makes a bot follow its team again, a team follow all bots, and for all bots it goes back to the default. **Reset all** does that with every rule shown.
+- **Click a rule** to turn it on or off, at once. Green is on. Combos can also be automatic: turn the mouse wheel over it, or click the value beside the one in the middle. Point at a rule for an explanation, and for where its value comes from, such as `like team reds`.
+- **Reset all** makes a bot follow its team again, a team follow all bots, and for all bots everything goes back to the default. It asks first.
 
 Difficulties:
 
 - **For:** works as for the gamerules.
-- **Click a difficulty** to choose it, at once. The others turn gray, and can still be clicked. If the bots do not all have the same one, none is gray, and a line below says how many have which.
+- **Turn the mouse wheel** to choose a difficulty, at once. Clicking the one above or below does the same, and so do the arrow keys. If the bots do not all have the same one, it says `Mixed`, and how many have which.
 - For all bots, it also counts for those in teams and those spawned later. For a team, also for bots that join it later. Whatever was chosen last counts.
-- What a difficulty means can be changed on [the settings screen](#the-settings-screen).
+- What a difficulty means can be changed in the [bot config](#the-settings).
 
 Teams:
 
@@ -225,7 +224,7 @@ Moves:
 
 Builds:
 
-- **Save a build** saves what you have selected with the wooden axe or stick, and asks for a name.
+- **Save a build** saves what you have selected with the golden axe, and asks for a name.
 - **Point at a build** to see its size and number of blocks. Its icon is the block it has most of, unless you choose another. While bots are building it, a bar shows how far they are, in all places together, and is brought up to date every second.
 - **Click a build** to have it built, or to see the materials it takes. **Build...** asks where, with how many bots, in which mode and how far it is turned. **Show in the world** closes the menu, and white dots show the room it takes on top of the block you look at, up to 100 blocks away. **B** builds it there, and sneaking with **B** goes back to the menu with that place filled in. Only you see the dots.
 - **In progress...** is there while it is being built, with a bar for each place. You can send more bots there, or stop those that are building. Building it again in the same place carries on with what is missing.
@@ -233,20 +232,28 @@ Builds:
 
 Except for Home, the menu does the same as `/kit`, `/apexbot gamerule`, `/apexbot difficulty`, `/apexbot team`, `/apexbot move` and `/bot build`, so only operators can use it, and everything it shows is kept on the server. On a server, both sides need the same version of the mod.
 
-### The settings screen
+### The settings
 
-With [Mod Menu](https://modrinth.com/mod/modmenu) installed: Mods, ApexBot, and the configure button at the top right.
+With [Mod Menu](https://modrinth.com/mod/modmenu) installed: Mods, ApexBot, and the configure button at the top right. Or without it, in the [menu](#the-menu): Home, Settings.
+
+- **ApexBot: Enabled** (green) or **ApexBot: Disabled** (red) says whether the mod is on. Click it to turn the whole mod off or on again, at once, also in an open world. There, it asks first. While it is off, there are no bots and none of its commands, for example to
+  try out `apexbot.sc` from the `carpet-script` folder, which has an `/apexbot` command too. Bots, teams and settings are kept, and come back. If the script did not load because the mod was on, use
+  `/script load apexbot` afterwards, and `/script unload apexbot` before you turn the mod on again.
+  On a server, it can only be turned on again with `"enabled": true` under `server` in `config.json` and `/reload`.
+- **Customize** is about the menu itself:
+  - **Size** makes it smaller or bigger than the rest of the game, by one step of Minecraft's GUI scale, which itself stays as it is. While the menu is open, what is behind it has the same size. It only offers what your window has room for.
+  - **Animations** can be turned off. Then everything changes at once.
+  - **Tool** is the item to select builds with. Click it to choose out of every item in the game. It is kept on the server, and the same for every operator.
+- **Bot config** changes how bots fight. It edits `config.json`.
+
+In the bot config:
 
 - **Mode** chooses which settings you see. `Global` has those that matter in every combat mode, such as attack speed, eating and retreating, and the ones for the server. A combat mode has only what is special about it: `Crystal speed` for crystals, `Elytra mace speed` for mace. `All` shows everything.
 - **Difficulty** chooses whose values you change: those of all bots, or only of one difficulty. A value for one mode and difficulty wins over one for all. `Mixed` means that the
   value now differs between them; setting one there makes it the same for all that have no value of their own.
 - **Sliders** have a box next to them to type a number. What is not allowed, such as -1 or a speed above 100, turns red and cannot be saved. Only the settings for the server as a whole also take higher numbers than their sliders, in red as a warning. With the slider selected, the arrow keys move it in single steps.
-- **ApexBot: Enabled** (green) or **ApexBot: Disabled** (red) says whether the mod is on. Click it to turn the whole mod off or on again when you save, also in an open world. While it is off, there are no bots and none of its commands, for example to
-  try out `apexbot.sc` from the `carpet-script` folder, which has an `/apexbot` command too. Bots, teams and settings are kept, and come back. If the script did not load because the mod was on, use
-  `/script load apexbot` afterwards, and `/script unload apexbot` before you turn the mod on again.
-  Without Mod Menu, and on a server, turn it on again with `"enabled": true` under `server` in `config.json` and `/reload`.
 - **Hover** over a setting to see what it does, what higher and lower values change, and the default. For `Mixed` ones, a warning comes first.
-- **Reset** puts one setting back, **Reset all** everything, for all modes and difficulties. Nothing is written before **Save**, which leaves the screen open. In an open world, bots use the new values at once.
+- **Reset** puts one setting back, **Reset all** everything, for all modes and difficulties. The mod stays on or off. Nothing is written before **Save**, which leaves the screen open. In an open world, bots use the new values at once.
 
 From Mod Menu, it edits the `config.json` on your own computer, for your own worlds.
 
@@ -292,7 +299,8 @@ Without the mod in your game, edit the file on the server and run `/apexbot conf
 | `config/apexbot/known_accounts.json` | Names and skins of random accounts from earlier crowds, so that the next one needs fewer answers from Mojang. Can be deleted |
 | `config/apexbot/moves/<name>.json`, `builds/<name>.json` | Moves you have recorded and builds you have saved, for all worlds. The files can be copied to others, and replaced while the server runs |
 | `config/apexbot/move_icons.json`, `build_icons.json` | The icons chosen for moves and builds in the menu |
-| `config/apexbot/menu.json` | The size of the menu, only on your own computer |
+| `config/apexbot/build_tool.json` | The item to select builds with, for all worlds |
+| `config/apexbot/menu.json` | The size of the menu, and whether it is animated. Only on your own computer |
 | `config/apexbot/build_list.json` | Size, number of blocks and most common block of every build, so that the menu does not have to read them all. Can be deleted |
 | `<world>/apexbot/teams.json` | Members of each team, online or not, and its own `friendly_fire`, `difficulty`, `gamerules` and `color` |
 | `<world>/apexbot/bots.json` | Gamerules and difficulty for all bots, and for each bot: whether it has a brain, own difficulty, combat mode, own gamerules, moves it was taught, position, skin, nickname. Also whether the health display is on |
@@ -323,7 +331,7 @@ A file that is damaged is copied to `<name>.broken-<time>` before anything repla
 | `health` | The health below names, with vanilla's scoreboard | Minecraft types only |
 | `spawn` | Crowds: random names, places to stand, and spawning a few bots per tick | `ai`, `api`, `network` |
 | `mixin` | Leaves bots out of the player limit | `api` |
-| `gui` | The settings screen, made only of Minecraft's own widgets so that resource packs apply to it. `ConfigEditor` in `config` does the work. Opened by Mod Menu, or by `ServerConfig` when a server sends its settings. `MainMenu` has the key of the menu, `MainScreen` its categories, each of which is a `Page`. A `BoxesPage` shows things as boxes, and what they open are `MenuScreen`s, such as `AskScreen` for something to type, `ChooseWhoScreen` for players, `TickListScreen` for ticks that count at once `TextScreen` for something to read (`TextList`, also used for the changelog, which `ChangelogText` turns into text) and `IconScreen` for icons. `ProgressBar` is the game's own bar for bosses. `RecordingScreen` is what the key opens while a move is recorded. `SearchDropdown` is a search box with a list below, for any page, and `WhoseBar` is the one with all bots, teams and single bots. The names, groups and explanations of the gamerules are in `Gamerule`. `MenuSize` changes the scale while the menu is open. Never loaded on a server | `config`, `update`, `kit`, `team`, `teach`, `spawn`, `network`, `ApexBots` |
+| `gui` | The settings and the menu, made of Minecraft's own widgets so that resource packs apply to them. `SettingsScreen` leads to `CustomizeScreen` and `ConfigScreen`, for which `ConfigEditor` in `config` does the work. Opened by the menu, by Mod Menu, or by `ServerConfig` when a server sends its settings. `MainMenu` has the key of the menu, `MainScreen` its categories (`CategoryBar`), each of which is a `Page`. Everything that moves is a `Glide`; screens are `SlidingScreen`s and lists `SmoothList`s. `RuleBox` is a gamerule with its toggle, whose pictures are the only own ones, and `ScrollWheel` is for choosing one of several values. A `BoxesPage` shows things as boxes, and what they open are `MenuScreen`s, such as `AskScreen` for something to type, `ChooseWhoScreen` for players, `TickListScreen` for ticks that count at once `TextScreen` for something to read (`TextList`, also used for the changelog, which `ChangelogText` turns into text) and `IconScreen` for icons. `ProgressBar` is the game's own bar for bosses. `RecordingScreen` is what the key opens while a move is recorded. `SearchDropdown` is a search box with a list below, for any page, and `WhoseBar` is the one with all bots, teams and single bots. The names, groups and explanations of the gamerules are in `Gamerule`. `MenuSize` changes the scale while the menu is open. Never loaded on a server | `config`, `update`, `kit`, `team`, `teach`, `spawn`, `network`, `ApexBots` |
 | `update` | `Updates` looks for a newer version, on each `Site` that has the mod. The address of the mod on Modrinth belongs into `Site`; without it, only GitHub is asked. Only used by the menu | nothing else |
 | `text` | `Paint`: the colors of everything the mod says. Names, values and side notes are only marked in messages; which color that is, is decided here | nothing else |
 | `command` | `/apexbot`, with one class per group of subcommands, `/bot` (`BotCommand`, `OrderCommands`, `BuildCommand`), `/kit`, `/heal`, `/nick`, `/skin`, `/healthdisplay` and `/invsee`. `KitRequests`, `GameruleRequests`, `DifficultyRequests`, `TeamRequests`, `MoveRequests` and `BuildRequests` do for the menu what the commands do. What can be done with a team, a move or a build is in `TeamActions`, `MoveActions` and `BuildActions`, for both | everything above |

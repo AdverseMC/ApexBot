@@ -96,10 +96,22 @@ final class GameruleList extends DrawnList {
 		return this.columns() * (RuleBox.WIDTH + WidgetRow.GAP) - WidgetRow.GAP + 2 * ROW_PADDING;
 	}
 
+	/** Only in the row that is really there, because boxes out of view stay where they were last drawn. */
+	private @Nullable RuleBox boxAt(final double x, final double y) {
+		Row row = this.getEntryAtPosition(x, y);
+		return row == null ? null : this.boxes.stream().filter(box -> row.children().contains(box) && box.isMouseOver(x, y)).findFirst().orElse(null);
+	}
+
+	/** The one to explain. */
+	private @Nullable RuleBox selectedBox(final double mouseX, final double mouseY) {
+		return Minecraft.getInstance().getLastInputType().isKeyboard() ? this.boxes.stream().filter(RuleBox::isFocused).findFirst().orElse(null) : this.boxAt(mouseX, mouseY);
+	}
+
 	@Override
 	public boolean mouseScrolled(final double x, final double y, final double scrollX, final double scrollY) {
 		long now = Util.getMillis();
-		if (now - this.lastScroll > SCROLLING_MILLIS && this.boxes.stream().filter(box -> box.isMouseOver(x, y)).anyMatch(box -> box.turn(scrollY))) {
+		RuleBox box = this.boxAt(x, y);
+		if (now - this.lastScroll > SCROLLING_MILLIS && box != null && box.turn(scrollY)) {
 			return true;
 		}
 
@@ -109,7 +121,7 @@ final class GameruleList extends DrawnList {
 
 	@Override
 	void drawTooltip(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-		RuleBox now = this.active ? this.boxes.stream().filter(DrawnButton::isLit).findFirst().orElse(null) : null;
+		RuleBox now = this.active ? this.selectedBox(mouseX, mouseY) : null;
 		if (now != this.current) {
 			this.current = now;
 			this.currentSince = Util.getMillis();

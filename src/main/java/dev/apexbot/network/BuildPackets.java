@@ -34,6 +34,10 @@ public final class BuildPackets {
 		PLACE,
 		/** Back to the menu. Answered with {@link Placed}. */
 		PLACE_LATER,
+		/** What to select with. Answered with {@link Tool}, as is the next one. */
+		TOOL,
+		/** The detail is the id of an item. */
+		SET_TOOL,
 		/** Under a new name. Answered with {@link Answer}, as is everything below. */
 		SAVE,
 		/** In place of one that exists. */
@@ -144,6 +148,17 @@ public final class BuildPackets {
 		}
 	}
 
+	/** From the server: the id of the item to select with, or why the player cannot choose it. */
+	public record Tool(Optional<String> problem, String item) implements CustomPacketPayload {
+		public static final Type<Tool> TYPE = new Type<>(Identifier.fromNamespaceAndPath("apexbot", "build_tool"));
+		public static final StreamCodec<ByteBuf, Tool> CODEC = StreamCodec.composite(ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8), Tool::problem, ByteBufCodecs.STRING_UTF8, Tool::item, Tool::new);
+
+		@Override
+		public Type<Tool> type() {
+			return TYPE;
+		}
+	}
+
 	/** From the server: what a build takes. @param warning empty if it is not too big */
 	public record Materials(String build, List<String> items, String warning) implements CustomPacketPayload {
 		public static final Type<Materials> TYPE = new Type<>(Identifier.fromNamespaceAndPath("apexbot", "build_materials"));
@@ -208,5 +223,6 @@ public final class BuildPackets {
 		PayloadTypeRegistry.clientboundPlay().registerLarge(Sites.TYPE, Sites.CODEC, MAX_SIZE);
 		PayloadTypeRegistry.clientboundPlay().register(Placing.TYPE, Placing.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Placed.TYPE, Placed.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Tool.TYPE, Tool.CODEC);
 	}
 }

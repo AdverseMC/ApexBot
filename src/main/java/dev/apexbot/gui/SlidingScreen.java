@@ -61,6 +61,18 @@ abstract class SlidingScreen extends DrawnScreen {
 		this.distance.jump(0.0);
 	}
 
+	/** @param next null to close the menu */
+	final void leaveTo(final @Nullable Screen next) {
+		if (next == null) {
+			this.slideOut();
+		}
+
+		this.minecraft.gui.setScreen(next);
+		if (!(next instanceof SlidingScreen)) {
+			MenuSize.end();
+		}
+	}
+
 	/** Call this right before the menu is closed. It slides away while the player can already go on. */
 	final void slideOut() {
 		if (Glide.isOn()) {
@@ -97,7 +109,8 @@ abstract class SlidingScreen extends DrawnScreen {
 	@Override
 	final void drawBackground(final GuiGraphicsExtractor graphics, final Runnable background) {
 		graphics.pose().pushMatrix();
-		if (this.previous == null) {
+		// Without a world, there is nothing behind it
+		if (this.previous == null && this.minecraft.level != null) {
 			graphics.pose().translate(0.0F, (float)(this.distance.now() * this.height));
 		}
 

@@ -23,7 +23,7 @@ final class ScrollWheel extends DrawnButton {
 
 	private final String name;
 	private final List<String> values;
-	private final String textForNone;
+	private String textForNone = "";
 	private final boolean isVertical;
 	private final int step;
 	private final float scale;
@@ -40,12 +40,11 @@ final class ScrollWheel extends DrawnButton {
 	 * @param choosing gets the number of the value when the player has chosen another one
 	 */
 	ScrollWheel(
-		final String name, final List<String> values, final String textForNone, final boolean isVertical, final int width, final int height, final int step, final float scale, final IntConsumer choosing
+		final String name, final List<String> values, final boolean isVertical, final int width, final int height, final int step, final float scale, final IntConsumer choosing
 	) {
 		super(width, height, Component.literal(name));
 		this.name = name;
 		this.values = values;
-		this.textForNone = textForNone;
 		this.isVertical = isVertical;
 		this.step = step;
 		this.scale = scale;
@@ -63,6 +62,12 @@ final class ScrollWheel extends DrawnButton {
 		this.isShown = true;
 		this.chosen = value;
 		this.setMessage(Component.literal(this.name + ": " + this.text(value)));
+	}
+
+	/** @param text why there is no single one, such as "Mixed" */
+	void showNone(final String text) {
+		this.textForNone = text;
+		this.show(NONE);
 	}
 
 	private String text(final int value) {

@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  * operator's game edits that, and sends back {@link #changes()} for the server to {@link #apply}.
  */
 public final class ConfigEditor {
-	/** The setting that turns the whole mod on and off. The config screen has a button of its own for it. */
+	/** The setting that turns the whole mod on and off. The menu has a button of its own for it. */
 	public static final String ENABLED = "enabled";
 	/** Instead of a mode or difficulty: applies to all of them. */
 	public static final String ALL = Profiles.ALL;
@@ -47,6 +47,10 @@ public final class ConfigEditor {
 
 	public ConfigEditor(final Path folder) {
 		this(new JsonFile(folder.resolve("config.json")));
+		this.read();
+	}
+
+	private void read() {
 		JsonObject read = this.file.read();
 		this.problem = this.file.problem();
 		if (read != null) {
@@ -74,6 +78,17 @@ public final class ConfigEditor {
 		this.file = file;
 		this.json = Config.template(this.defaults);
 		this.saved = Map.of();
+	}
+
+	/** Another one for the same file, without any unsaved changes. */
+	public ConfigEditor reopened() {
+		if (this.file == null) {
+			return new ConfigEditor(this.saved, this.problem);
+		}
+
+		ConfigEditor fresh = new ConfigEditor(this.file);
+		fresh.read();
+		return fresh;
 	}
 
 	/** Why the file could not be read, or null. Saving then replaces it, but keeps a copy. */
@@ -168,13 +183,16 @@ public final class ConfigEditor {
 		}
 	}
 
-	/** Back to the defaults, for all modes and difficulties. */
+	/** Back to the defaults, for all modes and difficulties. The mod stays on or off. */
 	public void resetAll() {
+		boolean wasEnabled = this.isModEnabled();
 		this.json = Config.template(this.defaults);
+		this.enableMod(wasEnabled);
 	}
 
+	/** Whether {@link #resetAll} would do something. */
 	public boolean hasAnySet() {
-		return !this.everythingSet().isEmpty();
+		return this.everythingSet().keySet().stream().anyMatch(key -> !key.setting().equals(ENABLED));
 	}
 
 	/** Also if the file is damaged, because saving repairs it. */

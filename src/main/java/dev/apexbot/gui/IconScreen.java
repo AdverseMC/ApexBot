@@ -17,8 +17,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
-/** Chooses an icon for a kit, a move or a build, out of every item in the game. */
-final class IconScreen extends MenuScreen {
+/** Chooses an icon for a kit, a move or a build, or the tool to select with, out of every item in the game. */
+final class IconScreen extends LayoutScreen {
 	private static final int HEADER_HEIGHT = 52;
 	private static final int MAX_COLUMNS = 16;
 
@@ -28,8 +28,8 @@ final class IconScreen extends MenuScreen {
 	private @Nullable EditBox search;
 
 	/** @param choosing gets the id of the item */
-	IconScreen(final MenuScreen lastScreen, final String title, final Consumer<String> choosing) {
-		super(lastScreen.page, lastScreen, title);
+	IconScreen(final LayoutScreen lastScreen, final String title, final Consumer<String> choosing) {
+		super(lastScreen, title);
 		this.choosing = choosing;
 	}
 

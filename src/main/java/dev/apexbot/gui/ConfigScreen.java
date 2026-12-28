@@ -1,6 +1,5 @@
 package dev.apexbot.gui;
 
-import dev.apexbot.ApexBots;
 import dev.apexbot.config.ConfigEditor;
 import dev.apexbot.config.ConfigEditor.Place;
 import dev.apexbot.config.SettingInfo;
@@ -8,9 +7,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
@@ -18,82 +17,52 @@ import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
-import net.minecraft.client.gui.screens.AlertScreen;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Edits {@code config.json}, here or on a server. Made only of Minecraft's own widgets, without own textures, so that
- * resource packs change it like every other menu. The only colors are red for warnings,
- * and green or red for whether the mod is on.
+ * resource packs change it like every other menu. The only color is red, for warnings.
  */
-public final class ConfigScreen extends Screen {
+public final class ConfigScreen extends SlidingScreen {
 	private static final String ALL = ConfigEditor.ALL;
 	/** Instead of a mode: only what matters in all of them. */
 	private static final String GLOBAL = "global";
 	private static final int HEADER_HEIGHT = 65;
 	private static final int FOOTER_HEIGHT = 33;
 	private static final int FOOTER_BUTTON_WIDTH = 98;
+	/** As wide as the two buttons above it. */
+	private static final int SEARCH_WIDTH = 308;
 
-	private final @Nullable Screen lastScreen;
+	private final SettingsScreen settings;
 	private final ConfigEditor editor;
-	private final Consumer<ConfigScreen> saving;
 	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, HEADER_HEIGHT, FOOTER_HEIGHT);
 	/** A combat mode, {@link #ALL} or {@link #GLOBAL}. */
 	private String mode = ALL;
 	private String difficulty = ALL;
 	private String search = "";
 	private @Nullable SettingList list;
-	private @Nullable Button enableButton;
 	private @Nullable Button resetAllButton;
 	private @Nullable Button saveButton;
 	private @Nullable Button closeButton;
-	private boolean isWaiting;
 
-	private ConfigScreen(final @Nullable Screen lastScreen, final String title, final ConfigEditor editor, final Consumer<ConfigScreen> saving) {
+	ConfigScreen(final SettingsScreen settings, final String title, final ConfigEditor editor) {
 		super(Component.literal(title));
-		this.lastScreen = lastScreen;
+		this.settings = settings;
 		this.editor = editor;
-		this.saving = saving;
 	}
 
-	/** For the file on this computer. */
-	static Screen open(final Screen lastScreen) {
-		return open(
-			lastScreen,
-			isOnOtherServer() ? "ApexBot settings for your own worlds, not this server" : "ApexBot settings",
-			new ConfigEditor(FabricLoader.getInstance().getConfigDir().resolve("apexbot")),
-			ConfigScreen::saveHere
-		);
+	@Override
+	Screen parent() {
+		return this.settings;
 	}
 
-	/**
-	 * The config screen, or first a question if the file is damaged.
-	 *
-	 * @param saving what the save button does
-	 */
-	static Screen open(final @Nullable Screen lastScreen, final String title, final ConfigEditor editor, final Consumer<ConfigScreen> saving) {
-		ConfigScreen screen = new ConfigScreen(lastScreen, title, editor, saving);
-		if (editor.problem() == null) {
-			return screen;
-		}
-
-		return new ConfirmScreen(
-			yes -> Minecraft.getInstance().gui.setScreen(yes ? screen : lastScreen),
-			Component.literal("The ApexBot settings cannot be read"),
-			SettingText.warning(editor.problem() + "\n\nStart over with the defaults? If you save, the damaged file is kept as a copy next to the new one."),
-			CommonComponents.GUI_CONTINUE,
-			CommonComponents.GUI_CANCEL
-		);
-	}
-
-	/** The file is on this computer, so it says nothing about a server somewhere else. */
-	static boolean isOnOtherServer() {
-		return Minecraft.getInstance().level != null && Minecraft.getInstance().getSingleplayerServer() == null;
+	@Override
+	void drawContents(final GuiGraphicsExtractor graphics, final Runnable widgets, final Consumer<AbstractWidget> drawing) {
+		widgets.run();
 	}
 
 	@Override
@@ -104,15 +73,7 @@ public final class ConfigScreen extends Screen {
 		LinearLayout places = header.addChild(LinearLayout.horizontal().spacing(8));
 		places.addChild(this.modeButton());
 		places.addChild(this.difficultyButton());
-		LinearLayout tools = header.addChild(LinearLayout.horizontal().spacing(8));
-		this.enableButton = tools.addChild(Button.builder(CommonComponents.EMPTY, button -> {
-			this.editor.enableMod(!this.editor.isModEnabled());
-			this.updateButtons();
-		}).tooltip(Tooltip.create(Component.literal(
-			"Turns the whole mod off or on again when you save.\n\nWhile it is off, there are no bots and none of its commands. All bots, teams and settings are kept, and come back when you turn it on."
-				+ "\n\nOn a server, you can only turn it on again in its config.json."
-		))).build());
-		EditBox searchBox = tools.addChild(new EditBox(this.font, 150, 20, Component.literal("Search")));
+		EditBox searchBox = header.addChild(new EditBox(this.font, SEARCH_WIDTH, 20, Component.literal("Search")));
 		searchBox.setHint(Component.literal("Search...").withStyle(EditBox.SEARCH_HINT_STYLE));
 		searchBox.setResponder(text -> {
 			this.search = text.toLowerCase(Locale.ROOT).trim();
@@ -126,7 +87,7 @@ public final class ConfigScreen extends Screen {
 		LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
 		this.resetAllButton = footer.addChild(Button.builder(Component.literal("Reset all"), button -> this.askToResetAll())
 			.tooltip(Tooltip.create(Component.literal("Sets everything back to its default, for all modes and difficulties"))).width(FOOTER_BUTTON_WIDTH).build());
-		this.saveButton = footer.addChild(Button.builder(Component.literal("Save"), button -> this.saving.accept(this))
+		this.saveButton = footer.addChild(Button.builder(Component.literal("Save"), button -> this.settings.save(this.editor))
 			.tooltip(Tooltip.create(Component.literal("Bots in an open world use the new settings at once"))).width(FOOTER_BUTTON_WIDTH).build());
 		this.closeButton = footer.addChild(Button.builder(CommonComponents.GUI_CANCEL, button -> this.onClose()).width(FOOTER_BUTTON_WIDTH).build());
 		this.layout.visitWidgets(widget -> this.addRenderableWidget(widget));
@@ -179,14 +140,9 @@ public final class ConfigScreen extends Screen {
 
 	/** Call after every change. */
 	void updateButtons() {
-		if (this.enableButton != null) {
-			boolean isEnabled = this.editor.isModEnabled();
-			this.enableButton.setMessage(Component.literal(isEnabled ? "ApexBot: Enabled" : "ApexBot: Disabled").withStyle(isEnabled ? ChatFormatting.GREEN : ChatFormatting.RED));
-		}
-
 		if (this.saveButton != null && this.closeButton != null && this.resetAllButton != null && this.list != null) {
 			boolean isUnsaved = this.editor.hasUnsavedChanges();
-			this.saveButton.active = isUnsaved && !this.isWaiting && !this.list.hasMistakes();
+			this.saveButton.active = isUnsaved && !this.settings.isWaiting() && !this.list.hasMistakes();
 			this.closeButton.setMessage(isUnsaved ? CommonComponents.GUI_CANCEL : CommonComponents.GUI_DONE);
 			this.resetAllButton.active = this.editor.hasAnySet();
 		}
@@ -207,36 +163,10 @@ public final class ConfigScreen extends Screen {
 		));
 	}
 
-	private void saveHere() {
-		if (!this.editor.save()) {
-			this.minecraft.gui.setScreen(new AlertScreen(
-				() -> this.minecraft.gui.setScreen(this), Component.literal("The settings could not be saved"), SettingText.warning("The reason is in the game's log.")
-			));
-			return;
-		}
-
-		IntegratedServer server = this.minecraft.getSingleplayerServer();
-		if (server != null) {
-			server.execute(() -> ApexBots.configSaved(server));
-		}
-
-		this.updateButtons();
-	}
-
-	/** While a server has not answered yet, nothing more can be saved. */
-	void setWaiting(final boolean isWaiting) {
-		this.isWaiting = isWaiting;
-		this.updateButtons();
-	}
-
-	/** Otherwise a world of your own would stand still, and never answer. */
+	/** As where it was opened from. */
 	@Override
 	public boolean isPauseScreen() {
-		return this.lastScreen != null;
-	}
-
-	ConfigEditor editor() {
-		return this.editor;
+		return this.settings.isPauseScreen();
 	}
 
 	@Override
@@ -251,12 +181,12 @@ public final class ConfigScreen extends Screen {
 	@Override
 	public void onClose() {
 		if (!this.editor.hasUnsavedChanges()) {
-			this.minecraft.gui.setScreen(this.lastScreen);
+			this.leaveTo(this.settings);
 			return;
 		}
 
 		this.minecraft.gui.setScreen(new ConfirmScreen(
-			yes -> this.minecraft.gui.setScreen(yes ? this.lastScreen : this),
+			yes -> this.minecraft.gui.setScreen(yes ? this.settings : this),
 			Component.literal("Leave without saving?"),
 			SettingText.warning("Your changes will be lost.")
 		));

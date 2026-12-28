@@ -35,7 +35,7 @@ final class DifficultiesPage extends Page {
 
 	private final WhoseBar bar;
 	private final ScrollWheel wheel = new ScrollWheel(
-		"Difficulty", LEVELS.stream().map(level -> SettingText.name(level.id)).toList(), "Mixed", true, WHEEL_WIDTH, WHEEL_HEIGHT, WHEEL_STEP, 2.0F, this::choose
+		"Difficulty", LEVELS.stream().map(level -> SettingText.name(level.id)).toList(), true, WHEEL_WIDTH, WHEEL_HEIGHT, WHEEL_STEP, 2.0F, this::choose
 	);
 	/** What the chosen one means, or why there is none. */
 	private final MultiLineTextWidget message = new MultiLineTextWidget(CommonComponents.EMPTY, Minecraft.getInstance().font).setCentered(true);
@@ -75,8 +75,13 @@ final class DifficultiesPage extends Page {
 		if (this.bar.show(chosen.choices(), chosen.problem().isPresent())) {
 			GuiParts.setVisible(this.wheel, chosen.isAllowed());
 			int level = LEVELS.stream().map(Level::id).toList().indexOf(chosen.difficulty().orElse(""));
-			this.wheel.show(level);
-			String text = !chosen.mixture().isEmpty() ? "Now mixed: " + chosen.mixture() : level == ScrollWheel.NONE ? "" : LEVELS.get(level).explanation;
+			if (level == ScrollWheel.NONE) {
+				this.wheel.showNone(chosen.mixture().isEmpty() ? "Not chosen" : "Mixed");
+			} else {
+				this.wheel.show(level);
+			}
+
+			String text = !chosen.mixture().isEmpty() ? "Now mixed: " + chosen.mixture() : level == ScrollWheel.NONE ? "This team has no difficulty yet. Bots that join keep their own." : LEVELS.get(level).explanation;
 			this.tell(chosen.problem().<Component>map(SettingText::warning).orElse(Component.literal(text)));
 		}
 	}

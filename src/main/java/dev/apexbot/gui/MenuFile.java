@@ -5,7 +5,7 @@ import com.google.gson.JsonPrimitive;
 import dev.apexbot.config.JsonFile;
 import net.fabricmc.loader.api.FabricLoader;
 
-/** {@code menu.json}: what was chosen on the {@link HomePage} about the menu itself. */
+/** {@code menu.json}: what was chosen on the {@link CustomizeScreen} about the menu itself. */
 final class MenuFile {
 	private static final JsonFile FILE = new JsonFile(FabricLoader.getInstance().getConfigDir().resolve("apexbot").resolve("menu.json"));
 

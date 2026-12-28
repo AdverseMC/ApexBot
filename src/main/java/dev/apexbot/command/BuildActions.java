@@ -28,6 +28,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.AABB;
@@ -157,6 +159,17 @@ final class BuildActions {
 		checkExists(source, name);
 		KitCommand.checkItem(item);
 		return new Done(1, "Changed the icon of build " + name(name) + (builds(source).setIcon(name, item) ? "" : Paint.warning(KitCommand.NOT_SAVED)));
+	}
+
+	/** The item to select with, for everyone. */
+	static Done setTool(final CommandSourceStack source, final Item item) throws CommandSyntaxException {
+		if (item == Items.AIR) {
+			throw error("Every click with an empty hand would select something. Choose an item");
+		} else if (!ApexBots.of(source.getServer()).selections().setTool(item)) {
+			throw error("The item could not be saved. The server log says why");
+		}
+
+		return new Done(1, "Now select what to save with " + name(new ItemStack(item).getHoverName().getString()));
 	}
 
 	// ---- Building ----

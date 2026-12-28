@@ -44,7 +44,7 @@ public final class HelpCommand {
 		topic("/bot list", "Lists all bots",
 			line("/bot list", "Lists all bots")),
 		topic("/bot build", "Bots copy something you built",
-			line("Wooden axe or stick", "Left-, right-click corners to select"),
+			line("Golden axe", "Left-, right-click corners to select"),
 			line("/bot build tool_item set <item>", "Selects with another item"),
 			line("/bot build save <name>", "Saves what you selected"),
 			line("/bot build start <build> <x y z> <creative|survival> <number_of_bots> [90|180|270]", "Builds it, turned if you like"),

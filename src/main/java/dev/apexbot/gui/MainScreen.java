@@ -182,9 +182,7 @@ public final class MainScreen extends SlidingScreen {
 
 	@Override
 	public void onClose() {
-		this.slideOut();
-		super.onClose();
-		MenuSize.end();
+		this.leaveTo(null);
 	}
 
 	/** Otherwise a world of your own would stand still, and never answer. */

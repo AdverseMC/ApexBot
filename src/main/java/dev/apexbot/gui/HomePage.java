@@ -33,7 +33,6 @@ final class HomePage extends Page {
 	private static final int ROW_HEIGHT = 24;
 	private static final int TEXT_OFFSET = 6;
 	private static final int SETTINGS_WIDTH = 60;
-	private static final int SIZE_WIDTH = 118;
 	private static final int LINK_WIDTH = 52;
 	private static final int BUG_WIDTH = 76;
 
@@ -45,8 +44,6 @@ final class HomePage extends Page {
 	private final StringWidget news;
 	private final Button downloadButton;
 	private final Button settingsButton;
-	private final Button sizeButton;
-	private final Button animationsButton;
 	private final List<Button> links = new ArrayList<>();
 	private final Button bugButton;
 	private final TextList changelog = new TextList();
@@ -57,16 +54,7 @@ final class HomePage extends Page {
 		this.screen = screen;
 		this.version = this.layout.addChild(new StringWidget(Component.literal("ApexBot " + updates.installed()), Minecraft.getInstance().font));
 		this.news = this.layout.addChild(new StringWidget(CommonComponents.EMPTY, Minecraft.getInstance().font));
-		this.settingsButton = this.button("Settings", "How bots fight, and settings for the whole mod", SETTINGS_WIDTH, this::openSettings);
-		this.sizeButton = this.button("", "", SIZE_WIDTH, () -> {
-			MenuSize.chooseNext();
-			this.showSize();
-		});
-		this.animationsButton = this.button("", "Whether things in this menu move smoothly, or change at once", SIZE_WIDTH, () -> {
-			Glide.toggle();
-			this.showAnimations();
-		});
-		this.showAnimations();
+		this.settingsButton = this.button("Settings", "How this menu looks, how bots fight, and whether the mod is on", SETTINGS_WIDTH, this::openSettings);
 		this.downloadButton = this.button("Download", "Opens the page with the new version in your browser", SETTINGS_WIDTH, () -> {
 			if (updates.result() instanceof Available(Release release)) {
 				this.openLink(release.page());
@@ -89,7 +77,6 @@ final class HomePage extends Page {
 	void refresh() {
 		updates.look();
 		this.update();
-		this.showSize();
 	}
 
 	@Override
@@ -133,20 +120,6 @@ final class HomePage extends Page {
 		}
 	}
 
-	private void showSize() {
-		boolean canChange = MenuSize.SMALLER.fits() || MenuSize.BIGGER.fits();
-		this.sizeButton.active = canChange;
-		this.sizeButton.setMessage(Component.literal("Size: " + MenuSize.chosen().label));
-		this.sizeButton.setTooltip(Tooltip.create(Component.literal(
-			"How big this menu is, compared with the GUI scale in your video settings. That one stays as it is."
-				+ (MenuSize.SMALLER.fits() ? "" : "\n\nThere is no smaller size.") + (MenuSize.BIGGER.fits() ? "" : "\n\nYour window has no room for a bigger one.")
-		)));
-	}
-
-	private void showAnimations() {
-		this.animationsButton.setMessage(Component.literal("Animations: " + (Glide.isOn() ? "On" : "Off")));
-	}
-
 	private void openLink(final URI address) {
 		ConfirmLinkScreen.confirmLinkNow(this.screen, address);
 	}
@@ -154,13 +127,9 @@ final class HomePage extends Page {
 	/** On somebody else's server, those of the server, for whoever may use the command for them. */
 	private void openSettings() {
 		LocalPlayer player = Minecraft.getInstance().player;
-		if (player != null && ConfigScreen.isOnOtherServer() && MainMenu.canAsk() && player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
-			player.connection.sendCommand("apexbot config");
-		} else {
-			Minecraft.getInstance().gui.setScreen(ConfigScreen.open(this.screen));
-		}
+		boolean isForServer = player != null && SettingsScreen.isOnOtherServer() && MainMenu.canAsk() && player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+		Minecraft.getInstance().gui.setScreen(isForServer ? SettingsScreen.ofServer(this.screen) : SettingsScreen.ofThisComputer(this.screen));
 	}
-
 	@Override
 	void doLayout(final ScreenRectangle area) {
 		int width = Math.min(area.width() - 2 * MARGIN, MAX_WIDTH);
@@ -169,10 +138,8 @@ final class HomePage extends Page {
 		int first = area.top() + GAP;
 		int second = first + ROW_HEIGHT;
 		this.version.setPosition(left, first + TEXT_OFFSET);
-		this.sizeButton.setPosition(right - SIZE_WIDTH, first);
-		this.settingsButton.setPosition(this.sizeButton.getX() - GAP - SETTINGS_WIDTH, first);
+		this.settingsButton.setPosition(right - SETTINGS_WIDTH, first);
 		this.news.setPosition(left, second + TEXT_OFFSET);
-		this.animationsButton.setPosition(this.sizeButton.getX(), second);
 		this.downloadButton.setPosition(this.settingsButton.getX(), second);
 		int top = second + ROW_HEIGHT;
 		this.changelog.place(area.width(), area.bottom() - top, top);
@@ -184,6 +151,5 @@ final class HomePage extends Page {
 		}
 
 		placeInFooter(this.bugButton, area, MainScreen.DONE_WIDTH / 2 + GAP);
-		this.showSize();
 	}
 }

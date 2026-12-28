@@ -23,8 +23,8 @@ import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What everyone has selected for {@code /bot build save}. An operator clicks on blocks with a wooden axe or a stick, or the item
- * from {@code /bot build tool_item}: left for one corner, right for the opposite one. Works from what the server knows, so they need no mod.
+ * What everyone has selected for {@code /bot build save}. An operator clicks on blocks with a golden axe, or the item
+ * from {@code /bot build tool_item} or the menu: left for one corner, right for the opposite one. Works from what the server knows, so they need no mod.
  * Selections are forgotten when the server stops, the item is not.
  */
 public final class Selections {
@@ -47,8 +47,8 @@ public final class Selections {
 
 	private final Map<UUID, Corners> corners = new HashMap<>();
 	private final JsonFile file;
-	/** Null as long as nobody has chosen one. In singleplayer, the client asks for it too. */
-	private volatile @Nullable Item tool;
+	/** In singleplayer, the client asks for it too. */
+	private volatile Item tool = Items.GOLDEN_AXE;
 
 	/** @param path where the chosen tool is remembered */
 	public Selections(final Path path) {
@@ -56,7 +56,7 @@ public final class Selections {
 		JsonObject json = this.file.read();
 		if (json != null && json.get(ITEM) instanceof JsonPrimitive name) {
 			Identifier id = Identifier.tryParse(name.getAsString());
-			this.tool = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+			this.tool = id == null ? this.tool : BuiltInRegistries.ITEM.getOptional(id).orElse(this.tool);
 		}
 	}
 
@@ -68,10 +68,13 @@ public final class Selections {
 		return this.file.write(json);
 	}
 
-	/** In words, such as "a wooden axe or a stick". */
+	public Item tool() {
+		return this.tool;
+	}
+
+	/** In words, such as "the selection tool (Golden Axe)". */
 	public String toolName() {
-		Item chosen = this.tool;
-		return chosen == null ? "a wooden axe or a stick" : "the selection tool (" + new ItemStack(chosen).getHoverName().getString() + ")";
+		return "the selection tool (" + new ItemStack(this.tool).getHoverName().getString() + ")";
 	}
 
 	/** Whether a click selects something right now. While sneaking, the tool does what it always does. */
@@ -80,9 +83,7 @@ public final class Selections {
 	}
 
 	private boolean holdsTool(final Player player) {
-		ItemStack held = player.getMainHandItem();
-		Item chosen = this.tool;
-		return chosen == null ? held.is(Items.WOODEN_AXE) || held.is(Items.STICK) : held.is(chosen);
+		return player.getMainHandItem().is(this.tool);
 	}
 
 	/** @param isFirst which of the two corners */

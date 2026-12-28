@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
@@ -143,13 +144,20 @@ public final class MainMenu implements ClientModInitializer {
 			screen.startWith(screen.builds());
 			context.client().gui.setScreen(new StartBuildScreen(screen.builds(), screen, placed.build(), placed.center()));
 		});
+		ClientPlayNetworking.registerGlobalReceiver(BuildPackets.Tool.TYPE, (tool, context) -> {
+			if (context.client().gui.screen() instanceof CustomizeScreen screen) {
+				screen.show(tool);
+			}
+		});
 		ClientPlayNetworking.registerGlobalReceiver(KitPackets.Contents.TYPE, (contents, context) -> {
 			if (context.client().gui.screen() instanceof MenuScreen menu) {
 				context.client().gui.setScreen(new KitPreviewScreen(menu, contents));
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(Answer.TYPE, (answer, context) -> {
-			if (context.client().gui.screen() instanceof MenuScreen menu) {
+			// The one behind the icons knows what they are for
+			Screen screen = context.client().gui.screen() instanceof IconScreen icons ? icons.parent() : context.client().gui.screen();
+			if (screen instanceof MenuScreen menu) {
 				menu.answered(answer);
 			}
 		});
