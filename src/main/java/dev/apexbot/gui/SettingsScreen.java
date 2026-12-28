@@ -83,7 +83,7 @@ final class SettingsScreen extends LayoutScreen {
 		header.addChild(new StringWidget(this.title, this.font));
 		header.addChild(this.enableButton);
 		LinearLayout buttons = this.layout.addToContents(LinearLayout.vertical().spacing(4));
-		this.addButton(buttons, "Customize", "How this menu looks, and which item you select builds with", () -> this.minecraft.gui.setScreen(new CustomizeScreen(this)));
+		this.addButton(buttons, "Customize", "How this menu looks, what you see on your screen, and which item you select builds with", () -> this.minecraft.gui.setScreen(new CustomizeScreen(this)));
 		buttons.addChild(this.configButton);
 		this.layout.addToFooter(this.backButton(CommonComponents.GUI_DONE));
 	}

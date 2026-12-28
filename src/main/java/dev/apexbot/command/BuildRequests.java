@@ -21,6 +21,7 @@ import dev.apexbot.network.BuildPackets.Entry;
 import dev.apexbot.network.BuildPackets.Materials;
 import dev.apexbot.network.BuildPackets.Placed;
 import dev.apexbot.network.BuildPackets.Placing;
+import dev.apexbot.network.BuildPackets.Preview;
 import dev.apexbot.network.BuildPackets.Progress;
 import dev.apexbot.network.BuildPackets.Site;
 import dev.apexbot.network.BuildPackets.Sites;
@@ -72,6 +73,7 @@ public final class BuildRequests {
 			return switch (ask.action()) {
 				case LIST -> list(player);
 				case MATERIALS -> materials(source, ask.build());
+				case PREVIEW -> new Preview(ask.build(), BuildActions.get(source, ask.build()));
 				case SITES -> sites(source, ask.build());
 				case HELP -> {
 					int[] numbers = numbers(ask.detail(), 2);

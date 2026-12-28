@@ -13,5 +13,13 @@ accessible	field	net/minecraft/server/network/PlayerChunkSender	maxUnacknowledge
 accessible	field	net/minecraft/server/players/PlayerList	advancements	Ljava/util/Map;
 # The yellow text on the title screen
 accessible	field	net/minecraft/client/gui/screens/TitleScreen	splash	Lnet/minecraft/client/gui/components/SplashRenderer;
+# How far a player is from losing the next point of saturation, for the overlay on the hunger bar
+accessible	field	net/minecraft/world/food/FoodData	exhaustionLevel	F
+# How wide the player sees, for the zoom
+accessible	field	net/minecraft/client/Camera	fovModifier	F
+accessible	field	net/minecraft/client/Camera	oldFovModifier	F
+# To draw a build into a menu, with chests and other blocks that are no ordinary models
+accessible	field	net/minecraft/client/gui/GuiGraphicsExtractor	guiRenderState	Lnet/minecraft/client/renderer/state/gui/GuiRenderState;
+accessible	field	net/minecraft/client/renderer/block/BlockModelRenderState	specialRenderer	Lnet/minecraft/client/renderer/special/SpecialModelRenderer;
 # Whether a torch or sign would end up on the wall or on the ground, before a bot places it
 accessible	method	net/minecraft/world/item/BlockItem	getPlacementState	(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/level/block/state/BlockState;

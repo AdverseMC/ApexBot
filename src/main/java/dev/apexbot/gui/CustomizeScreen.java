@@ -22,7 +22,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
-/** How the menu looks, which is only on this computer, and the item to select builds with, which is kept on the server. Every click counts at once. */
+/** How the menu looks and what is drawn over the game, which is only on this computer, and the item to select builds with, which is kept on the server. Every click counts at once. */
 final class CustomizeScreen extends LayoutScreen {
 	private final Button sizeButton = Button.builder(CommonComponents.EMPTY, button -> {
 		MenuSize.chooseNext();
@@ -33,12 +33,31 @@ final class CustomizeScreen extends LayoutScreen {
 		this.showAnimations();
 	}).tooltip(Tooltip.create(Component.literal("Whether things in this menu move smoothly, or change at once"))).width(BUTTON_WIDTH).build();
 
+	private final Button saturationButton = extraButton(Extra.SATURATION);
+	private final Button timersButton = extraButton(Extra.EFFECT_TIMERS);
+	private final Button zoomButton = extraButton(Extra.ZOOM);
+
 	private final ToolButton toolButton = new ToolButton();
 	/** Without a world, there is no server to ask, only the file. */
 	private final @Nullable Selections file = Minecraft.getInstance().level == null ? new Selections(FabricLoader.getInstance().getConfigDir().resolve("apexbot").resolve("build_tool.json")) : null;
 
 	CustomizeScreen(final SettingsScreen lastScreen) {
 		super(lastScreen, "Customize");
+	}
+
+	private static Button extraButton(final Extra extra) {
+		Button made = Button.builder(extraText(extra), button -> {
+			extra.toggle();
+			button.setMessage(extraText(extra));
+		}).tooltip(Tooltip.create(Component.literal(
+			extra.explanation + (extra.otherMod().isEmpty() ? "" : "\n\nYou have the mod " + extra.otherMod() + ", which already does this.")
+		))).width(BUTTON_WIDTH).build();
+		made.active = extra.otherMod().isEmpty();
+		return made;
+	}
+
+	private static Component extraText(final Extra extra) {
+		return Component.literal(extra.label + ": " + (extra.isOn() ? "On" : "Off"));
 	}
 
 	@Override
@@ -77,6 +96,9 @@ final class CustomizeScreen extends LayoutScreen {
 		LinearLayout buttons = this.layout.addToContents(LinearLayout.vertical().spacing(4));
 		buttons.addChild(this.sizeButton);
 		buttons.addChild(this.animationsButton);
+		buttons.addChild(this.saturationButton);
+		buttons.addChild(this.timersButton);
+		buttons.addChild(this.zoomButton);
 		buttons.addChild(this.toolButton);
 		this.showAnimations();
 	}

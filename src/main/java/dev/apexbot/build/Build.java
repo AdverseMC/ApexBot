@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
@@ -14,7 +15,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
+import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.PistonType;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -82,6 +86,20 @@ public record Build(Vec3i size, Map<BlockPos, BlockState> blocks) {
 		Map<BlockPos, BlockState> turned = new LinkedHashMap<>();
 		this.blocks.forEach((pos, block) -> turned.put(pos.rotate(turn).offset(shift), block.rotate(turn)));
 		return new Build(newSize, turned);
+	}
+
+	/** With everything that {@link BlockWork#comesByItself comes by itself} once it is built, except for flowing water. Only to look at. */
+	public Build complete() {
+		Map<BlockPos, BlockState> all = new LinkedHashMap<>(this.blocks);
+		this.blocks.forEach((pos, block) -> {
+			BlockWork.otherHalf(pos, block, all::putIfAbsent);
+			if (block.getBlock() instanceof PistonBaseBlock && block.getValue(PistonBaseBlock.EXTENDED)) {
+				Direction front = block.getValue(PistonBaseBlock.FACING);
+				PistonType type = block.is(Blocks.STICKY_PISTON) ? PistonType.STICKY : PistonType.DEFAULT;
+				all.putIfAbsent(pos.relative(front), Blocks.PISTON_HEAD.defaultBlockState().setValue(PistonHeadBlock.FACING, front).setValue(PistonHeadBlock.TYPE, type));
+			}
+		});
+		return new Build(this.size, all);
 	}
 
 	/** The id of what most of it is made of, as an item. */

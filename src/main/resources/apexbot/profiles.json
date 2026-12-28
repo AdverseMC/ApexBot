@@ -14,7 +14,7 @@
 		"easy": {
 			"mode_delay": 20, "taught_move_cd": 240,
 			"sword_cd": 26, "axe_cd": 30, "reach": 2.8, "aim_speed": 0.25, "aim_jitter": 1.1, "crit_chance": 0.1, "crit_jump_cd_far": 24, "crit_jump_cd_near": 24,
-			"hit_check": 10, "axe_lockout": 160, "axe_swap_delay": 10,
+			"hit_check": 10, "axe_lockout": 160, "axe_swap_delay": 10, "attribute_swap_chance": 0.15,
 			"strafe_flip_chance": 0.2, "strafe_min_ticks": 30, "strafe_extra_ticks": 40,
 			"block_dist": 3.5, "block_chance": 0.8, "shield_predict_ticks": 1, "shield_min_hold": 8, "brace_lead": 5,
 			"eat_hp": 15, "eat_cd": 100, "totem_hp": 6, "rec_exit_hp": 10, "run_hp": 9, "bubble_hp": 7, "retreat_hp": 6, "retreat_cd": 700,
@@ -26,7 +26,7 @@
 		"medium": {
 			"mode_delay": 12, "taught_move_cd": 160,
 			"sword_cd": 18, "axe_cd": 24, "reach": 3.0, "aim_speed": 0.5, "aim_jitter": 0.6, "crit_chance": 0.35, "crit_jump_cd_far": 14, "crit_jump_cd_near": 14,
-			"hit_check": 5, "axe_lockout": 100, "axe_swap_delay": 5,
+			"hit_check": 5, "axe_lockout": 100, "axe_swap_delay": 5, "attribute_swap_chance": 0.4,
 			"strafe_flip_chance": 0.45, "strafe_min_ticks": 18, "strafe_extra_ticks": 30,
 			"block_dist": 4.6, "block_chance": 0.7, "shield_predict_ticks": 3, "shield_min_hold": 5, "brace_lead": 9,
 			"eat_hp": 13, "eat_cd": 60, "totem_hp": 6, "rec_exit_hp": 10, "run_hp": 9, "bubble_hp": 7, "retreat_hp": 6, "retreat_cd": 500,
@@ -38,7 +38,7 @@
 		"hard": {
 			"mode_delay": 7, "taught_move_cd": 100,
 			"sword_cd": 14, "axe_cd": 20, "reach": 3.1, "aim_speed": 0.8, "aim_jitter": 0.2, "crit_chance": 0.75, "crit_chain": 0.65, "crit_jump_cd_far": 5, "crit_jump_cd_near": 8,
-			"hit_check": 2, "axe_lockout": 60, "axe_swap_delay": 2,
+			"hit_check": 2, "axe_lockout": 60, "axe_swap_delay": 2, "attribute_swap_chance": 0.7,
 			"strafe_flip_chance": 0.65, "strafe_min_ticks": 10, "strafe_extra_ticks": 22,
 			"block_dist": 5.0, "block_chance": 0.25, "shield_predict_ticks": 4, "shield_min_hold": 3, "brace_lead": 13,
 			"eat_hp": 11, "eat_cd": 40, "totem_hp": 5, "fight_with_totem": true, "rec_exit_hp": 14, "run_hp": 9, "bubble_hp": 7, "retreat_hp": 5, "retreat_cd": 400,
@@ -50,7 +50,7 @@
 		"extreme": {
 			"mode_delay": 4, "taught_move_cd": 60,
 			"sword_cd": 12, "axe_cd": 20, "reach": 3.2, "aim_speed": 0.98, "aim_jitter": 0.02, "crit_chance": 1.0, "crit_chain": 1.0, "crit_jump_cd_far": 3, "crit_jump_cd_near": 5,
-			"hit_check": 1, "axe_lockout": 5, "axe_swap_delay": 1,
+			"hit_check": 1, "axe_lockout": 5, "axe_swap_delay": 1, "attribute_swap_chance": 1.0,
 			"strafe_flip_chance": 0.75, "strafe_min_ticks": 6, "strafe_extra_ticks": 16,
 			"block_dist": 5.0, "block_chance": 0.15, "shield_predict_ticks": 5, "shield_min_hold": 3, "brace_lead": 14,
 			"eat_hp": 16, "eat_cd": 30, "totem_hp": 6, "fight_with_totem": true, "rec_exit_hp": 16, "run_hp": 12, "bubble_hp": 8, "retreat_hp": 3, "retreat_cd": 300,

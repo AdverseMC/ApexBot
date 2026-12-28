@@ -23,6 +23,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -209,8 +210,13 @@ final class BuildActions {
 		return new Done(bots, "Stopped building " + name(name) + " at " + places + ". Building it again in the same place carries on");
 	}
 
+	/** Which way the north side of a build faces once it is turned, such as "east". */
+	static String northSide(final Rotation turn) {
+		return turn.rotate(Direction.NORTH).getName();
+	}
+
 	private static String with(final BuildSite site, final GameType mode, final int bots) {
-		String turned = site.turn() == Rotation.NONE ? "" : ", turned by " + 90 * site.turn().ordinal() + " degrees,";
+		String turned = site.turn() == Rotation.NONE ? "" : ", north side facing " + northSide(site.turn()) + ",";
 		return name(site.name()) + " at " + site.center().toShortString() + turned + " with " + MassSpawnCommand.bots(bots) + " in " + mode.getName() + " mode";
 	}
 

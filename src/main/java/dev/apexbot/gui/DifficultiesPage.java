@@ -43,6 +43,7 @@ final class DifficultiesPage extends Page {
 
 	DifficultiesPage(final MainScreen screen) {
 		super("Difficulties");
+		this.wheel.setBoxSize(120, 24);
 		this.bar = new WhoseBar(screen, this::refresh, this::opened);
 		this.bar.addTo(this.layout, () -> {
 			this.layout.addChild(this.wheel);

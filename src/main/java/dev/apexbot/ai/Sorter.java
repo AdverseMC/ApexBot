@@ -1,5 +1,6 @@
 package dev.apexbot.ai;
 
+import dev.apexbot.config.Gamerule;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Predicate;
@@ -110,11 +111,25 @@ final class Sorter {
 		this.claim(Hotbar.PEARL, BotItems.PEARL);
 		// No shield for the offhand: a spare totem will do
 		this.claim(Hotbar.OFFHAND, BotItems.TOTEM);
+		if (this.bot.rule(Gamerule.ATTRIBUTE_SWAP) && !mace) {
+			this.claimForSwaps();
+		}
+
 		if (this.bot.isFighting()) {
 			this.clearRest();
 		}
 
 		this.sortedContents = this.contents();
+	}
+
+	/** A mace with Breach gets a slot that nothing else needs, because a swap works only from the hotbar. */
+	private void claimForSwaps() {
+		for (int slot = 0; slot < Hotbar.MAIN_START; slot++) {
+			if (!this.used[slot]) {
+				this.claim(slot, BotItems.BREACHING);
+				return;
+			}
+		}
 	}
 
 	private void claimGuard() {

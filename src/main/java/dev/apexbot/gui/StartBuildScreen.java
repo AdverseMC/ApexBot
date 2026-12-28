@@ -19,6 +19,9 @@ import org.jspecify.annotations.Nullable;
 final class StartBuildScreen extends MenuScreen {
 	private static final int GAP = 4;
 	private static final int MAX_COORDINATE_LENGTH = 9;
+	/** Each a quarter turn clockwise from the one before. */
+	private static final List<String> DIRECTIONS = List.of("North", "East", "South", "West");
+	private static final int DIRECTION_WIDTH = 46;
 
 	/** As it was chosen last, until the game is closed. */
 	private static String lastBots = "10";
@@ -29,7 +32,6 @@ final class StartBuildScreen extends MenuScreen {
 	/** For x, y and z. */
 	private final List<EditBox> place = new ArrayList<>();
 	private final List<ChoiceButton> modes = new ArrayList<>();
-	private final List<ChoiceButton> turns = new ArrayList<>();
 	private int quarterTurns;
 	private @Nullable EditBox bots;
 	private @Nullable Button buildButton;
@@ -63,12 +65,13 @@ final class StartBuildScreen extends MenuScreen {
 		this.modes.add(this.addChoice(crew, "Creative", 66, "They fly, and need no blocks", () -> lastIsCreative = true));
 		this.modes.add(this.addChoice(crew, "Survival", 66, "They get what they need, climb on scaffolding, and take it away in the end", () -> lastIsCreative = false));
 
-		LinearLayout turning = row(rows);
-		turning.addChild(new StringWidget(Component.literal("Turned"), this.font));
-		for (int i = 0; i < 4; i++) {
-			int turn = i;
-			this.turns.add(this.addChoice(turning, Integer.toString(90 * i), 42, i == 0 ? "As it was saved" : "By " + 90 * i + " degrees clockwise, seen from above", () -> this.quarterTurns = turn));
-		}
+		LinearLayout turning = rows.addChild(LinearLayout.vertical());
+		turning.defaultCellSetting().alignHorizontallyCenter();
+		turning.addChild(new StringWidget(Component.literal("North side faces"), this.font));
+		ScrollWheel direction = turning.addChild(new ScrollWheel("North side faces", DIRECTIONS, false, 3 * DIRECTION_WIDTH, 20, DIRECTION_WIDTH, 1.0F, turn -> this.quarterTurns = turn));
+		direction.setTooltip(Tooltip.create(Component.literal("Turns the build. North is as it was saved. The preview shows which side is north")));
+		direction.setBoxSize(DIRECTION_WIDTH - GAP, 16);
+		direction.show(this.quarterTurns);
 
 		LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
 		this.buildButton = footer.addChild(Button.builder(Component.literal("Build"), button -> this.start(false)).width(BUTTON_WIDTH / 2).build());
@@ -113,9 +116,6 @@ final class StartBuildScreen extends MenuScreen {
 	private void update() {
 		this.modes.get(0).setGray(!lastIsCreative);
 		this.modes.get(1).setGray(lastIsCreative);
-		for (int i = 0; i < this.turns.size(); i++) {
-			this.turns.get(i).setGray(i != this.quarterTurns);
-		}
 
 		if (this.bots != null && this.showButton != null && this.buildButton != null) {
 			this.showButton.active = MassSpawner.isValidCount(this.bots.getValue());

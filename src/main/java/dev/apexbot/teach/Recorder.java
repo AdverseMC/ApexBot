@@ -73,7 +73,6 @@ public final class Recorder {
 	/** The drafts before this one are from earlier ticks. */
 	private int firstOfTick;
 	private ItemStack held = ItemStack.EMPTY;
-	private float charge;
 	private @Nullable Draft using;
 	private @Nullable Draft digging;
 
@@ -123,10 +122,15 @@ public final class Recorder {
 	}
 
 	private void noticeHeld(final ItemStack item) {
-		if (!ItemStack.isSameItem(item, this.held)) {
+		if (!isSameKind(item, this.held)) {
 			this.held = item.copyWithCount(1);
 			this.drafts.add(new Draft(this.frames.size(), Act.Kind.HOLD, InteractionHand.MAIN_HAND, item));
 		}
+	}
+
+	/** The same but for wear. A sword with Knockback is not the one with Sharpness. */
+	private static boolean isSameKind(final ItemStack one, final ItemStack other) {
+		return ItemStack.isSameItem(one, other) && one.getEnchantments().equals(other.getEnchantments());
 	}
 
 	/** One click tries the block first, then the item, and all of that with the other hand if nothing came of it. */
@@ -196,6 +200,11 @@ public final class Recorder {
 		draft.charge = this.person.getAttackStrengthScale(0.5F);
 	}
 
+	/** With a spear, whether it hits anybody or not. */
+	public void stab() {
+		this.add(Act.Kind.ATTACK, InteractionHand.MAIN_HAND).charge = this.person.getAttackStrengthScale(0.5F);
+	}
+
 	private Victim victim(final Entity entity) {
 		return new Victim(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString(), this.relative(entity.position()), entity == this.foe);
 	}
@@ -223,11 +232,7 @@ public final class Recorder {
 	// ---- The end of a tick ----
 
 	void tick() {
-		ItemStack item = this.person.getMainHandItem();
-		this.noticeHeld(item);
-		// Taking something else in the hand starts the cooldown again too
-		boolean sameItem = this.drafts.subList(this.firstOfTick, this.drafts.size()).stream().noneMatch(draft -> draft.kind == Act.Kind.HOLD);
-		this.noticeStab(item, sameItem);
+		this.noticeHeld(this.person.getMainHandItem());
 		for (int i = this.firstOfTick; i < this.drafts.size(); i++) {
 			this.noticeChange(this.drafts.get(i));
 		}
@@ -255,16 +260,6 @@ public final class Recorder {
 		this.firstOfTick = this.drafts.size();
 		if (this.frames.size() % MESSAGE_TICKS == 1) {
 			this.person.sendOverlayMessage(Component.literal("Recording move " + this.name + ": " + this.frames.size() / 20 + " s").append(this.hint));
-		}
-	}
-
-	/** There is no event for spears, but stabbing starts the cooldown again. */
-	private void noticeStab(final ItemStack item, final boolean sameItem) {
-		float before = this.charge;
-		this.charge = this.person.getAttackStrengthScale(0.0F);
-		boolean attacked = this.drafts.subList(this.firstOfTick, this.drafts.size()).stream().anyMatch(draft -> draft.kind == Act.Kind.ATTACK);
-		if (sameItem && !attacked && this.charge < before && item.has(DataComponents.PIERCING_WEAPON)) {
-			this.add(Act.Kind.ATTACK, InteractionHand.MAIN_HAND).charge = before;
 		}
 	}
 

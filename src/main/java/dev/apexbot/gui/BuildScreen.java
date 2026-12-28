@@ -27,6 +27,7 @@ final class BuildScreen extends MenuScreen {
 		this.addButton(buttons, "Build...", "Choose where, and how many bots build it", () -> this.minecraft.gui.setScreen(
 			new StartBuildScreen(this.page, this, this.build.name(), this.minecraft.player.blockPosition())
 		));
+		this.addButton(buttons, "Preview", "Shows what it looks like, from all sides", () -> MainMenu.ask(new Ask(Action.PREVIEW, this.build.name(), "")));
 		this.addButton(buttons, "Materials", "Shows how many of each block it takes in survival mode", () -> MainMenu.ask(new Ask(Action.MATERIALS, this.build.name(), "")));
 	}
 }

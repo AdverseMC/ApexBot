@@ -1,5 +1,6 @@
 package dev.apexbot.network;
 
+import dev.apexbot.build.Build;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
 import java.util.Optional;
@@ -46,7 +47,9 @@ public final class BuildPackets {
 		RENAME,
 		/** The detail is the id of an item. */
 		SET_ICON,
-		DELETE
+		DELETE,
+		/** Every block of it. Answered with {@link Preview}. */
+		PREVIEW
 	}
 
 	/** To the server. The build and the detail are empty where they mean nothing. */
@@ -172,6 +175,17 @@ public final class BuildPackets {
 		}
 	}
 
+	/** From the server: what a build looks like. */
+	public record Preview(String name, Build build) implements CustomPacketPayload {
+		public static final Type<Preview> TYPE = new Type<>(Identifier.fromNamespaceAndPath("apexbot", "build_preview"));
+		public static final StreamCodec<ByteBuf, Preview> CODEC = StreamCodec.composite(ByteBufCodecs.STRING_UTF8, Preview::name, new BuildCodec(), Preview::build, Preview::new);
+
+		@Override
+		public Type<Preview> type() {
+			return TYPE;
+		}
+	}
+
 	/** One place where a build is being built. @param isClearingUp whether they take away what they have climbed on */
 	public record Site(int id, String place, Progress progress, boolean isClearingUp) {
 		private static final StreamCodec<ByteBuf, Site> CODEC = StreamCodec.composite(
@@ -220,6 +234,7 @@ public final class BuildPackets {
 		PayloadTypeRegistry.serverboundPlay().register(Start.TYPE, Start.CODEC);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(BuildList.TYPE, BuildList.CODEC, MAX_SIZE);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(Materials.TYPE, Materials.CODEC, MAX_SIZE);
+		PayloadTypeRegistry.clientboundPlay().registerLarge(Preview.TYPE, Preview.CODEC, MAX_SIZE);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(Sites.TYPE, Sites.CODEC, MAX_SIZE);
 		PayloadTypeRegistry.clientboundPlay().register(Placing.TYPE, Placing.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Placed.TYPE, Placed.CODEC);

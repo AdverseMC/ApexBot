@@ -34,6 +34,9 @@ public final class Options {
 		effect = "Higher: your shield protects you less.")
 	@Dial({"axeSwapDelay", "axeLockout", "hitCheck"})
 	public int shieldBreaking;
+	@Setting(label = "Attribute swaps", value = "How often it changes weapons in the very moment of a hit, if that is worth it", max = 100, unit = Unit.PERCENT,
+		effect = "Higher: breaks shields without a pause, and gets more out of an axe or a mace with Breach. 0: never.")
+	public int attributeSwapChance;
 	@Setting(label = "Combos", modes = "sword", value = "Keeps knocking the target back with sprint hits, instead of critical hits",
 		effect = "The gamerule combo overrides this, unless it is auto.")
 	public boolean comboByDefault;

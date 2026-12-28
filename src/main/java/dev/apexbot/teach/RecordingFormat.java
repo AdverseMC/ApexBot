@@ -28,6 +28,8 @@ import net.minecraft.world.phys.Vec3;
  */
 final class RecordingFormat {
 	private static final String KEYS = "wsadjcrgfe";
+	/** Files without a number are from before stabs were noticed exactly. */
+	private static final int FORMAT = 2;
 
 	private final DynamicOps<JsonElement> ops;
 
@@ -40,6 +42,7 @@ final class RecordingFormat {
 	JsonObject write(final Recording recording) {
 		JsonObject json = new JsonObject();
 		json.addProperty("minecraft", SharedConstants.getCurrentVersion().name());
+		json.addProperty("format", FORMAT);
 		JsonArray frames = new JsonArray();
 		recording.frames().forEach(frame -> frames.add(write(frame)));
 		json.add("frames", frames);
@@ -133,7 +136,21 @@ final class RecordingFormat {
 
 		List<Act> acts = new ArrayList<>();
 		json.getAsJsonArray("actions").forEach(act -> acts.add(this.readAct(act.getAsJsonObject())));
-		return new Recording(List.copyOf(frames), List.copyOf(acts));
+		return new Recording(List.copyOf(frames), json.has("format") ? List.copyOf(acts) : withoutFalseStabs(acts));
+	}
+
+	/** The first recordings took changing to a spear for a stab. */
+	private static List<Act> withoutFalseStabs(final List<Act> acts) {
+		List<Act> result = new ArrayList<>();
+		int heldFrom = 0;
+		for (Act act : acts) {
+			heldFrom = act.kind() == Act.Kind.HOLD ? act.tick() : heldFrom;
+			if (act.kind() != Act.Kind.ATTACK || act.victim() != null || act.tick() != heldFrom || heldFrom == 0) {
+				result.add(act);
+			}
+		}
+
+		return List.copyOf(result);
 	}
 
 	private static Frame readFrame(final String text) {

@@ -49,6 +49,12 @@ final class MovePlan {
 	/** So long after that, they hit whomever they touch. */
 	private static final int SPIN_TICKS = 20;
 	private static final int AFTER_SPIN_TICKS = 4;
+	/** Throws that follow each other this closely are one trick, such as a pearl and the wind charge that catches it. Only the right gap makes them meet. */
+	static final int TRICK_TICKS = 10;
+	/** A leap in the recording that is this much longer than the one before is a teleport, in blocks. */
+	private static final double TELEPORT = 1.5;
+	/** No pearl flies for longer. */
+	private static final int LONGEST_FLIGHT = 200;
 	/** So much further away than in the recording is fine. The bot comes closer before the first step. */
 	private static final double APPROACH = 3.0;
 
@@ -59,8 +65,29 @@ final class MovePlan {
 	 * @param pitch from the middle of the opponent if {@code aimed}, otherwise from the horizon
 	 * @param view where they looked, as yaw and pitch
 	 * @param offset where they were, measured from the opponent
+	 * @param motion how they moved in that tick, as forward, up and left. Whatever they throw next gets it too
 	 */
-	record Beat(Input keys, float yaw, float pitch, boolean aimed, double distance, boolean onGround, boolean gliding, Vec2 view, Vec3 offset) {
+	record Beat(Input keys, float yaw, float pitch, boolean aimed, double distance, boolean onGround, boolean gliding, Vec2 view, Vec3 offset, Vec3 motion) {
+	}
+
+	/**
+	 * They took another weapon in hand in the very tick of a hit. The game then still counts the damage and the charge of the first one, but the enchantments and
+	 * everything else of the second one. Players call that an attribute swap.
+	 *
+	 * @param from what they held until then
+	 * @param since when they took that in hand
+	 */
+	record Swap(ItemStack from, int since) {
+	}
+
+	/**
+	 * A pearl took them somewhere else.
+	 *
+	 * @param beat the first one in the new place
+	 * @param step the throw
+	 * @param rise how much higher that was than where they threw it
+	 */
+	record Teleport(int beat, int step, double rise) {
 	}
 
 	enum Kind {
@@ -96,8 +123,9 @@ final class MovePlan {
 	 * @param holdFrom when they took the item in hand
 	 * @param aim where they looked when they clicked
 	 * @param until the beat to go on with afterwards. For {@link Kind#CHARGE}, that is when they were closest to the opponent
+	 * @param swap set if the item came into the hand in the very tick of the hit
 	 */
-	record Step(int tick, Kind kind, Act act, Vec3 offset, boolean aroundFoe, boolean underFoe, boolean falling, double fall, int holdFrom, Beat aim, int until) {
+	record Step(int tick, Kind kind, Act act, Vec3 offset, boolean aroundFoe, boolean underFoe, boolean falling, double fall, int holdFrom, Beat aim, int until, @Nullable Swap swap) {
 		ItemStack item() {
 			return this.act.item();
 		}
@@ -116,6 +144,11 @@ final class MovePlan {
 			return this.kind == Kind.USE && BotItems.RIPTIDE.test(this.item());
 		}
 
+		/** Something that flies off at once, so its way depends on how the bot moves right then. */
+		boolean isThrow() {
+			return this.kind == Kind.USE && this.act.ticks() <= 1;
+		}
+
 		/** Makes no sense from the ground. */
 		boolean isOnlyInAir() {
 			return this.falling || this.launches() && !this.aim.onGround();
@@ -123,11 +156,11 @@ final class MovePlan {
 
 		/** The hit that comes right after this one, while they are still falling as deep. */
 		private Step before(final Step next) {
-			return new Step(this.tick, next.kind, next.act, next.offset, next.aroundFoe, next.underFoe, this.falling, this.fall, this.holdFrom, next.aim, next.until);
+			return new Step(this.tick, next.kind, next.act, next.offset, next.aroundFoe, next.underFoe, this.falling, this.fall, this.holdFrom, next.aim, next.until, null);
 		}
 
 		private Step heldFrom(final int beat) {
-			return new Step(this.tick, this.kind, this.act, this.offset, this.aroundFoe, this.underFoe, this.falling, this.fall, beat, this.aim, this.until);
+			return new Step(this.tick, this.kind, this.act, this.offset, this.aroundFoe, this.underFoe, this.falling, this.fall, beat, this.aim, this.until, null);
 		}
 
 		/** Works only close to the opponent. */
@@ -136,13 +169,14 @@ final class MovePlan {
 		}
 
 		private Step as(final Kind other, final Step last, final int goOn) {
-			return new Step(this.tick, other, last.act, last.offset, last.aroundFoe, last.underFoe, this.falling, this.fall, this.holdFrom, this.aim, goOn);
+			return new Step(this.tick, other, last.act, last.offset, last.aroundFoe, last.underFoe, this.falling, this.fall, this.holdFrom, this.aim, goOn, null);
 		}
 	}
 
 	final String name;
 	final List<Beat> beats = new ArrayList<>();
 	final List<Step> steps = new ArrayList<>();
+	final List<Teleport> teleports = new ArrayList<>();
 	/** Everything it takes, one of each. */
 	final List<ItemStack> items = new ArrayList<>();
 	/** How far up it goes. */
@@ -175,7 +209,7 @@ final class MovePlan {
 			Vec3 way = foe.subtract(frame.pos());
 			reference = way.horizontalDistance() < TOO_CLOSE ? reference : yawTo(way);
 			references[i] = reference;
-			this.beats.add(beat(frame, frame.yaw(), frame.pitch(), foe, reference, gliding[i]));
+			this.beats.add(beat(frame, frame.yaw(), frame.pitch(), foe, reference, gliding[i], motion(frames, i)));
 			top[i] = frame.onGround() || i == 0 ? frame.pos().y : Math.max(top[i - 1], frame.pos().y);
 			highest = Math.max(highest, frame.pos().y - frames.getFirst().pos().y);
 		}
@@ -190,13 +224,18 @@ final class MovePlan {
 
 		this.ticksInAir = longest;
 		int holdFrom = 0;
+		ItemStack held = null;
+		Swap before = null;
 		for (Act act : recording.acts()) {
 			if (act.kind() == Act.Kind.HOLD) {
+				// Of several items in the same tick, only the one from before counts
+				before = held != null && act.tick() > holdFrom ? new Swap(held, holdFrom) : before;
+				held = act.item();
 				holdFrom = act.tick();
-			} else if (!isIdle(act, holdFrom)) {
+			} else if (!isIdle(act)) {
 				// Clicks come before moving, so this is where they were
 				int at = Math.clamp(act.tick() - 1L, 0, frames.size() - 1);
-				Step step = step(act, frames.get(at), at > 0 ? frames.get(at - 1) : frames.get(at), foes[at], references[at], top[at], holdFrom, gliding[at]);
+				Step step = step(act, frames.get(at), at > 0 ? frames.get(at - 1) : frames.get(at), foes[at], references[at], top[at], holdFrom, beat(frames.get(at), act.yaw(), act.pitch(), foes[at], references[at], gliding[at], motion(frames, at)), act.kind() == Act.Kind.ATTACK && act.tick() == holdFrom ? before : null);
 				if (step != null) {
 					this.steps.add(step);
 				}
@@ -207,10 +246,16 @@ final class MovePlan {
 			if (!step.item().isEmpty() && step.kind() != Kind.DIG && this.items.stream().noneMatch(known -> ItemStack.isSameItemSameComponents(known, step.item()))) {
 				this.items.add(step.item());
 			}
+
+			// Without the first weapon, the swap would be worth nothing. Anything else they happened to hold does not matter
+			if (step.swap() != null && step.swap().from().has(DataComponents.WEAPON) && this.items.stream().noneMatch(known -> ItemStack.isSameItem(known, step.swap().from()))) {
+				this.items.add(step.swap().from());
+			}
 		}
 
 		this.mergeSpins();
 		this.mergeCarts();
+		this.findTeleports(frames);
 		this.steps.replaceAll(step -> step.kind() == Kind.CHARGE ? step.as(Kind.CHARGE, step, this.closest(step)) : step);
 		this.flies = this.steps.stream().anyMatch(step -> step.kind() == Kind.CHARGE) || this.beats.stream().anyMatch(Beat::gliding);
 		this.needsWater = this.steps.stream().anyMatch(Step::launches);
@@ -232,9 +277,35 @@ final class MovePlan {
 		return plan;
 	}
 
-	/** Clicks that did nothing: a totem has no use, a trident was let go too soon, and older recordings took changing to a spear for a stab. */
-	private static boolean isIdle(final Act act, final int holdFrom) {
-		return act.kind() == Act.Kind.USE && act.item().is(Items.TRIDENT) && act.ticks() < TRIDENT_TICKS || act.kind() == Act.Kind.USE && BotItems.TOTEM.test(act.item()) || act.kind() == Act.Kind.ATTACK && act.victim() == null && act.tick() == holdFrom && holdFrom > 0;
+	/** Clicks that did nothing: a totem has no use, or a trident was let go too soon. */
+	private static boolean isIdle(final Act act) {
+		return act.kind() == Act.Kind.USE && (act.item().is(Items.TRIDENT) && act.ticks() < TRIDENT_TICKS || BotItems.TOTEM.test(act.item()));
+	}
+
+	/** How they moved during a tick, on the map. */
+	private static Vec3 motion(final List<Frame> frames, final int tick) {
+		return tick == 0 ? Vec3.ZERO : frames.get(tick).pos().subtract(frames.get(tick - 1).pos());
+	}
+
+	/** After a throw, a single leap out of nowhere. Whoever is launched instead keeps most of the speed in the next tick. */
+	private void findTeleports(final List<Frame> frames) {
+		for (int i = 0; i < this.steps.size(); i++) {
+			Step pearl = this.steps.get(i);
+			if (pearl.kind() != Kind.USE || !BotItems.PEARL.test(pearl.item())) {
+				continue;
+			}
+
+			int from = Math.max(pearl.tick(), this.teleports.isEmpty() ? 0 : this.teleports.getLast().beat()) + 1;
+			for (int tick = from; tick < frames.size() && tick <= pearl.tick() + LONGEST_FLIGHT; tick++) {
+				Vec3 leap = motion(frames, tick);
+				boolean goesOn = tick + 1 < frames.size() && motion(frames, tick + 1).length() > leap.length() / 2.0;
+				if (leap.distanceTo(motion(frames, tick - 1)) > TELEPORT && !goesOn) {
+					int thrown = Math.clamp(pearl.tick() - 1L, 0, frames.size() - 1);
+					this.teleports.add(new Teleport(tick, i, frames.get(tick).pos().y - frames.get(thrown).pos().y));
+					break;
+				}
+			}
+		}
 	}
 
 	/** When they were gliding. Older recordings do not say, but it begins with a jump in the air. */
@@ -316,14 +387,14 @@ final class MovePlan {
 		return best;
 	}
 
-	private static Beat beat(final Frame frame, final float yaw, final float pitch, final Vec3 foe, final float reference, final boolean gliding) {
+	private static Beat beat(final Frame frame, final float yaw, final float pitch, final Vec3 foe, final float reference, final boolean gliding, final Vec3 motion) {
 		float beside = Mth.wrapDegrees(yaw - reference);
 		float direct = pitchTo(frame.pos(), foe);
 		boolean aimed = Math.abs(beside) < AIMED && Math.abs(pitch - direct) < AIMED;
-		return new Beat(frame.keys(), beside, aimed ? pitch - direct : pitch, aimed, foe.subtract(frame.pos()).horizontalDistance(), frame.onGround(), gliding, new Vec2(yaw, pitch), frame.pos().subtract(foe));
+		return new Beat(frame.keys(), beside, aimed ? pitch - direct : pitch, aimed, foe.subtract(frame.pos()).horizontalDistance(), frame.onGround(), gliding, new Vec2(yaw, pitch), frame.pos().subtract(foe), offset(motion, reference));
 	}
 
-	private static @Nullable Step step(final Act act, final Frame frame, final Frame before, final Vec3 foe, final float reference, final double top, final int holdFrom, final boolean gliding) {
+	private static @Nullable Step step(final Act act, final Frame frame, final Frame before, final Vec3 foe, final float reference, final double top, final int holdFrom, final Beat aim, final @Nullable Swap swap) {
 		Kind kind = switch (act.kind()) {
 			case ATTACK -> act.victim() == null ? Kind.STAB : act.victim().foe() ? Kind.HIT : Kind.HIT_OTHER;
 			case DIG -> Kind.DIG;
@@ -345,7 +416,7 @@ final class MovePlan {
 		boolean aroundFoe = hasPlace && place.distanceTo(foe) < AROUND_FOE && place.distanceTo(foe) <= place.distanceTo(frame.pos()) + 1.0;
 		boolean underFoe = kind == Kind.PLACE && act.change().cell().equals(BlockPos.containing(foe));
 		boolean falling = !frame.onGround() && frame.pos().y < before.pos().y;
-		return new Step(act.tick(), kind, act, offset(place.subtract(aroundFoe ? foe : frame.pos()), reference), aroundFoe, underFoe, falling, top - frame.pos().y, holdFrom, beat(frame, act.yaw(), act.pitch(), foe, reference, gliding), act.tick());
+		return new Step(act.tick(), kind, act, offset(place.subtract(aroundFoe ? foe : frame.pos()), reference), aroundFoe, underFoe, falling, top - frame.pos().y, holdFrom, aim, act.tick(), swap);
 	}
 
 	/** Whether what is there now came from the item. An anchor that blows up leaves fire, but nobody put that there. */
@@ -456,8 +527,36 @@ final class MovePlan {
 		return Math.max(0, this.firstStep - 1);
 	}
 
+	/** The first teleport whose pearl is thrown in this step or later, as an index. */
+	int teleportAfter(final int step) {
+		int index = 0;
+		while (index < this.teleports.size() && this.teleports.get(index).step() < step) {
+			index++;
+		}
+
+		return index;
+	}
+
+	/** The beat before a pearl was thrown. */
+	int throwOf(final Teleport teleport) {
+		return Math.max(0, this.steps.get(teleport.step()).tick() - 1);
+	}
+
+	/** Whether this step is part of the same trick as the throw before it, so that it must neither come early nor late. */
+	boolean isLinked(final int step) {
+		return step > 0 && this.steps.get(step).isThrow() && this.steps.get(step - 1).isThrow() && this.steps.get(step).tick() - this.steps.get(step - 1).tick() <= TRICK_TICKS;
+	}
+
 	/** Where they took off for something they did in the air, with whatever threw them up. */
 	int takeOffBefore(final Step step) {
+		for (Teleport teleport : this.teleports.reversed()) {
+			int end = Math.min(step.tick(), this.beats.size());
+			if (teleport.beat() < end && this.beats.subList(teleport.beat() + 1, end).stream().noneMatch(Beat::onGround)) {
+				// It was a pearl that took them up
+				return this.throwOf(teleport);
+			}
+		}
+
 		for (int beat = Math.clamp(step.tick() - 1L, 0, this.beats.size() - 1); beat > 0; beat--) {
 			if (!this.beats.get(beat).onGround()) {
 				continue;

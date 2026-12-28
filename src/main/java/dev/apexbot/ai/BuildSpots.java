@@ -78,7 +78,7 @@ final class BuildSpots {
 	 */
 	@Nullable Spot find(final Cell cell, final Step step, final ItemStack item, final boolean flying, final Set<BlockPos> bad) {
 		if (!flying) {
-			this.ways = new WalkMap(this.bot.terrain(), this.bot.position(), this.site.bounds().minmax(this.bot.player().getBoundingBox()).inflate(DETOUR), BuildJob.DEEPEST_DROP);
+			this.ways = new WalkMap(this.bot.terrain(), this.bot.position(), this.site.workArea().minmax(this.bot.player().getBoundingBox()).inflate(DETOUR), BuildJob.DEEPEST_DROP);
 		}
 
 		List<Option> options = flying ? this.inTheAir(cell.pos()) : this.onTheGround(cell.pos());

@@ -10,7 +10,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
- * Several values in a row, with the chosen one in the middle and the others fading away. The mouse wheel turns it by one value at a time.
+ * Several values in a row, with the chosen one in a box in the middle and the others fading away. The mouse wheel turns it by one value at a time.
  * A click on another value or the arrow keys do the same.
  */
 final class ScrollWheel extends DrawnButton {
@@ -20,6 +20,7 @@ final class ScrollWheel extends DrawnButton {
 	/** How much of the color is lost with each step away from the middle. */
 	private static final double FADING = 0.42;
 	private static final double SHRINKING = 0.5;
+	private static final int BOX_COLOR = 0xA0FFFFFF;
 
 	private final String name;
 	private final List<String> values;
@@ -30,6 +31,9 @@ final class ScrollWheel extends DrawnButton {
 	private final IntConsumer choosing;
 	private int chosen = NONE;
 	private boolean isShown;
+	private int boxWidth;
+	private int boxHeight;
+	private float smallestScale = 1.0F;
 	private final Glide position = new Glide();
 	/** Touchpads turn it by less than one value at once. */
 	private double turned;
@@ -49,6 +53,17 @@ final class ScrollWheel extends DrawnButton {
 		this.step = step;
 		this.scale = scale;
 		this.choosing = choosing;
+	}
+
+	/** Of the box around the chosen value. */
+	void setBoxSize(final int width, final int height) {
+		this.boxWidth = width;
+		this.boxHeight = height;
+	}
+
+	/** Of the text beside the middle. */
+	void setSmallestScale(final float smallestScale) {
+		this.smallestScale = smallestScale;
 	}
 
 	/** @param value its number, or {@link #NONE} */
@@ -140,7 +155,7 @@ final class ScrollWheel extends DrawnButton {
 			double away = value - now;
 			double strength = 1.0 - Math.abs(away) * FADING;
 			if (strength > 0.1) {
-				float size = (float)Math.max(this.scale - Math.abs(away) * SHRINKING, 1.0);
+				float size = (float)Math.max(this.scale - Math.abs(away) * SHRINKING, this.smallestScale);
 				float x = this.getX() + this.getWidth() / 2.0F + (this.isVertical ? 0.0F : (float)(away * this.step));
 				float y = this.getY() + this.getHeight() / 2.0F + (this.isVertical ? (float)(away * this.step) : 0.0F);
 				graphics.pose().pushMatrix();
@@ -152,5 +167,6 @@ final class ScrollWheel extends DrawnButton {
 		}
 
 		graphics.disableScissor();
+		graphics.outline(this.getX() + (this.getWidth() - this.boxWidth) / 2, this.getY() + (this.getHeight() - this.boxHeight) / 2, this.boxWidth, this.boxHeight, BOX_COLOR);
 	}
 }

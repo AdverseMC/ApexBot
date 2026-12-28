@@ -17,7 +17,8 @@
 		"client": [
 			"dev.apexbot.gui.MainMenu",
 			"dev.apexbot.gui.ServerConfig",
-			"dev.apexbot.gui.TitleSplash"
+			"dev.apexbot.gui.TitleSplash",
+			"dev.apexbot.gui.Extras"
 		],
 		"modmenu": [
 			"dev.apexbot.gui.ModMenuIntegration"

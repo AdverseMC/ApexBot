@@ -34,6 +34,7 @@ final class Melee {
 	private final TotemSwap totem;
 	private final WebBreak webBreak;
 
+	private final AttributeSwap swap;
 	private final Footwork footwork;
 
 	private @Nullable Vec3 aim;
@@ -65,6 +66,8 @@ final class Melee {
 		this.totem = totem;
 		this.webBreak = webBreak;
 		this.footwork = new Footwork(bot);
+		this.swap = new AttributeSwap(bot);
+		this.swap.decide();
 	}
 
 	/** How often the bot has struck. */
@@ -111,7 +114,9 @@ final class Melee {
 		boolean hotbarShield = (recovering || !this.totem.isActive()) && this.bot.has(Hotbar.TOTEM, BotItems.SHIELD) && !this.bot.has(Hotbar.OFFHAND, BotItems.SHIELD);
 
 		// Weapon
-		boolean axe = !recovering && this.breakShield && this.bot.rule(Gamerule.AXE_SWAP) && this.bot.has(Hotbar.AXE, BotItems.AXE);
+		boolean hasAxe = this.bot.rule(Gamerule.AXE_SWAP) && this.bot.has(Hotbar.AXE, BotItems.AXE);
+		// With a swap, the axe comes out only for the hit itself
+		boolean axe = !recovering && this.breakShield && hasAxe && !this.swap.isWanted();
 		int weapon = recovering ? Hotbar.TOTEM : axe ? Hotbar.AXE : Hotbar.SWORD;
 		boolean shieldInHand = hotbarShield && this.blocking && weapon == Hotbar.SWORD;
 		if (!shieldInHand && this.bot.controls().selectedSlot() != weapon) {
@@ -148,6 +153,7 @@ final class Melee {
 
 		// Attack
 		boolean attack = false;
+		int swapTo = -1;
 		if (ready && situation.aligned && situation.distance <= tuning.reach) {
 			boolean go = true;
 			boolean onGround = this.bot.player().onGround();
@@ -175,7 +181,10 @@ final class Melee {
 			if (go && this.bot.now() - this.critJumpAt >= tuning.critJumpDelay) {
 				attack = true;
 				block = false;
-				this.onAttack(target, combo, axe, hotbarShield);
+				boolean mayBreak = hasAxe && !axe && this.bot.now() >= this.noAxeUntil;
+				int breaker = mayBreak && this.bot.controls().selectedSlot() == Hotbar.SWORD ? this.swap.againstShield(target) : -1;
+				swapTo = breaker >= 0 || axe ? breaker : this.swap.forDamage(target);
+				this.onAttack(target, combo, axe || breaker >= 0, hotbarShield);
 			}
 		}
 
@@ -201,7 +210,7 @@ final class Melee {
 
 		this.bot.press(forward, left, jump, forward > 0 && (!critJump || catchUp));
 		if (attack) {
-			this.bot.controls().attack();
+			this.swap.hit(swapTo);
 		} else if (block) {
 			this.bot.holdUse();
 		}
@@ -280,6 +289,7 @@ final class Melee {
 		}
 
 		this.lastAttackAt = now;
+		this.swap.decide();
 		this.checkHitAt = now + tuning.hitCheck;
 		this.healthBeforeHit = target.getHealth() + target.getAbsorptionAmount();
 		this.checkedHitWasSword = !axe;
@@ -376,6 +386,7 @@ final class Melee {
 			.addIf(this.wantsCrit, "wants a critical hit")
 			.addIf(this.chaining, "chaining")
 			.addIf(this.breakShield, "wants to break a shield")
+			.addIf(this.swap.isWanted(), "wants to swap")
 			.ready("crit jump", this.critReadyAt)
 			.ready("axe", this.noAxeUntil)
 			.until("no blocking", this.noBlockUntil);

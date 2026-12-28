@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.TreeMap;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
@@ -117,12 +118,17 @@ public final class MoveBook {
 		return plan == null ? List.of() : plan.steps.stream().map(MoveBook::describe).toList();
 	}
 
+	private static String swap(final MovePlan.Step step) {
+		ItemStack from = step.swap() == null ? ItemStack.EMPTY : step.swap().from();
+		return from.has(DataComponents.WEAPON) ? ", swapped from " + from.getHoverName().getString() : "";
+	}
+
 	private static String describe(final MovePlan.Step step) {
 		String item = step.item().isEmpty() ? "" : step.item().getHoverName().getString();
 		String where = step.aroundFoe() ? " near the opponent" : "";
 		return switch (step.kind()) {
-			case HIT -> "hit with " + (item.isEmpty() ? "a bare hand" : item) + (step.falling() ? " while falling" : "");
-			case STAB -> "stab with " + item;
+			case HIT -> "hit with " + (item.isEmpty() ? "a bare hand" : item) + (step.falling() ? " while falling" : "") + swap(step);
+			case STAB -> "stab with " + item + swap(step);
 			case HIT_OTHER -> "hit " + step.act().victim().type().replace("minecraft:", "");
 			case USE -> step.launches() ? "launch with " + item : (step.act().ticks() > 1 ? "hold " : "use ") + item;
 			case WEAR -> "put on " + item;

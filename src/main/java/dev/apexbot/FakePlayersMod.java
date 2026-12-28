@@ -23,6 +23,7 @@ import dev.apexbot.network.Answer;
 import dev.apexbot.network.BuildPackets;
 import dev.apexbot.network.ConfigPackets;
 import dev.apexbot.network.DifficultyPackets;
+import dev.apexbot.network.FoodPackets;
 import dev.apexbot.network.GamerulePackets;
 import dev.apexbot.network.KitPackets;
 import dev.apexbot.network.MovePackets;
@@ -67,6 +68,7 @@ public final class FakePlayersMod implements ModInitializer {
 		});
 		ServerPlayerEvents.JOIN.register(player -> ifRunning(ApexBots::markChanged));
 		ServerPlayerEvents.LEAVE.register(player -> ifRunning(mod -> mod.playerLeft(player)));
+		ServerPlayerEvents.LEAVE.register(FoodPackets::forget);
 		ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, dealt, taken, blocked) -> ifRunning(mod -> mod.manager().onDamage(entity, source)));
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> ifRunning(mod -> {
 			mod.teams().onDeath(entity, source);
@@ -74,9 +76,11 @@ public final class FakePlayersMod implements ModInitializer {
 		}));
 		ServerTickEvents.END_SERVER_TICK.register(server -> ifRunning(ApexBots::tick));
 		ServerTickEvents.END_SERVER_TICK.register(MirrorCheck::tickAll);
+		ServerTickEvents.END_SERVER_TICK.register(FoodPackets::tick);
 		selectBlocks();
 		recordWhatPlayersDo();
 		ConfigPackets.register();
+		FoodPackets.register();
 		Answer.register();
 		KitPackets.register();
 		TeamPackets.register();
@@ -138,6 +142,11 @@ public final class FakePlayersMod implements ModInitializer {
 		AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> notice(player, recorder -> recorder.attack(entity)));
 		AttackBlockCallback.EVENT.register((player, level, hand, pos, face) -> notice(player, recorder -> recorder.startDigging(pos, face)));
 		PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, blockEntity) -> notice(player, recorder -> recorder.broke(pos)));
+	}
+
+	/** Called by the mixin, because there is no event for it. */
+	public static void noticeStab(final Player player) {
+		notice(player, Recorder::stab);
 	}
 
 	private static InteractionResult notice(final Player player, final Consumer<Recorder> what) {

@@ -47,7 +47,7 @@ public final class HelpCommand {
 			line("Golden axe", "Left-, right-click corners to select"),
 			line("/bot build tool_item set <item>", "Selects with another item"),
 			line("/bot build save <name>", "Saves what you selected"),
-			line("/bot build start <build> <x y z> <creative|survival> <number_of_bots> [90|180|270]", "Builds it, turned if you like"),
+			line("/bot build start <build> <x y z> <creative|survival> <number_of_bots> [north|east|south|west]", "Builds it, with its north side facing there"),
 			line("/bot build stop <build>", "Sends its builders away"),
 			line("/bot build list", "Lists saved builds"),
 			line("/bot build info <build>", "Shows size and materials"),

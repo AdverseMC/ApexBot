@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 public enum Gamerule {
 	SHIELDING("Fighting", "Shields", "Bots block with a shield.", "They never raise it."),
 	AXE_SWAP("Fighting", "Axes against shields", "Bots switch to an axe when the enemy blocks with a shield.", "They keep hitting the shield with their weapon."),
+	ATTRIBUTE_SWAP("Fighting", "Attribute swaps", "Bots change weapons in the tick of a hit: an axe against a shield, a mace with Breach against armor, the mace for a smash.", "They hit only with the weapon they hold. Taught moves with a swap still have it."),
 	CRIT_JUMP("Fighting", "Critical hits", "Bots jump to land critical hits.", "They stay on the ground, and hit less hard."),
 	/** Automatic means: depends on the difficulty. */
 	COMBO("Fighting", "Combos", "Bots keep the target in the air with sprint hits, in sword mode. Auto: it depends on the difficulty.", "They hit without knocking the target around.", null),

@@ -48,7 +48,12 @@ final class RuleBox extends DrawnButton {
 		this.changing = changing;
 		this.name = Minecraft.getInstance().font.split(Component.literal(rule.label()), WIDTH - 4);
 		this.wheel = rule.canBeAutomatic()
-			? new ScrollWheel(rule.label(), VALUES.stream().map(RuleBox::text).toList(), false, WIDTH - 4, HEIGHT - NAME_HEIGHT - 4, 22, 1.0F, value -> this.change(VALUES.get(value))) : null;
+			? new ScrollWheel(rule.label(), VALUES.stream().map(RuleBox::text).toList(), false, WIDTH - 2, HEIGHT - NAME_HEIGHT - 4, 24, 1.0F, value -> this.change(VALUES.get(value))) : null;
+		if (this.wheel != null) {
+			this.wheel.setBoxSize(28, 15);
+			this.wheel.setSmallestScale(0.75F);
+		}
+
 		this.setOverrideRenderHighlightedSprite(this::isLit);
 		this.state = state;
 		this.knob.jump(isOn(state) ? 1.0 : 0.0);
@@ -130,7 +135,7 @@ final class RuleBox extends DrawnButton {
 
 		int top = this.getY() + NAME_HEIGHT;
 		if (this.wheel != null) {
-			this.wheel.setPosition(this.getX() + 2, top);
+			this.wheel.setPosition(this.getX() + 1, top);
 			this.wheel.draw(graphics, mouseX, mouseY);
 		} else {
 			int left = middle - TOGGLE_WIDTH / 2;

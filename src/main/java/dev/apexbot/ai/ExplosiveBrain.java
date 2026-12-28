@@ -34,6 +34,7 @@ abstract class ExplosiveBrain implements Brain {
 	private final Climb climb;
 	private final Parkour parkour;
 	private final Brace brace;
+	private final AttributeSwap swap;
 
 	/** When the offhand was found empty, or -1. */
 	private long offhandEmptySince = -1L;
@@ -58,6 +59,8 @@ abstract class ExplosiveBrain implements Brain {
 		this.pearls = new Pearls(bot);
 		this.eating = new Eating(bot);
 		this.brace = new Brace(bot);
+		this.swap = new AttributeSwap(bot);
+		this.swap.decide();
 		this.footwork = new Footwork(bot);
 		this.climb = new Climb(bot, this.footwork);
 		this.parkour = new Parkour(bot, this.footwork);
@@ -368,6 +371,20 @@ abstract class ExplosiveBrain implements Brain {
 			&& target.isUsingItem()
 			&& BotItems.SHIELD.test(target.getUseItem())
 			&& this.bot.has(Hotbar.AXE, BotItems.AXE);
+		if (inReach && now >= this.nextHitAt && this.bot.controls().selectedSlot() == Hotbar.SWORD) {
+			int breaker = axe ? this.swap.againstShield(target) : -1;
+			int swapTo = breaker >= 0 ? breaker : this.swap.forDamage(target);
+			if (swapTo >= 0) {
+				this.swap.hit(swapTo);
+				this.swap.decide();
+				this.nextHitAt = now + tuning.swordCd;
+				this.noAxeUntil = breaker >= 0 ? now + tuning.axeLockout : this.noAxeUntil;
+				return;
+			}
+		}
+
+		// With a swap, the axe comes out only for the hit itself
+		axe &= !this.swap.isWanted();
 		int weapon = axe ? Hotbar.AXE : Hotbar.SWORD;
 		if (this.bot.controls().selectedSlot() != weapon) {
 			this.bot.controls().selectSlot(weapon);
@@ -375,6 +392,7 @@ abstract class ExplosiveBrain implements Brain {
 			this.nextHitAt = now + (axe ? tuning.axeSwapDelay : tuning.swordCd);
 		} else if (inReach && now >= this.nextHitAt) {
 			this.bot.controls().attack();
+			this.swap.decide();
 			this.nextHitAt = now + tuning.swordCd;
 			if (axe) {
 				this.noAxeUntil = now + tuning.axeLockout;

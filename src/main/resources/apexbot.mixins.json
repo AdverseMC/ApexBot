@@ -2,6 +2,6 @@
 	"required": true,
 	"package": "dev.apexbot.mixin",
 	"compatibilityLevel": "JAVA_25",
-	"mixins": ["PlayerListMixin"],
+	"mixins": ["PiercingWeaponMixin", "PlayerListMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

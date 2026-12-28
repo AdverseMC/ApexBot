@@ -25,7 +25,7 @@ import net.minecraft.resources.Identifier;
 
 /** The key that opens the {@link MainScreen}, and what its screens send to the server and get back. */
 public final class MainMenu implements ClientModInitializer {
-	private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("apexbot", "main"));
+	static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("apexbot", "main"));
 	/** Players can change it in Minecraft's controls. */
 	static final KeyMapping KEY = new KeyMapping("key.apexbot.menu", InputConstants.KEY_B, CATEGORY);
 
@@ -123,6 +123,11 @@ public final class MainMenu implements ClientModInitializer {
 				Section needs = new Section("In survival mode, it takes", materials.items());
 				List<Section> sections = materials.warning().isEmpty() ? List.of(needs) : List.of(new Section("Careful", List.of(materials.warning())), needs);
 				context.client().gui.setScreen(new TextScreen(menu, "Materials for " + materials.build(), sections));
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(BuildPackets.Preview.TYPE, (preview, context) -> {
+			if (context.client().gui.screen() instanceof MenuScreen menu) {
+				context.client().gui.setScreen(new PreviewScreen(menu, preview.name(), preview.build()));
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(BuildPackets.Sites.TYPE, (sites, context) -> {

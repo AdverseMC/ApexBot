@@ -3,6 +3,8 @@ package dev.apexbot.ai;
 import dev.apexbot.ai.MovePlan.Beat;
 import dev.apexbot.ai.MovePlan.Kind;
 import dev.apexbot.ai.MovePlan.Step;
+import dev.apexbot.ai.MovePlan.Swap;
+import dev.apexbot.ai.MovePlan.Teleport;
 import dev.apexbot.config.Gamerule;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -89,6 +91,20 @@ final class MoveRun {
 	private static final double PASS_DISTANCE = 6.0;
 	private static final int LONGEST_CHARGE = 70;
 	private static final int LONGEST_LANDING = 100;
+	/** Ticks to get as slow or as fast as in the recording before a throw, and to look the right way. */
+	private static final int SETTLE_TICKS = 15;
+	/** Blocks per tick. A throw takes over the speed of whoever throws, so this much off is a miss of a block or two. */
+	private static final double STEADY = 0.03;
+	/** The same for a throw while running, where nobody has exactly the same speed. */
+	private static final double STEADY_RUNNING = 0.1;
+	private static final float SETTLED_VIEW = 10.0F;
+	/** The bot looks up so many ticks before a throw, as a player would. */
+	private static final int LOOK_AHEAD = 2;
+	/** Whatever moved the bot further than that beyond its own steps was a pearl. */
+	private static final double TELEPORT = 1.0;
+	/** A pearl that ended up this much higher, lower, closer or further away than in the recording has missed, or by half of what it was, if that is more. */
+	private static final double TELEPORT_MISS = 4.0;
+	private static final int LONGEST_REST = 60;
 
 	private final ApexBot bot;
 	private final MovePlan plan;
@@ -148,6 +164,17 @@ final class MoveRun {
 	private long chargingSince = -1L;
 	private double closest;
 	private long landingSince = -1L;
+	private long thrownAt = -1000L;
+	/** Which of the teleports in the plan comes next. */
+	private int teleport;
+	private double thrownFrom;
+	private int missedPearls;
+	private Vec3 lastPosition;
+	/** Getting ready for a throw, at the speed of the recording. */
+	private boolean settling;
+	private long restingSince;
+	/** What the bot had in hand a tick ago. A swap only works with a weapon that the game has already noticed. */
+	private int slotBefore = -1;
 
 	MoveRun(final ApexBot bot, final MovePlan plan, final LivingEntity target, final int entry) {
 		this.bot = bot;
@@ -167,6 +194,8 @@ final class MoveRun {
 		this.flight = new Flight(bot, plan, target);
 		this.flight.begin(entry);
 		this.wornBefore = bot.item(Hotbar.CHEST).copy();
+		this.teleport = plan.teleportAfter(plan.stepAfter(entry));
+		this.lastPosition = bot.position();
 		this.arrange();
 	}
 
@@ -213,7 +242,7 @@ final class MoveRun {
 	private void arrange() {
 		this.clearOffhand();
 		boolean[] taken = new boolean[Hotbar.MAIN_START];
-		List<Step> missing = new ArrayList<>();
+		List<ItemStack> missing = new ArrayList<>();
 		for (Step step : this.plan.steps) {
 			if (step.item().isEmpty() || step.kind() == Kind.DIG || step.kind() == Kind.CART) {
 				continue;
@@ -225,17 +254,15 @@ final class MoveRun {
 					this.swap(slot, Hotbar.OFFHAND);
 				}
 			} else {
-				int slot = this.clicks.find(step.item(), 0, Hotbar.MAIN_START);
-				if (slot >= 0) {
-					taken[slot] = true;
-				} else {
-					missing.add(step);
+				this.reserve(step.item(), taken, missing);
+				if (step.swap() != null) {
+					this.reserve(step.swap().from(), taken, missing);
 				}
 			}
 		}
 
-		for (Step step : missing) {
-			int from = this.clicks.find(step.item(), Hotbar.MAIN_START, Hotbar.MAIN_END);
+		for (ItemStack item : missing) {
+			int from = this.clicks.find(item, Hotbar.MAIN_START, Hotbar.MAIN_END);
 			for (int slot = taken.length - 1; slot >= 0 && from >= 0; slot--) {
 				if (!taken[slot]) {
 					taken[slot] = true;
@@ -243,6 +270,15 @@ final class MoveRun {
 					break;
 				}
 			}
+		}
+	}
+
+	private void reserve(final ItemStack item, final boolean[] taken, final List<ItemStack> missing) {
+		int slot = this.clicks.find(item, 0, Hotbar.MAIN_START);
+		if (slot >= 0) {
+			taken[slot] = true;
+		} else if (!item.isEmpty()) {
+			missing.add(item);
 		}
 	}
 
@@ -268,6 +304,14 @@ final class MoveRun {
 	// ---- The tick ----
 
 	Outcome tick() {
+		Vec3 moved = this.bot.position().subtract(this.lastPosition);
+		this.lastPosition = this.bot.position();
+		Outcome outcome = this.act(moved.distanceTo(this.bot.player().getKnownMovement()) > TELEPORT);
+		this.slotBefore = this.bot.controls().selectedSlot();
+		return outcome;
+	}
+
+	private Outcome act(final boolean teleported) {
 		if (!this.target.isAlive()) {
 			this.hurt = true;
 			return Outcome.DONE;
@@ -297,7 +341,12 @@ final class MoveRun {
 		}
 
 		this.reference = way.horizontalDistance() < MovePlan.TOO_CLOSE ? this.reference : MovePlan.yawTo(way);
+		if (this.isInFlight() && !this.watchPearl(teleported, way)) {
+			return this.fail("the pearl went somewhere else");
+		}
+
 		this.jump = false;
+		this.settling = false;
 		boolean looking = false;
 		boolean waiting = false;
 		Step step = this.next < this.plan.steps.size() ? this.plan.steps.get(this.next) : null;
@@ -335,9 +384,12 @@ final class MoveRun {
 		}
 
 		if (!looking) {
-			if (step != null && this.clock + 1 >= step.holdFrom() && !holding && step.kind() != Kind.DIG) {
+			if (step != null && !holding && step.kind() != Kind.DIG) {
 				// In time, because weapons have to charge
-				this.clicks.take(step.item(), step.hand());
+				Swap swap = step.swap();
+				if (this.clock + 1 >= (swap == null ? step.holdFrom() : swap.since())) {
+					this.clicks.take(swap == null ? step.item() : swap.from(), step.hand());
+				}
 			}
 
 			this.look();
@@ -352,9 +404,9 @@ final class MoveRun {
 		return this.next >= this.plan.steps.size() && this.clock >= this.plan.beats.size() - 1 && !this.isLanding(onGround) ? Outcome.DONE : Outcome.RUNNING;
 	}
 
-	/** Flights and minecarts take as long as they take. */
+	/** Flights, pearls and minecarts take as long as they take. */
 	private long longest() {
-		boolean isOpen = this.plan.flies || this.plan.steps.stream().anyMatch(step -> step.kind() == Kind.CART);
+		boolean isOpen = this.plan.flies || !this.plan.teleports.isEmpty() || this.plan.steps.stream().anyMatch(step -> step.kind() == Kind.CART);
 		return isOpen ? 3L * this.plan.beats.size() + 3L * PATIENCE_IN_AIR : this.plan.beats.size() + SPARE_TICKS;
 	}
 
@@ -387,9 +439,77 @@ final class MoveRun {
 		return this.recover(this.plan.steps.get(this.next));
 	}
 
+	// ---- Tricks with a pearl ----
+
+	/** Right after a throw, only the rhythm counts. Coming closer now would spoil the trick. */
+	private boolean isInTrick() {
+		return this.isInFlight() || this.bot.now() - this.thrownAt <= MovePlan.TRICK_TICKS;
+	}
+
+	/** The pearl that will take the bot somewhere is on its way. */
+	private boolean isInFlight() {
+		return this.teleport < this.plan.teleports.size() && this.next > this.plan.teleports.get(this.teleport).step();
+	}
+
+	/**
+	 * How long a pearl flies is never quite the same, so the move goes on when it has landed, and not at the same time as in the recording.
+	 *
+	 * @return false if it missed too often
+	 */
+	private boolean watchPearl(final boolean teleported, final Vec3 way) {
+		Teleport pearl = this.plan.teleports.get(this.teleport);
+		if (!teleported) {
+			int usual = pearl.beat() - this.plan.steps.get(pearl.step()).tick();
+			return this.bot.now() - this.thrownAt <= 3L * usual + PATIENCE || this.throwAgain(pearl);
+		}
+
+		double distance = this.plan.beats.get(pearl.beat()).distance();
+		if (isOff(this.bot.position().y - this.thrownFrom, pearl.rise()) || isOff(way.horizontalDistance(), distance)) {
+			return this.throwAgain(pearl);
+		}
+
+		this.teleport++;
+		this.missedPearls = 0;
+		if (this.next >= this.plan.steps.size() || this.plan.steps.get(this.next).tick() > pearl.beat()) {
+			this.clock = pearl.beat();
+		}
+
+		return true;
+	}
+
+	private static boolean isOff(final double value, final double recorded) {
+		return Math.abs(value - recorded) > Math.max(TELEPORT_MISS, Math.abs(recorded) / 2.0);
+	}
+
+	private boolean throwAgain(final Teleport pearl) {
+		if (this.missedPearls++ >= MAX_RETRIES || this.clicks.find(this.plan.steps.get(pearl.step()).item(), 0, Hotbar.MAIN_END) < 0) {
+			return false;
+		}
+
+		this.goBackTo(this.plan.throwOf(pearl));
+		this.restingSince = this.bot.now();
+		this.resting = true;
+		return true;
+	}
+
+	/** The last beat the move may get to for now. */
+	private int lastBeat() {
+		int last = this.plan.beats.size() - 1;
+		return this.isInFlight() ? Math.min(last, this.plan.teleports.get(this.teleport).beat() - 1) : last;
+	}
+
+	/** As fast as in the recording, on the ground if that was so, and looking about the right way. Otherwise a throw goes somewhere else. */
+	private boolean isSteady(final Step step) {
+		Vec3 wanted = MovePlan.way(step.aim().motion(), this.reference).multiply(1.0, 0.0, 1.0);
+		Vec3 motion = this.bot.player().getKnownMovement().multiply(1.0, 0.0, 1.0);
+		Vec2 view = this.aimOf(step);
+		float off = Math.max(Math.abs(Mth.wrapDegrees(view.x - this.bot.player().getYRot())) * Mth.cos(view.y * Mth.DEG_TO_RAD), Math.abs(view.y - this.bot.player().getXRot()));
+		return this.bot.player().onGround() && motion.distanceTo(wanted) <= (wanted.length() > STEADY ? STEADY_RUNNING : STEADY) && off <= SETTLED_VIEW;
+	}
+
 	/** On the ground, the bot comes closer before it begins with a step, not during it. */
 	private boolean isTooFar(final Step step, final Vec3 way, final boolean onGround) {
-		boolean canWalk = onGround && !this.hasComeDown(step) && this.stalled < LONGEST_STALL && !this.plan.flies && step.kind() != Kind.CART && step.kind() != Kind.WEAR;
+		boolean canWalk = onGround && !this.isInTrick() && !this.hasComeDown(step) && this.stalled < LONGEST_STALL && !this.plan.flies && step.kind() != Kind.CART && step.kind() != Kind.WEAR;
 		return canWalk && way.horizontalDistance() - this.beat().distance() > TOO_FAR;
 	}
 
@@ -440,6 +560,7 @@ final class MoveRun {
 		this.retried = "step " + (this.next + 1);
 		this.clock = beat;
 		this.next = this.plan.stepAfter(beat);
+		this.teleport = this.plan.teleportAfter(this.next);
 		this.startStep();
 	}
 
@@ -468,6 +589,7 @@ final class MoveRun {
 				return true;
 			} else if (step.falling() || step.launches()) {
 				this.goBackTo(this.plan.takeOffBefore(step));
+				this.restingSince = this.bot.now();
 				this.resting = true;
 				return true;
 			}
@@ -486,13 +608,19 @@ final class MoveRun {
 
 	/** Until everything can be used again, the bot stays near its target. @return whether it still has to wait */
 	private boolean rest(final Vec3 way, final boolean onGround) {
-		if (onGround && this.plan.items.stream().noneMatch(this.bot.player().getCooldowns()::isOnCooldown)) {
+		double gap = way.horizontalDistance() - this.beat().distance();
+		// After a pearl that missed, it may stand right next to them
+		boolean tooClose = !this.plan.teleports.isEmpty() && gap < -CLOSE && this.bot.now() - this.restingSince < LONGEST_REST;
+		if (onGround && !tooClose && this.plan.items.stream().noneMatch(this.bot.player().getCooldowns()::isOnCooldown)) {
 			this.resting = false;
 			return false;
 		}
 
 		this.look();
-		this.footwork.walk(way.horizontalDistance() > this.beat().distance() + TOO_FAR ? way : Vec3.ZERO, false);
+		Vec3 direction = gap > TOO_FAR ? way : tooClose ? way.scale(-1.0) : Vec3.ZERO;
+		Vec3 heading = direction.multiply(1.0, 0.0, 1.0).normalize();
+		boolean safe = heading.lengthSqr() == 0.0 || !this.bot.rule(Gamerule.PATHFINDING) || this.bot.terrain().isSafe(this.bot.position(), heading.x, heading.z, 1.0, this.bot.tuning().maxDrop);
+		this.footwork.walk(safe ? heading : Vec3.ZERO, false);
 		return true;
 	}
 
@@ -509,6 +637,8 @@ final class MoveRun {
 	private boolean isDue(final Step step, final boolean onGround) {
 		if (step.tick() <= this.clock + 1) {
 			return true;
+		} else if (step.tick() > this.lastBeat() + 1) {
+			return false;
 		}
 
 		if (step.kind() == Kind.CHARGE) {
@@ -553,7 +683,8 @@ final class MoveRun {
 		boolean needsFoe = step != null && step.isAtFoe();
 		double gap = distance - beat.distance();
 		boolean tooFar = gap > TOO_FAR && step != null && this.stalled < LONGEST_STALL;
-		this.chasing = onGround && !this.isHolding() && distance > CLOSE && (waiting && needsFoe || tooFar);
+		boolean isWaitingForPearl = this.isInFlight() && this.clock >= this.lastBeat();
+		this.chasing = onGround && !this.isHolding() && !this.isInTrick() && distance > CLOSE && (waiting && needsFoe || tooFar);
 		this.stalled += this.chasing && !waiting ? 1 : 0;
 		Vec3 direction;
 		boolean run = beat.keys().sprint();
@@ -567,10 +698,10 @@ final class MoveRun {
 		} else if (waiting && step != null && step.kind() == Kind.CART) {
 			direction = this.wayToShoot(step, way);
 		} else {
-			direction = waiting && onGround ? Vec3.ZERO : this.direction(beat);
+			direction = (waiting && !this.settling || isWaitingForPearl) && onGround ? Vec3.ZERO : this.direction(beat);
 		}
 
-		boolean leaps = !this.chasing && !waiting && beat.keys().jump() && onGround || this.jump;
+		boolean leaps = !this.chasing && !waiting && !isWaitingForPearl && beat.keys().jump() && onGround || this.jump;
 		Vec3 heading = direction.multiply(1.0, 0.0, 1.0).normalize();
 		if (onGround && heading.lengthSqr() > 0.0 && this.bot.rule(Gamerule.PATHFINDING)) {
 			int maxDrop = this.bot.tuning().maxDrop;
@@ -587,7 +718,7 @@ final class MoveRun {
 		Input keys = this.bot.keys();
 		boolean sneak = beat.keys().shift() && !this.chasing;
 		this.bot.press(new Input(keys.forward(), keys.backward(), keys.left(), keys.right(), keys.jump() || !onGround && beat.keys().jump(), sneak, keys.forward() && run && !sneak));
-		if (!waiting && !(this.chasing && tooFar) && this.clock < this.plan.beats.size() - 1) {
+		if (!waiting && !(this.chasing && tooFar) && this.clock < this.lastBeat()) {
 			this.clock++;
 		}
 
@@ -623,6 +754,13 @@ final class MoveRun {
 
 		if (this.isHolding() && this.isDiving()) {
 			this.aimDive();
+			return;
+		}
+
+		Step throwing = this.next < this.plan.steps.size() ? this.plan.steps.get(this.next) : null;
+		if (throwing != null && throwing.isThrow() && !this.isHolding() && throwing.tick() - this.clock - 1 <= LOOK_AHEAD) {
+			Vec2 view = this.aimOf(throwing);
+			this.turn(view.x, view.y);
 			return;
 		}
 
@@ -678,7 +816,13 @@ final class MoveRun {
 			return this.wear(step);
 		}
 
-		if (step.kind() != Kind.DIG && !this.clicks.take(step.item(), step.hand())) {
+		if (step.swap() != null) {
+			// The other weapon comes at the very last moment, in strike
+			this.clicks.take(step.swap().from(), step.hand());
+			if (this.clicks.find(step.item(), 0, Hotbar.MAIN_START) < 0) {
+				return Result.FAILED;
+			}
+		} else if (step.kind() != Kind.DIG && !this.clicks.take(step.item(), step.hand())) {
 			return Result.FAILED;
 		}
 
@@ -701,10 +845,25 @@ final class MoveRun {
 		};
 	}
 
+	/** For a swap, the item changes in the same tick as the click. The game notices the new one only after that. */
+	private void strike(final Step step) {
+		if (step.swap() != null) {
+			this.clicks.take(step.item(), step.hand());
+		}
+
+		this.bot.controls().attack();
+	}
+
 	private boolean isCharged(final Step step) {
+		if (step.swap() != null && this.bot.controls().selectedSlot() != this.slotBefore) {
+			return false;
+		}
+
 		// A smash gets its damage from the fall, and there is no time to wait for more
 		boolean smashes = BotItems.MACE.test(step.item()) && this.bot.player().fallDistance > SMASH;
-		return smashes || this.bot.player().getAttackStrengthScale(0.5F) >= Math.min(step.act().charge(), FULL_CHARGE) - 0.05F;
+		// A swap is about the charge of the first weapon. On the ground, there is time for all of it
+		float needed = step.swap() != null && this.bot.player().onGround() ? step.act().charge() - 0.01F : Math.min(step.act().charge(), FULL_CHARGE) - 0.05F;
+		return smashes || this.bot.player().getAttackStrengthScale(0.5F) >= needed;
 	}
 
 	private Result hit(final Step step, final boolean onGround) {
@@ -731,7 +890,7 @@ final class MoveRun {
 
 		// While it spins, every hit is one with the trident
 		if (!this.bot.player().isAutoSpinAttack() && this.isCharged(step) && this.bot.controls().crosshair() instanceof EntityHitResult hit && hit.getEntity() == this.target) {
-			this.bot.controls().attack();
+			this.strike(step);
 			return Result.DONE;
 		}
 
@@ -742,8 +901,14 @@ final class MoveRun {
 		return (this.bot.random().nextDouble() * 2.0 - 1.0) * this.bot.tuning().aimJitter;
 	}
 
-	/** Looks the way the item was aimed, right now. Further away, whatever flies has to be aimed higher. */
+	/** Looks the way the item was aimed, right now. */
 	private void aim(final Step step) {
+		Vec2 view = this.aimOf(step);
+		this.bot.controls().look(view.x, view.y);
+	}
+
+	/** As yaw and pitch. Further away, whatever flies has to be aimed higher. */
+	private Vec2 aimOf(final Step step) {
 		Beat beat = step.aim();
 		float pitch = beat.pitch();
 		if (beat.aimed()) {
@@ -751,7 +916,7 @@ final class MoveRun {
 			pitch = this.pitchToTarget() + pitch * (float)Math.clamp(distance / Math.max(1.0, beat.distance()), 0.3, 3.0);
 		}
 
-		this.bot.controls().look(this.reference + beat.yaw(), pitch);
+		return new Vec2(this.reference + beat.yaw(), pitch);
 	}
 
 	private Result stab(final Step step) {
@@ -760,7 +925,7 @@ final class MoveRun {
 			return Result.WAIT;
 		}
 
-		this.bot.controls().attack();
+		this.strike(step);
 		return Result.DONE;
 	}
 
@@ -830,7 +995,22 @@ final class MoveRun {
 			return Result.DONE;
 		}
 
+		// The second throw of a trick cannot wait, or it would miss the first one
+		boolean canSettle = step.isThrow() && step.aim().onGround() && !this.plan.flies && !(this.plan.isLinked(this.next) && this.isInTrick());
+		if (canSettle && !this.isSteady(step) && this.bot.now() - this.waitingSince < SETTLE_TICKS) {
+			this.settling = true;
+			this.look();
+			return Result.WAIT;
+		}
+
 		this.aim(step);
+		if (step.isThrow()) {
+			this.thrownAt = this.bot.now();
+			if (this.teleport < this.plan.teleports.size() && this.plan.teleports.get(this.teleport).step() == this.next) {
+				this.thrownFrom = this.bot.position().y;
+			}
+		}
+
 		if (step.act().ticks() > 1) {
 			this.launch = step.launches() ? this.next : -1;
 			this.holdUntil = this.bot.now() + (step.launches() ? Math.max(step.act().ticks(), MovePlan.TRIDENT_TICKS + 1) : step.act().ticks());
@@ -994,7 +1174,11 @@ final class MoveRun {
 		}
 
 		if (step.kind() == Kind.HIT_OTHER) {
-			this.bot.controls().attack();
+			if (step.swap() != null && this.bot.controls().selectedSlot() != this.slotBefore) {
+				return Result.WAIT;
+			}
+
+			this.strike(step);
 		} else {
 			this.bot.controls().use();
 		}
@@ -1016,7 +1200,7 @@ final class MoveRun {
 
 	void describe(final BotReport report) {
 		report.topic("Taught move").add(this.plan.name).add("beat", this.clock + " of " + this.plan.beats.size()).add("step", this.next + " of " + this.plan.steps.size())
-			.addIf(this.chasing, "coming closer").addIf(this.waitingSince >= 0L, "waiting for its chance")
+			.addIf(this.chasing, "coming closer").addIf(this.settling, "getting ready to throw").addIf(this.isInFlight(), "waiting for its pearl").addIf(this.waitingSince >= 0L, "waiting for its chance")
 			.addIf(this.retries > 0, this.retries + " times again").addIf(!this.retried.isEmpty(), "last trouble: " + this.retried);
 		if (this.next < this.plan.steps.size() && this.plan.steps.get(this.next).kind() == Kind.CART) {
 			this.carts.describe(report);

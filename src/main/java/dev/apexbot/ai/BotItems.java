@@ -30,6 +30,8 @@ final class BotItems {
 	static final Predicate<ItemStack> XP_BOTTLE = stack -> stack.is(Items.EXPERIENCE_BOTTLE);
 
 	static final Predicate<ItemStack> MACE = stack -> stack.is(Items.MACE);
+	/** Armor helps less against it. */
+	static final Predicate<ItemStack> BREACHING = stack -> EnchantmentHelper.has(stack, EnchantmentEffectComponents.ARMOR_EFFECTIVENESS);
 	static final Predicate<ItemStack> WIND_CHARGE = stack -> stack.is(Items.WIND_CHARGE);
 	static final Predicate<ItemStack> ROCKET = stack -> stack.is(Items.FIREWORK_ROCKET);
 	static final Predicate<ItemStack> CHESTPLATE = stack -> stack.is(ItemTags.CHEST_ARMOR);

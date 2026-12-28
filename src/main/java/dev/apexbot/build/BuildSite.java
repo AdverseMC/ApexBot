@@ -4,6 +4,7 @@ import dev.apexbot.build.BlockWork.Kind;
 import dev.apexbot.build.BlockWork.Step;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -41,6 +42,8 @@ import org.jspecify.annotations.Nullable;
  * One build going up in one place, by any number of bots. The ground is divided among them, so that each builds a part of its own, with about as many
  * blocks as the others have. When one has finished its part, what is left is divided again. Whoever has to wait in its own part helps anywhere else. Everyone
  * asks for their next block with {@link #claim}, and gets one as long as there is any that can be placed right now, unless somebody else is much closer.
+ *
+ * <p>First everything goes that is in the way, also where the build has air. It is looked for again at the end.
  *
  * <p>Each part goes from the bottom to the top, because then the bots always have open space above. What needs a block above it, such as a hanging
  * lantern, waits until that is there. Doors come after everything else, because bots do not open them. If there are pistons, whatever gives power comes last, or they would push the unfinished build around.
@@ -155,7 +158,7 @@ public final class BuildSite {
 	}
 
 	private enum Stage {
-		BUILDING, CLEARING_UP, OVER
+		MAKING_ROOM, BUILDING, CLEARING_UP, OVER
 	}
 
 	/** So that the menu can say which one it means. */
@@ -172,6 +175,10 @@ public final class BuildSite {
 	/** Where the heads of beds will be. They come with the other half, but only if nothing is there. */
 	private final Set<BlockPos> bedHeads = new HashSet<>();
 	private final AABB bounds;
+	/** Together with everything that was in the way at the start. */
+	private final AABB workArea;
+	/** What was in the way at the start. */
+	private final Set<BlockPos> obstacles;
 	private final Consumer<String> report;
 	/** What is still to be done, by height. */
 	private final TreeMap<Integer, Set<Cell>> open = new TreeMap<>();
@@ -206,7 +213,7 @@ public final class BuildSite {
 	private final List<BooleanSupplier> arrivals = new ArrayList<>();
 	/** The most blocks that have been right at the same time. */
 	private int mostDone;
-	private Stage stage = Stage.BUILDING;
+	private Stage stage;
 	private int repairs;
 	private long tickedAt = -1L;
 	private long progressAt;
@@ -239,17 +246,26 @@ public final class BuildSite {
 				this.bedHeads.add(pos.relative(block.getValue().getValue(BedBlock.FACING)));
 			}
 
-			Cell cell = new Cell(pos, block.getValue(), false);
 			if (BlockWork.isDoor(block.getValue())) {
-				this.doors.add(cell);
-			} else {
-				this.add(cell);
+				this.doors.add(new Cell(pos, block.getValue(), false));
 			}
 
 			box = box == null ? new AABB(pos) : box.minmax(new AABB(pos));
 		}
 
 		this.bounds = box;
+		this.obstacles = new HashSet<>(this.inTheWay());
+		for (BlockPos pos : this.obstacles) {
+			box = box.minmax(new AABB(pos));
+		}
+
+		this.workArea = box;
+		if (this.obstacles.isEmpty()) {
+			this.stage = Stage.BUILDING;
+			this.undone().forEach(this::add);
+		} else {
+			this.makeRoom(this.obstacles);
+		}
 	}
 
 	public int id() {
@@ -291,7 +307,12 @@ public final class BuildSite {
 		return this.bounds;
 	}
 
-	/** How many blocks no bot could place, once it is over. */
+	/** Everywhere that bots may have something to do. */
+	public AABB workArea() {
+		return this.workArea;
+	}
+
+	/** How many blocks no bot could place or take away, once it is over. */
 	public int putInDirectly() {
 		return this.putInDirectly;
 	}
@@ -324,6 +345,10 @@ public final class BuildSite {
 
 	/** How many blocks are as they should be. Never fewer than before, even if some have to be done again. */
 	public int done() {
+		if (this.stage == Stage.MAKING_ROOM) {
+			return this.mostDone;
+		}
+
 		int left = this.stage == Stage.BUILDING ? this.open.values().stream().mapToInt(Set::size).sum() : 0;
 		this.mostDone = Math.max(this.mostDone, this.wanted.size() - left - this.doors.size());
 		return this.mostDone;
@@ -417,8 +442,56 @@ public final class BuildSite {
 		}
 	}
 
+	/** Has all of these taken away before anything else is built. */
+	private void makeRoom(final Collection<BlockPos> blocks) {
+		this.stage = Stage.MAKING_ROOM;
+		blocks.forEach(pos -> this.add(new Cell(pos, Blocks.AIR.defaultBlockState(), false)));
+	}
+
+	/** Everything in the box of the build that has to go. */
+	private List<BlockPos> inTheWay() {
+		Selection box = this.build.at(this.level, this.center);
+		List<BlockPos> found = new ArrayList<>();
+		for (BlockPos pos : BlockPos.betweenClosed(box.low(), box.high())) {
+			if (this.isInTheWay(pos)) {
+				found.add(pos.immutable());
+			}
+		}
+
+		return found;
+	}
+
+	/** Not what belongs to another block, such as the upper half of a door, nor what nobody could put back or break, such as a portal or bedrock. */
+	private boolean isInTheWay(final BlockPos pos) {
+		BlockState now = this.level.getBlockState(pos);
+		if (now.canBeReplaced() || BlockWork.comesByItself(now) || !BlockWork.canBePlaced(now) || now.getDestroySpeed(this.level, pos) < 0.0F) {
+			return false;
+		}
+
+		BlockState block = this.wanted.get(pos);
+		return block == null ? !this.helpers.contains(pos) : !BlockWork.isSame(now, block) && this.stepAt(pos, block).kind() == Kind.DIG;
+	}
+
+	/** The same at the end, only where nothing should be. Pistons may have pushed blocks of the build there, and those have to stay. */
+	private List<BlockPos> stillInTheWay() {
+		return this.inTheWay().stream().filter(pos -> !this.wanted.containsKey(pos) && (!this.hasPistons || this.obstacles.contains(pos))).toList();
+	}
+
+	/** Every block that is not as it should be, without the doors that come later. */
+	private List<Cell> undone() {
+		Set<BlockPos> later = this.doors.stream().map(Cell::pos).collect(Collectors.toSet());
+		return this.wanted.entrySet().stream().filter(block -> !later.contains(block.getKey()) && this.stepAt(block.getKey(), block.getValue()).kind() != Kind.DONE)
+			.map(block -> new Cell(block.getKey(), block.getValue(), false)).toList();
+	}
+
 	private void nextStage(final long now) {
 		this.progressAt = now;
+		if (this.stage == Stage.MAKING_ROOM) {
+			this.stage = Stage.BUILDING;
+			this.undone().forEach(this::add);
+			return;
+		}
+
 		this.helpers.removeIf(pos -> this.level.getBlockState(pos).canBeReplaced());
 		// Some may have appeared too late for the bot to notice
 		this.scaffoldingTried.stream().filter(pos -> this.level.getBlockState(pos).is(Blocks.SCAFFOLDING) && !this.isWanted(pos)).forEach(pos -> {
@@ -432,11 +505,17 @@ public final class BuildSite {
 		}
 
 		// Water may have washed something away, or a block has lost its support
-		Set<BlockPos> later = this.doors.stream().map(Cell::pos).collect(Collectors.toSet());
-		List<Map.Entry<BlockPos, BlockState>> undone = this.wanted.entrySet().stream().filter(block -> !later.contains(block.getKey()) && this.stepAt(block.getKey(), block.getValue()).kind() != Kind.DONE).toList();
-		if (!(undone.isEmpty() && this.helpers.isEmpty()) && this.repairs++ < REPAIRS) {
-			this.stage = Stage.BUILDING;
-			undone.forEach(block -> this.add(new Cell(block.getKey(), block.getValue(), false)));
+		List<Cell> undone = this.undone();
+		List<BlockPos> inTheWay = this.stillInTheWay();
+		if (!(undone.isEmpty() && inTheWay.isEmpty() && this.helpers.isEmpty()) && this.repairs++ < REPAIRS) {
+			if (inTheWay.isEmpty()) {
+				this.stage = Stage.BUILDING;
+				undone.forEach(this::add);
+			} else {
+				// What is undone comes after that
+				this.makeRoom(inTheWay);
+			}
+
 			return;
 		}
 
@@ -455,14 +534,20 @@ public final class BuildSite {
 			this.level.getEntitiesOfClass(ItemEntity.class, this.bounds.inflate(DROPS_AROUND), drop -> drop.getItem().is(Items.SCAFFOLDING)).forEach(ItemEntity::discard);
 		}
 
-		this.putInDirectly = undone.size();
+		if (!inTheWay.isEmpty()) {
+			inTheWay.forEach(pos -> this.level.destroyBlock(pos, false));
+			// Something may have hung on them
+			undone = this.undone();
+		}
+
+		this.putInDirectly = undone.size() + inTheWay.size();
 		// What holds others up comes first, and nothing may react before all of it is there
-		undone.stream().map(block -> new Cell(block.getKey(), block.getValue(), false)).sorted(Comparator.comparingInt(this::order)).forEach(cell -> BlockWork.put(this.level, cell.pos, cell.wanted));
-		undone.forEach(block -> BlockWork.wake(this.level, block.getKey()));
+		undone.stream().sorted(Comparator.comparingInt(this::order)).forEach(cell -> BlockWork.put(this.level, cell.pos, cell.wanted));
+		undone.forEach(cell -> BlockWork.wake(this.level, cell.pos));
 		this.finish();
 		this.stage = Stage.OVER;
 		this.whenOver.forEach(Runnable::run);
-		this.report.accept(this.outcome(undone));
+		this.report.accept(this.outcome(undone, inTheWay.size()));
 	}
 
 	/** What no click decides, such as how a wire bends or the note of a note block. */
@@ -476,16 +561,20 @@ public final class BuildSite {
 		});
 	}
 
-	/** @param helped blocks that no bot could place */
-	private String outcome(final List<Map.Entry<BlockPos, BlockState>> helped) {
+	/**
+	 * @param helped blocks that no bot could place
+	 * @param removed how many blocks were in the way that no bot could break
+	 */
+	private String outcome(final List<Cell> helped, final int removed) {
 		Map<String, Integer> missing = new TreeMap<>();
 		this.wanted.entrySet().stream().filter(block -> !BlockWork.isSame(this.level.getBlockState(block.getKey()), block.getValue()))
 			.forEach(block -> missing.merge(block.getValue().getBlock().getName().getString(), 1, Integer::sum));
 		Map<String, Integer> direct = new TreeMap<>();
-		helped.forEach(block -> direct.merge(block.getValue().getBlock().getName().getString(), 1, Integer::sum));
+		helped.forEach(cell -> direct.merge(cell.wanted.getBlock().getName().getString(), 1, Integer::sum));
 		int missed = missing.values().stream().mapToInt(Integer::intValue).sum();
 		String text = "Finished " + this.name + ": " + (this.wanted.size() - missed) + " of " + this.wanted.size() + " blocks";
-		return text + (direct.isEmpty() ? "" : ". The bots could not get to these, so they were put in directly: " + list(direct)) + (missing.isEmpty() ? "" : ". Missing: " + list(missing));
+		return text + (direct.isEmpty() ? "" : ". The bots could not get to these, so they were put in directly: " + list(direct))
+			+ (removed == 0 ? "" : ". Blocks in the way that the bots could not get to, so they were removed directly: " + removed) + (missing.isEmpty() ? "" : ". Missing: " + list(missing));
 	}
 
 	private static String list(final Map<String, Integer> blocks) {
@@ -529,7 +618,7 @@ public final class BuildSite {
 		boolean someLeft = this.workers.values().removeIf(other -> now - other.seenAt > CLAIM_TICKS);
 		this.isDivided &= !isNew && !someLeft;
 		Cell cell;
-		if (this.stage == Stage.CLEARING_UP) {
+		if (this.stage != Stage.BUILDING) {
 			cell = this.claimForClearing(who, from, now);
 		} else {
 			if ((!this.isDivided || !this.withWork.contains(who)) && now - this.dividedAt >= DIVIDE_TICKS) {
@@ -901,6 +990,11 @@ public final class BuildSite {
 
 	/** A bot had to break this to get through. */
 	public void reopen(final BlockPos pos) {
+		if (this.stage == Stage.MAKING_ROOM || !this.wanted.containsKey(pos)) {
+			// Everything that is missing comes after that anyway
+			return;
+		}
+
 		this.add(new Cell(pos.immutable(), this.wanted.get(pos), false));
 	}
 
@@ -931,14 +1025,14 @@ public final class BuildSite {
 		}
 
 		cell.outOfReachFor.clear();
-		if (!cell.isUncovered && !cell.wanted.isAir() && this.uncover(cell)) {
+		if (!cell.isUncovered && (this.stage == Stage.MAKING_ROOM || !cell.wanted.isAir()) && this.uncover(cell)) {
 			cell.claimant = null;
 			cell.claimedUntil = 0L;
 			return;
 		}
 
 		this.postpone(cell, now);
-		if (cell.tries > 1 && !cell.isHelper && this.openAt.get(cell.pos) == cell) {
+		if (cell.tries > 1 && !cell.isHelper && !cell.wanted.isAir() && this.openAt.get(cell.pos) == cell) {
 			this.addHelpers(List.of(cell));
 		}
 	}
@@ -1077,6 +1171,7 @@ public final class BuildSite {
 	public String describe() {
 		int left = this.open.values().stream().mapToInt(Set::size).sum();
 		return switch (this.stage) {
+			case MAKING_ROOM -> "removing " + left + " blocks in the way";
 			case BUILDING -> left + this.doors.size() + " of " + this.wanted.size() + " blocks left";
 			case CLEARING_UP -> "taking away " + left + " helper blocks and scaffolding";
 			case OVER -> "finished";

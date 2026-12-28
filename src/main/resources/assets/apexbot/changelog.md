@@ -1,29 +1,19 @@
-# ApexBot 0.1.2
-
-## An in-game menu
-Press **B** in a world to open it. You can change the key in Minecraft's controls. On a server, you need the mod too, and you have to be an operator.
-
-- **Kits:** make a kit from your inventory, give it an icon, look at it, equip it, or give it to players and bots.
-- **Gamerules:** turn every rule on or off with a click, for all bots, for a team or for a single bot.
-- **Difficulties:** choose how well bots fight with your mouse wheel, again for all, a team or one bot.
-- **Teams:** create teams, choose who is in them, spawn bots, give out kits, and start or stop fights.
-- **Moves:** record a move, save it or try again, and teach it to bots and whole teams.
-- **Builds:** save what you have built, see where it will go before bots build it, and watch a progress bar. Send more bots, or stop them.
-- **Home:** what is new, and whether there is an update. For that, it asks GitHub when you first open the menu. Nothing is downloaded by itself.
-- **Settings:** turn the mod on or off, **Customize** the menu, or change how bots fight under **Bot config**. The same screen opens from Mod Menu and with `/apexbot config`.
-- **Customize:** make the menu smaller or bigger than the rest of the game, turn its animations off, and choose the item you select builds with.
-
-## Changed
-- You now select builds with a **golden axe** instead of a wooden axe or a stick. You can choose any other item in the menu, or with `/bot build tool_item set`. An item you have chosen before stays.
-- Turning the mod off or on in the settings counts at once. In a world, it asks first.
+# ApexBot 0.1.3
 
 ## Added
-- **Turned builds:** add `90`, `180` or `270` at the end of `/bot build start`.
-- `/bot build stop <build>` sends its builders away, and `/bot build rename` gives a build another name.
-- **Gamerules for teams:** `/apexbot gamerule pearling false reds`. A bot's own rule wins over the one of its team.
-- `/apexbot team rename`, `/apexbot team color` and `/apexbot team stop`.
-- `/apexbot move rename`, and `/apexbot move give` for the items a move takes.
-- The commands for moves also take the name of a team.
-- `/apexbot difficulty hard` without names is for all bots, also those you spawn later.
+- **Attribute swaps:** bots change weapons in the very moment of a hit. The axe breaks a shield without a pause, a mace with Breach hits as often as a sword, and an axe or sword gives a smash with the mace more damage. Better bots do it more often. The gamerule `attribute_swap` turns it off, and `Attribute swaps` in the bot config says how often.
+- **Swaps in moves:** if you swap weapons in the moment of a hit while recording, bots do the same.
+- **Preview of builds:** click a build in the menu, then Preview, to see it in 3D. Drag to turn it, drag with the right mouse button to move it, and turn the mouse wheel to zoom. The slider hides the upper layers, so you can look inside. N, E, S and W show its directions.
+- **Turning builds:** choose which way the north side faces, instead of 90, 180 or 270 degrees. The same goes for `/bot build start`.
+- **Saturation** on the hunger bar, as a golden outline. With food in your hand, you see how much hunger, saturation and health it would give, and every food says so in its tooltip.
+- **Effect timers:** the icons of potion effects show how long they last, and their level.
+- **Zoom:** hold Z, and turn the mouse wheel for more or less.
+- Saturation, effect timers and zoom are off at first. Turn them on in the menu, under Settings, Customize.
+
+## Fixed
+- **Moves with throws**, such as a pearl grapple: bots ran while they threw, so the pearl went somewhere else. Now they are as fast as you were, look the right way first, wait until the pearl has landed, and throw again if it missed.
+- **Lunges** with a spear right after taking it in hand were missing in recordings. Record such moves again.
+- **Building:** bots now also remove blocks that are in the way where the build has air. Before, a pillar inside a house stayed there. They clear the whole box you selected before they build, and look again at the end.
+- So terrain, or another build that reaches into this box, goes too: select closely around what you save. Water, lava, grass, bedrock and portals stay where the build has air.
 
 For Minecraft 26.3 and 26.4.1 (Fabric).

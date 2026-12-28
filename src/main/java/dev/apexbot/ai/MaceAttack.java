@@ -72,6 +72,7 @@ final class MaceAttack {
 	private final ApexBot bot;
 	private final Buffs buffs;
 	private final Pearls pearls;
+	private final AttributeSwap swap;
 
 	/** Null on the ground. */
 	private @Nullable Phase phase;
@@ -104,6 +105,8 @@ final class MaceAttack {
 		this.softLanding = new SoftLanding(bot);
 		this.buffs = buffs;
 		this.pearls = pearls;
+		this.swap = new AttributeSwap(bot);
+		this.swap.decide();
 	}
 
 	boolean isActive() {
@@ -390,7 +393,7 @@ final class MaceAttack {
 	private void startFalling() {
 		// Gliding, the mace is an ordinary weapon
 		this.takeOffElytra();
-		this.bot.controls().selectSlot(Hotbar.MACE);
+		this.bot.controls().selectSlot(this.swap.beforeSmash());
 		this.go(Phase.FALL);
 	}
 
@@ -453,7 +456,8 @@ final class MaceAttack {
 			return;
 		}
 
-		this.bot.controls().selectSlot(Hotbar.MACE);
+		// With a swap, the mace comes out only for the smash itself
+		this.bot.controls().selectSlot(this.swap.beforeSmash());
 		if (velocity.y < 0.0 && this.bot.player().fallDistance > SMASH_FALL && !this.bot.player().isFallFlying() && this.aimAt(target)) {
 			if (this.shouldStun(target)) {
 				this.bot.controls().selectSlot(Hotbar.AXE);
@@ -531,6 +535,7 @@ final class MaceAttack {
 	private void smash() {
 		this.bot.controls().selectSlot(Hotbar.MACE);
 		this.bot.controls().attack();
+		this.swap.decide();
 		this.smashAt = this.bot.now();
 		this.hits++;
 		this.phaseSince = this.bot.now();

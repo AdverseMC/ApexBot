@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
@@ -191,10 +192,15 @@ public final class BlockWork {
 		int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 		BlockState state = exactly(level.getBlockState(pos), wanted);
 		level.setBlock(pos, state, flags);
-		if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
-			level.setBlock(pos.above(), state.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER), flags);
-		} else if (state.getBlock() instanceof BedBlock) {
-			level.setBlock(pos.relative(state.getValue(BedBlock.FACING)), state.setValue(BedBlock.PART, BedPart.HEAD), flags);
+		otherHalf(pos, state, (place, half) -> level.setBlock(place, half, flags));
+	}
+
+	/** @param putting gets the upper half of a door or tall flower, or the head of a bed, if this is the rest of it */
+	static void otherHalf(final BlockPos pos, final BlockState state, final BiConsumer<BlockPos, BlockState> putting) {
+		if (state.getOptionalValue(BlockStateProperties.DOUBLE_BLOCK_HALF).orElse(null) == DoubleBlockHalf.LOWER) {
+			putting.accept(pos.above(), state.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
+		} else if (state.getOptionalValue(BlockStateProperties.BED_PART).orElse(null) == BedPart.FOOT) {
+			putting.accept(pos.relative(state.getValue(BedBlock.FACING)), state.setValue(BedBlock.PART, BedPart.HEAD));
 		}
 	}
 

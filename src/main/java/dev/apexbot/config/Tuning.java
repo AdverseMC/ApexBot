@@ -43,6 +43,8 @@ public final class Tuning {
 	public int axeLockout = 100;
 	/** How fast it takes out its axe against a shield. Lower: a shield protects you for less time. */
 	public int axeSwapDelay = 3;
+	/** How often it swaps weapons in the tick of a hit, if that is worth it. Higher: breaks shields without a pause, and hits harder with the right enchantments. 0: never. */
+	public double attributeSwapChance = 0.4;
 	/** Sword bots keep knocking the target back with sprint hits. The gamerule combo overrides this, unless it is auto. */
 	public boolean comboByDefault = false;
 	/** Time between hits in a combo. Higher: slower combos. Never faster than normal sword hits. */

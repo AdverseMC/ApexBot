@@ -72,8 +72,8 @@ final class BuildCommand {
 
 	private static LiteralArgumentBuilder<CommandSourceStack> startIn(final GameType mode) {
 		RequiredArgumentBuilder<CommandSourceStack, Integer> count = MassSpawnCommand.count().executes(context -> start(context, mode, Rotation.NONE));
-		for (Rotation turn : List.of(Rotation.CLOCKWISE_90, Rotation.CLOCKWISE_180, Rotation.COUNTERCLOCKWISE_90)) {
-			count.then(Commands.literal(Integer.toString(90 * turn.ordinal())).executes(context -> start(context, mode, turn)));
+		for (Rotation turn : Rotation.values()) {
+			count.then(Commands.literal(BuildActions.northSide(turn)).executes(context -> start(context, mode, turn)));
 		}
 
 		return Commands.literal(mode.getName()).then(count);
