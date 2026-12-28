@@ -35,11 +35,6 @@ final class ChoiceButton extends DrawnButton {
 		this.setTooltip(isUsable ? this.explanation : null);
 	}
 
-	/** After a click, the button keeps the focus, but only with the keyboard does that say where one is. */
-	private boolean isLit() {
-		return this.active && (this.isHovered() || this.isFocused() && Minecraft.getInstance().getLastInputType().isKeyboard());
-	}
-
 	@Override
 	public void onPress(final InputWithModifiers input) {
 		this.choosing.run();

@@ -15,7 +15,7 @@ import net.minecraft.network.chat.Component;
 abstract class BoxesPage extends Page {
 	private static final int TOOLBAR_HEIGHT = 30;
 	private static final int BUTTON_WIDTH = 100;
-	private static final int GAP = 8;
+	private static final int NEWS_GAP = 8;
 
 	final MainScreen screen;
 	private final Button createButton;
@@ -57,12 +57,12 @@ abstract class BoxesPage extends Page {
 	}
 
 	@Override
-	public void doLayout(final ScreenRectangle area) {
+	void doLayout(final ScreenRectangle area) {
 		this.grid.place(area.width(), area.height() - TOOLBAR_HEIGHT, area.top() + TOOLBAR_HEIGHT);
 		int y = area.top() + (TOOLBAR_HEIGHT - this.createButton.getHeight()) / 2;
 		this.createButton.setPosition(this.grid.left(), y);
-		int x = this.createButton.getRight() + GAP;
-		this.news.setMaxWidth(area.width() - x - GAP);
+		int x = this.createButton.getRight() + NEWS_GAP;
+		this.news.setMaxWidth(area.width() - x - NEWS_GAP);
 		this.news.setPosition(x, y + 6);
 	}
 }

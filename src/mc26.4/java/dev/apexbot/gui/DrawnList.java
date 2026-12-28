@@ -7,7 +7,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
 
 /** A list that is drawn in the same way on every Minecraft version. Since 26.4, the graphics know the mouse position. */
-abstract class DrawnList extends ContainerObjectSelectionList<DrawnList.Row> {
+abstract class DrawnList extends SmoothList<DrawnList.Row> {
 	DrawnList(final Minecraft minecraft, final int width, final int height, final int y, final int rowHeight) {
 		super(minecraft, width, height, y, rowHeight);
 	}
@@ -17,6 +17,7 @@ abstract class DrawnList extends ContainerObjectSelectionList<DrawnList.Row> {
 
 	@Override
 	public void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
+		this.glide();
 		super.extractWidgetRenderState(graphics);
 		this.drawTooltip(graphics, graphics.mouseX(), graphics.mouseY());
 	}

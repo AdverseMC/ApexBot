@@ -2,8 +2,7 @@ package dev.apexbot.gui;
 
 import dev.apexbot.network.DifficultyPackets.Ask;
 import dev.apexbot.network.DifficultyPackets.Chosen;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
@@ -17,62 +16,69 @@ final class DifficultiesPage extends Page {
 	private static final int MAX_WIDTH = 268;
 	private static final int MARGIN = 15;
 	private static final int TOP = 5;
-	private static final int ROW_HEIGHT = 26;
-	private static final int GAP = 4;
+	private static final int BAR_WIDTH = 206;
+	private static final int BAR_HEIGHT = 24;
+	private static final int WHEEL_WIDTH = 160;
+	private static final int WHEEL_HEIGHT = 108;
+	private static final int WHEEL_STEP = 24;
+
+	/** @param id its name in commands */
+	private record Level(String id, String explanation) {
+	}
+
+	private static final List<Level> LEVELS = List.of(
+		new Level("easy", "Hits slowly, misses often, and reacts late."),
+		new Level("medium", "Makes some mistakes. New bots start with this, unless you choose another one for all bots."),
+		new Level("hard", "Hits fast, rarely misses, and goes on fighting after a totem saved it."),
+		new Level("extreme", "As good as a bot can be: hits at full charge, hardly ever misses, and reacts at once.")
+	);
 
 	private final WhoseBar bar;
-	/** By the names of the difficulties in commands. */
-	private final Map<String, ChoiceButton> buttons = new LinkedHashMap<>();
+	private final ScrollWheel wheel = new ScrollWheel(
+		"Difficulty", LEVELS.stream().map(level -> SettingText.name(level.id)).toList(), "Mixed", true, WHEEL_WIDTH, WHEEL_HEIGHT, WHEEL_STEP, 2.0F, this::choose
+	);
+	/** What the chosen one means, or why there is none. */
 	private final MultiLineTextWidget message = new MultiLineTextWidget(CommonComponents.EMPTY, Minecraft.getInstance().font).setCentered(true);
 	private ScreenRectangle area = ScreenRectangle.empty();
-	private boolean isAllowed;
-	private boolean isCovered;
 
 	DifficultiesPage(final MainScreen screen) {
 		super("Difficulties");
 		this.bar = new WhoseBar(screen, this::refresh, this::opened);
-		this.addButton("easy", "Hits slowly, misses often, and reacts late.");
-		this.addButton("medium", "Makes some mistakes. New bots start with this, unless you choose another one for all bots.");
-		this.addButton("hard", "Hits fast, rarely misses, and goes on fighting after a totem saved it.");
-		this.addButton("extreme", "As good as a bot can be: hits at full charge, hardly ever misses, and reacts at once.");
 		this.bar.addTo(this.layout, () -> {
-			this.buttons.values().forEach(this.layout::addChild);
+			this.layout.addChild(this.wheel);
 			this.layout.addChild(this.message);
 		});
-		this.updateButtons();
+		GuiParts.setVisible(this.wheel, false);
 	}
 
-	private void addButton(final String level, final String explanation) {
-		this.buttons.put(level, new ChoiceButton(SettingText.name(level), explanation, () -> {
-			// At once. The server's answer has the last word
-			this.mark(Optional.of(level));
-			this.ask(Optional.of(level));
-		}));
+	private void choose(final int level) {
+		// At once. The server's answer has the last word
+		this.tell(Component.literal(LEVELS.get(level).explanation));
+		this.ask(Optional.of(LEVELS.get(level).id));
 	}
 
 	/** Asks the server, which calls {@link #show}. */
 	void refresh() {
+		this.bar.forgetQuestions();
 		this.ask(Optional.empty());
 	}
 
 	private void ask(final Optional<String> level) {
-		if (!MainMenu.ask(new Ask(this.bar.whose(), level))) {
+		if (MainMenu.ask(new Ask(this.bar.whose(), level))) {
+			this.bar.asked();
+		} else {
 			this.tell(SettingText.warning("Difficulties are kept on the server, and this one does not have the same version of ApexBot."));
 		}
 	}
 
 	void show(final Chosen chosen) {
 		if (this.bar.show(chosen.choices(), chosen.problem().isPresent())) {
-			this.isAllowed = chosen.isAllowed();
-			this.updateButtons();
-			this.mark(chosen.difficulty());
-			this.tell(chosen.problem().<Component>map(SettingText::warning).orElse(Component.literal(chosen.mixture().isEmpty() ? "" : "Now mixed: " + chosen.mixture())));
+			GuiParts.setVisible(this.wheel, chosen.isAllowed());
+			int level = LEVELS.stream().map(Level::id).toList().indexOf(chosen.difficulty().orElse(""));
+			this.wheel.show(level);
+			String text = !chosen.mixture().isEmpty() ? "Now mixed: " + chosen.mixture() : level == ScrollWheel.NONE ? "" : LEVELS.get(level).explanation;
+			this.tell(chosen.problem().<Component>map(SettingText::warning).orElse(Component.literal(text)));
 		}
-	}
-
-	/** If none is chosen, none is gray, unless there is nothing to choose. */
-	private void mark(final Optional<String> chosen) {
-		this.buttons.forEach((level, button) -> button.setGray(!this.isAllowed || chosen.isPresent() && !chosen.get().equals(level)));
 	}
 
 	private void tell(final Component text) {
@@ -80,13 +86,9 @@ final class DifficultiesPage extends Page {
 		this.placeMessage();
 	}
 
-	private void updateButtons() {
-		this.buttons.values().forEach(button -> button.setUsable(this.isAllowed && !this.isCovered));
-	}
-
 	private void opened(final boolean isOpen) {
-		this.isCovered = isOpen;
-		this.updateButtons();
+		// Otherwise it would get the clicks on what covers it
+		this.wheel.active = !isOpen;
 		if (isOpen) {
 			// There may be new teams
 			this.refresh();
@@ -104,25 +106,17 @@ final class DifficultiesPage extends Page {
 	}
 
 	@Override
-	public void doLayout(final ScreenRectangle newArea) {
+	void doLayout(final ScreenRectangle newArea) {
 		this.area = newArea;
-		int buttonWidth = (Math.min(newArea.width() - 2 * MARGIN, MAX_WIDTH) - (this.buttons.size() - 1) * GAP) / this.buttons.size();
-		int width = buttonWidth * this.buttons.size() + (this.buttons.size() - 1) * GAP;
-		int left = newArea.left() + (newArea.width() - width) / 2;
+		int middle = newArea.left() + newArea.width() / 2;
 		int top = newArea.top() + TOP;
-		this.bar.place(left, top, width, newArea.bottom());
-		int x = left;
-		for (ChoiceButton button : this.buttons.values()) {
-			button.setWidth(buttonWidth);
-			button.setPosition(x, top + ROW_HEIGHT);
-			x += buttonWidth + GAP;
-		}
-
+		this.bar.place(middle - BAR_WIDTH / 2, top, BAR_WIDTH, newArea.bottom());
+		this.wheel.setPosition(middle - WHEEL_WIDTH / 2, top + BAR_HEIGHT);
 		this.placeMessage();
 	}
 
 	private void placeMessage() {
 		this.message.setMaxWidth(Math.max(Math.min(this.area.width() - 2 * MARGIN, MAX_WIDTH), 1));
-		this.message.setPosition(this.area.left() + (this.area.width() - this.message.getWidth()) / 2, this.area.top() + TOP + 2 * ROW_HEIGHT);
+		this.message.setPosition(this.area.left() + (this.area.width() - this.message.getWidth()) / 2, this.area.top() + TOP + BAR_HEIGHT + WHEEL_HEIGHT + 4);
 	}
 }

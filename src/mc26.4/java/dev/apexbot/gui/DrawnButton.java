@@ -1,5 +1,6 @@
 package dev.apexbot.gui;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -9,6 +10,11 @@ import net.minecraft.network.chat.Component;
 abstract class DrawnButton extends AbstractButton {
 	DrawnButton(final int width, final int height, final Component name) {
 		super(0, 0, width, height, name);
+	}
+
+	/** Whether to show that a click would hit it. After one, it keeps the focus, but only with the keyboard does that say where one is. */
+	final boolean isLit() {
+		return this.active && (this.isHovered() || this.isFocused() && Minecraft.getInstance().getLastInputType().isKeyboard());
 	}
 
 	/** The empty button. */

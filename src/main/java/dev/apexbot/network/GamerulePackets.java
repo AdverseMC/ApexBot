@@ -22,8 +22,6 @@ public final class GamerulePackets {
 	public enum Action {
 		SHOW,
 		SET,
-		/** Back to what is above, or to the default. */
-		RESET,
 		RESET_ALL
 	}
 

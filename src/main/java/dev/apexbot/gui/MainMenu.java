@@ -38,6 +38,7 @@ public final class MainMenu implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		KeyMappingHelper.registerKeyMapping(KEY);
+		GuiParts.drawOverGame(Identifier.fromNamespaceAndPath("apexbot", "closing_menu"), SlidingScreen::drawClosing);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			MenuSize.tick();
 			while (KEY.consumeClick()) {
@@ -101,7 +102,8 @@ public final class MainMenu implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(MovePackets.Recording.TYPE, (now, context) -> {
 			recording = now.move();
 			// They have to fight now
-			if (!recording.isEmpty() && context.client().gui.screen() instanceof MenuScreen) {
+			if (!recording.isEmpty() && context.client().gui.screen() instanceof MenuScreen menu) {
+				menu.slideOut();
 				context.client().gui.setScreen(null);
 			}
 		});
@@ -130,7 +132,8 @@ public final class MainMenu implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(BuildPackets.Placing.TYPE, (now, context) -> {
 			isPlacing = !now.build().isEmpty();
 			// They have to look for a place now
-			if (isPlacing && context.client().gui.screen() instanceof MenuScreen) {
+			if (isPlacing && context.client().gui.screen() instanceof MenuScreen menu) {
+				menu.slideOut();
 				context.client().gui.setScreen(null);
 			}
 		});

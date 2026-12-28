@@ -2,6 +2,8 @@ package dev.apexbot.gui;
 
 import dev.apexbot.network.Answer;
 import java.util.function.Consumer;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.Tooltip;
@@ -14,7 +16,7 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
 /** A screen about one kit, team, move or build, opened from its {@link BoxesPage}. Goes back there once the server has done what was asked. */
-abstract class MenuScreen extends Screen {
+abstract class MenuScreen extends SlidingScreen {
 	static final int BUTTON_WIDTH = 200;
 	private static final int TICK_BOX_GAP = 8;
 
@@ -39,9 +41,13 @@ abstract class MenuScreen extends Screen {
 	}
 
 	@Override
-	public void added() {
-		super.added();
-		MenuSize.begin();
+	Screen parent() {
+		return this.lastScreen;
+	}
+
+	@Override
+	void drawContents(final GuiGraphicsExtractor graphics, final Runnable widgets, final Consumer<AbstractWidget> drawing) {
+		widgets.run();
 	}
 
 	/** The title at the top, and at the bottom only the button to go back. */

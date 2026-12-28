@@ -25,6 +25,8 @@ final class WhoseBar {
 	/** By their names in the dropdown. */
 	private Map<String, Whose> choices = Map.of(ALL_BOTS, Whose.ALL);
 	private Whose whose = Whose.ALL;
+	/** How many answers of the server are still on their way. */
+	private int questions;
 
 	/**
 	 * @param choosing called when somebody else was chosen
@@ -48,18 +50,29 @@ final class WhoseBar {
 		layout.addChild(this.dropdown.choices);
 	}
 
+	/** Call this whenever the server was asked something. */
+	void asked() {
+		this.questions++;
+	}
+
+	/** Answers get lost while another screen is open. */
+	void forgetQuestions() {
+		this.questions = 0;
+	}
+
 	Whose whose() {
 		return this.whose;
 	}
 
 	/**
-	 * Takes over what the server says.
+	 * Takes over what the server says, unless there is a newer answer on its way. Otherwise a value that is changed quickly would jump back.
 	 *
 	 * @param isCertain whether it is right even if it is about somebody else than was asked for, because they are gone
-	 * @return false if the answer is no longer of interest, because somebody else was chosen since
+	 * @return false if the answer is no longer of interest, because something else was asked since
 	 */
 	boolean show(final Whose.Choices now, final boolean isCertain) {
-		if (!isCertain && !now.chosen().equals(this.whose)) {
+		this.questions = Math.max(this.questions - 1, 0);
+		if (this.questions > 0 || !isCertain && !now.chosen().equals(this.whose)) {
 			return false;
 		}
 

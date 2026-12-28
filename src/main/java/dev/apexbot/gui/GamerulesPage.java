@@ -18,14 +18,14 @@ import net.minecraft.network.chat.Component;
 
 /** What bots may do: all of them, those of a team, or a single one. Every click changes the rule on the server at once. */
 final class GamerulesPage extends Page {
-	private static final int TOOLBAR_HEIGHT = 30;
+	private static final int TOOLBAR_HEIGHT = 28;
 	private static final int BAR_WIDTH = 206;
 	private static final int RESET_WIDTH = 70;
 
 	private final MainScreen screen;
 	private final WhoseBar bar;
 	private final Button resetButton;
-	private final GameruleList list = new GameruleList((action, rule, value) -> this.ask(action, rule.id(), value));
+	private final GameruleList list = new GameruleList((rule, value) -> this.ask(Action.SET, rule.id(), value));
 
 	GamerulesPage(final MainScreen screen) {
 		super("Gamerules");
@@ -41,11 +41,14 @@ final class GamerulesPage extends Page {
 
 	/** Asks the server for the rules, which calls {@link #show} with them. */
 	void refresh() {
+		this.bar.forgetQuestions();
 		this.ask(Action.SHOW, "", Optional.empty());
 	}
 
 	private void ask(final Action action, final String rule, final Optional<Boolean> value) {
-		if (!MainMenu.ask(new Ask(action, this.bar.whose(), rule, value))) {
+		if (MainMenu.ask(new Ask(action, this.bar.whose(), rule, value))) {
+			this.bar.asked();
+		} else {
 			this.list.show(List.of(), Optional.of(SettingText.warning("Gamerules are kept on the server, and this one does not have the same version of ApexBot.")));
 		}
 	}
@@ -100,10 +103,9 @@ final class GamerulesPage extends Page {
 	}
 
 	@Override
-	public void doLayout(final ScreenRectangle area) {
+	void doLayout(final ScreenRectangle area) {
 		this.list.place(area.width(), area.height() - TOOLBAR_HEIGHT, area.top() + TOOLBAR_HEIGHT);
-		int y = area.top() + (TOOLBAR_HEIGHT - this.resetButton.getHeight()) / 2;
-		this.bar.place(this.list.getRowLeft() + 2, y, BAR_WIDTH, area.bottom());
-		this.resetButton.setPosition(this.list.getRowRight() - 2 - RESET_WIDTH, y);
+		this.bar.place(area.left() + (area.width() - BAR_WIDTH) / 2, area.top() + GAP, BAR_WIDTH, area.bottom());
+		placeInFooter(this.resetButton, area, MainScreen.DONE_WIDTH / 2 + GAP);
 	}
 }

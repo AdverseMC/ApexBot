@@ -1,62 +1,67 @@
 package dev.apexbot.gui;
 
 import dev.apexbot.config.Gamerule;
-import dev.apexbot.network.GamerulePackets.Action;
 import dev.apexbot.network.GamerulePackets.RuleState;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.function.Consumer;
-import java.util.stream.Stream;
-import net.minecraft.ChatFormatting;
+import java.util.function.BiConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.events.GuiEventListener;
-import net.minecraft.client.gui.narration.NarratableEntry;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Util;
+import org.joml.Vector2i;
 import org.jspecify.annotations.Nullable;
 
-/** The rules on the {@link GamerulesPage}, under their headings, each with a button to change it and one to reset it. */
+/** The rules on the {@link GamerulesPage}, as boxes under their headings. */
 final class GameruleList extends DrawnList {
-	private static final int ROW_HEIGHT = 24;
-	private static final int MAX_ROW_WIDTH = 400;
+	private static final int MAX_COLUMNS = 5;
+	/** On both sides together, for the scrollbar. */
 	private static final int MARGIN = 30;
-	private static final int VALUE_WIDTH = 130;
-	private static final int RESET_WIDTH = 40;
-	private static final int GAP = 4;
-	private static final int MAX_TOOLTIP_WIDTH = 230;
-	private static final int MIN_TOOLTIP_WIDTH = 120;
-	private static final int WHITE = -1;
+	/** Minecraft leaves this free around what is in a row. */
+	private static final int ROW_PADDING = 2;
+	private static final int HEADING_HEIGHT = 18;
+	private static final int MESSAGE_HEIGHT = 40;
+	/** For this long after scrolling the page, it goes on, even if a wheel is under the mouse now. */
+	private static final long SCROLLING_MILLIS = 350L;
+	/** Explanations are big, so they wait until the mouse stays on a rule. */
+	private static final long TOOLTIP_MILLIS = 500L;
+	private static final int TOOLTIP_WIDTH = 240;
+	private static final int TOOLTIP_GAP = 6;
 
-	private final Font font = Minecraft.getInstance().font;
-	private final Asker asker;
-	private List<RuleState> rules = List.of();
+	private final BiConsumer<Gamerule, Optional<Boolean>> changing;
+	private List<RuleBox> boxes = List.of();
 	private Optional<Component> message = Optional.empty();
+	private long lastScroll;
+	/** The one the mouse or the keyboard is on, and since when. */
+	private @Nullable RuleBox current;
+	private long currentSince;
 
-	/** Sends a request about one rule. */
-	interface Asker {
-		void ask(Action action, Gamerule rule, Optional<Boolean> value);
-	}
-
-	GameruleList(final Asker asker) {
-		super(Minecraft.getInstance(), 0, 0, 0, ROW_HEIGHT);
-		this.asker = asker;
+	/** @param changing gets the new value of a rule after every click */
+	GameruleList(final BiConsumer<Gamerule, Optional<Boolean>> changing) {
+		super(Minecraft.getInstance(), 0, 0, 0, RuleBox.HEIGHT + WidgetRow.GAP);
+		this.changing = changing;
 	}
 
 	/** Stays where it is scrolled to, as far as that is still possible. */
-	void show(final List<RuleState> newRules, final Optional<Component> newMessage) {
-		boolean hasSameRows = this.message.isEmpty() && newMessage.isEmpty() && newRules.stream().map(RuleState::rule).toList().equals(this.rules.stream().map(RuleState::rule).toList());
-		this.rules = newRules;
+	void show(final List<RuleState> rules, final Optional<Component> newMessage) {
+		// A server with a newer version may have more
+		List<RuleState> known = rules.stream().filter(state -> Gamerule.byId(state.rule()) != null).toList();
+		boolean hasSameBoxes = this.message.isEmpty() && newMessage.isEmpty() && known.stream().map(RuleState::rule).toList().equals(this.boxes.stream().map(box -> box.rule.id()).toList());
 		this.message = newMessage;
-		if (hasSameRows) {
-			// Keeps the button the player is on
-			this.ruleRows().forEach(row -> row.show(newRules.stream().filter(entry -> entry.rule().equals(row.rule.id())).findFirst().orElseThrow()));
+		if (hasSameBoxes) {
+			// Keeps the one the player is on
+			for (int i = 0; i < known.size(); i++) {
+				this.boxes.get(i).show(known.get(i));
+			}
 		} else {
+			this.boxes = known.stream().map(state -> {
+				Gamerule rule = Gamerule.byId(state.rule());
+				return new RuleBox(rule, state, value -> this.changing.accept(rule, value));
+			}).toList();
 			this.arrange();
 		}
 	}
@@ -70,121 +75,53 @@ final class GameruleList extends DrawnList {
 		double scroll = this.scrollAmount();
 		this.setFocused(null);
 		this.clearEntries();
-		this.message.ifPresent(text -> this.addEntry(new TextRow(this.font, text, this.getRowWidth(), 4)));
-		String group = "";
-		for (RuleState entry : this.rules) {
-			Gamerule rule = Gamerule.byId(entry.rule());
-			// A server with a newer version may have more
-			if (rule != null) {
-				if (!rule.group().equals(group)) {
-					group = rule.group();
-					this.addEntry(new TextRow(this.font, Component.literal(group), this.getRowWidth(), 8));
-				}
-
-				this.addEntry(new RuleRow(rule, entry));
+		this.message.ifPresent(text -> this.addEntry(new TextRow(Minecraft.getInstance().font, text, this.getRowWidth(), 4), MESSAGE_HEIGHT));
+		Map<String, List<RuleBox>> groups = new LinkedHashMap<>();
+		this.boxes.forEach(box -> groups.computeIfAbsent(box.rule.group(), group -> new ArrayList<>()).add(box));
+		groups.forEach((group, members) -> {
+			this.addEntry(new TextRow(Minecraft.getInstance().font, Component.literal(group), this.getRowWidth(), 4), HEADING_HEIGHT);
+			for (int from = 0; from < members.size(); from += this.columns()) {
+				this.addEntry(new WidgetRow(members.subList(from, Math.min(from + this.columns(), members.size())), RuleBox.WIDTH, true));
 			}
-		}
-
+		});
 		this.setScrollAmount(scroll);
 	}
 
-	private Stream<RuleRow> ruleRows() {
-		return this.children().stream().filter(RuleRow.class::isInstance).map(RuleRow.class::cast);
+	private int columns() {
+		return Math.clamp((this.width - MARGIN + WidgetRow.GAP) / (RuleBox.WIDTH + WidgetRow.GAP), 1, MAX_COLUMNS);
 	}
 
 	@Override
 	public int getRowWidth() {
-		return Math.min(this.width - MARGIN, MAX_ROW_WIDTH);
+		return this.columns() * (RuleBox.WIDTH + WidgetRow.GAP) - WidgetRow.GAP + 2 * ROW_PADDING;
 	}
 
-	private int buttonsLeft() {
-		return this.getRowRight() - 2 - RESET_WIDTH - GAP - VALUE_WIDTH;
+	@Override
+	public boolean mouseScrolled(final double x, final double y, final double scrollX, final double scrollY) {
+		long now = Util.getMillis();
+		if (now - this.lastScroll > SCROLLING_MILLIS && this.boxes.stream().filter(box -> box.isMouseOver(x, y)).anyMatch(box -> box.turn(scrollY))) {
+			return true;
+		}
+
+		this.lastScroll = now;
+		return super.mouseScrolled(x, y, scrollX, scrollY);
 	}
 
 	@Override
 	void drawTooltip(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-		if (this.getHovered() instanceof RuleRow row) {
-			graphics.setTooltipForNextFrame(
-				this.font, row.tooltip, (screenWidth, screenHeight, x, y, width, height) -> SettingList.besideButtons(this, this.buttonsLeft(), row.getY(), screenHeight, width, height), mouseX, mouseY, true
-			);
-		}
-	}
-
-	private static Component text(final Optional<Boolean> value) {
-		return value.<Component>map(on -> on ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF).orElse(Component.literal("Auto"));
-	}
-
-	private static @Nullable Boolean next(final Gamerule rule, final Optional<Boolean> value) {
-		if (value.isEmpty()) {
-			return true;
-		}
-
-		return value.get() ? Boolean.FALSE : rule.canBeAutomatic() ? null : Boolean.TRUE;
-	}
-
-	private final class RuleRow extends Row {
-		private final Gamerule rule;
-		private final Button valueButton;
-		private final Button resetButton;
-		private RuleState entry;
-		private List<FormattedCharSequence> tooltip = List.of();
-
-		private RuleRow(final Gamerule rule, final RuleState entry) {
-			this.rule = rule;
-			this.entry = entry;
-			this.valueButton = Button.builder(CommonComponents.EMPTY, button -> this.change()).width(VALUE_WIDTH).build();
-			this.resetButton = Button.builder(Component.translatable("controls.reset"), button -> GameruleList.this.asker.ask(Action.RESET, rule, Optional.empty())).width(RESET_WIDTH).build();
-			this.show(entry);
-		}
-
-		private void change() {
-			Optional<Boolean> value = Optional.ofNullable(next(this.rule, this.entry.value()));
-			// At once, so that a second click goes on from there. The server's answer has the last word
-			this.show(new RuleState(this.entry.rule(), value, true, "", this.entry.exceptions()));
-			GameruleList.this.asker.ask(Action.SET, this.rule, value);
-		}
-
-		private void show(final RuleState newEntry) {
-			this.entry = newEntry;
-			Component value = text(newEntry.value());
-			this.valueButton.setMessage(newEntry.origin().isEmpty() ? value : value.copy().append(" (" + newEntry.origin() + ")"));
-			this.resetButton.active = newEntry.isOwn();
-			int width = Math.clamp(GameruleList.this.buttonsLeft() - 20, MIN_TOOLTIP_WIDTH, MAX_TOOLTIP_WIDTH);
-			this.tooltip = this.explain().stream().flatMap(line -> line.getString().isEmpty() ? Stream.of(FormattedCharSequence.EMPTY) : GameruleList.this.font.split(line, width).stream()).toList();
-		}
-
-		private List<Component> explain() {
-			List<Component> lines = new ArrayList<>();
-			lines.add(Component.literal(this.rule.explanation()).withStyle(ChatFormatting.GRAY));
-			lines.add(Component.literal("Off: " + this.rule.whenOff()).withStyle(ChatFormatting.GRAY));
-			lines.add(Component.empty());
-			lines.add(Component.literal("Default: ").append(text(Optional.ofNullable(this.rule.defaultValue()))));
-			lines.add(Component.literal("In commands: " + this.rule.id()));
-			if (!this.entry.exceptions().isEmpty()) {
-				lines.add(Component.literal("Set separately, not changed here: " + String.join(", ", this.entry.exceptions())));
-			}
-
-			return lines;
-		}
-
-		@Override
-		void draw(final GuiGraphicsExtractor graphics, final Consumer<AbstractWidget> widgets) {
-			int top = this.getContentY();
-			graphics.text(GameruleList.this.font, this.rule.label(), this.getContentX(), top + 6, WHITE);
-			this.valueButton.setPosition(GameruleList.this.buttonsLeft(), top);
-			this.resetButton.setPosition(this.valueButton.getRight() + GAP, top);
-			widgets.accept(this.valueButton);
-			widgets.accept(this.resetButton);
-		}
-
-		@Override
-		public List<? extends GuiEventListener> children() {
-			return List.of(this.valueButton, this.resetButton);
-		}
-
-		@Override
-		public List<? extends NarratableEntry> narratables() {
-			return List.of(this.valueButton, this.resetButton);
+		RuleBox now = this.active ? this.boxes.stream().filter(DrawnButton::isLit).findFirst().orElse(null) : null;
+		if (now != this.current) {
+			this.current = now;
+			this.currentSince = Util.getMillis();
+		} else if (now != null && Util.getMillis() - this.currentSince > TOOLTIP_MILLIS) {
+			Font font = Minecraft.getInstance().font;
+			graphics.setTooltipForNextFrame(font, font.split(now.explain(), TOOLTIP_WIDTH), (screenWidth, screenHeight, x, y, width, height) -> {
+				// Below the box if there is room, so that the toggle can still be seen
+				int below = now.getBottom() + TOOLTIP_GAP;
+				int top = below + height + TOOLTIP_GAP <= screenHeight ? below : Math.max(now.getY() - height - TOOLTIP_GAP, TOOLTIP_GAP);
+				int left = now.getX() + (now.getWidth() - width) / 2;
+				return new Vector2i(Math.clamp(left, TOOLTIP_GAP, Math.max(screenWidth - width - TOOLTIP_GAP, TOOLTIP_GAP)), top);
+			}, mouseX, mouseY, true);
 		}
 	}
 }

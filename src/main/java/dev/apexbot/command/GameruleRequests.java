@@ -61,7 +61,6 @@ public final class GameruleRequests {
 		boolean isKnown = rule != null && scope.has(rule);
 		return switch (ask.action()) {
 			case SET -> isKnown && (ask.value().isPresent() || rule.canBeAutomatic()) ? GameruleCommand.set(scope, rule, ask.value().orElse(null)) : null;
-			case RESET -> isKnown ? GameruleCommand.reset(scope, rule) : null;
 			case RESET_ALL -> {
 				scope.resetAll();
 				yield "Reset " + Paint.name("all") + " gamerules" + scope.where();

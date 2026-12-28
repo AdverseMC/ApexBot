@@ -1,11 +1,11 @@
 package dev.apexbot.gui;
 
-import java.util.List;
+import java.util.function.Consumer;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.tabs.MenuTabBar;
-import net.minecraft.client.gui.components.tabs.TabManager;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.resources.Identifier;
 
 /** Parts of Minecraft's own menus that are made differently on each version, for Minecraft 26.3. */
@@ -18,9 +18,19 @@ final class GuiParts {
 	private GuiParts() {
 	}
 
-	/** Like the one of the screen that creates a world. */
-	static MenuTabBar tabBar(final TabManager tabs, final int width, final List<Page> pages) {
-		return MenuTabBar.builder(tabs, width).addTabs(pages.toArray(Page[]::new)).build();
+	/** A picture that Minecraft's resource packs can change. */
+	static void drawPicture(final GuiGraphicsExtractor graphics, final Identifier picture, final int x, final int y, final int width, final int height) {
+		graphics.blitSprite(RenderPipelines.GUI_TEXTURED, picture, x, y, width, height);
+	}
+
+	/** As beside Minecraft's tabs. */
+	static void drawHeaderLine(final GuiGraphicsExtractor graphics, final int x, final int y, final int width) {
+		graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.HEADER_SEPARATOR, x, y, 0.0F, 0.0F, width, 2, 32, 2);
+	}
+
+	/** Draws something on top of the game in every frame, also without a screen. */
+	static void drawOverGame(final Identifier name, final Consumer<GuiGraphicsExtractor> drawing) {
+		HudElementRegistry.addLast(name, (graphics, tick) -> drawing.accept(graphics));
 	}
 
 	static void setVisible(final AbstractWidget widget, final boolean isVisible) {

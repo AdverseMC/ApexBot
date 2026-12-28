@@ -1,12 +1,8 @@
 package dev.apexbot.gui;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
 import com.mojang.blaze3d.platform.Window;
-import dev.apexbot.config.JsonFile;
 import java.util.Arrays;
 import java.util.Locale;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.AlertScreen;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -22,7 +18,6 @@ enum MenuSize {
 	BIGGER("Bigger", 1);
 
 	private static final String KEY = "size";
-	private static final JsonFile FILE = new JsonFile(FabricLoader.getInstance().getConfigDir().resolve("apexbot").resolve("menu.json"));
 	private static MenuSize chosen = load();
 	private static boolean isMenuOpen;
 
@@ -35,8 +30,7 @@ enum MenuSize {
 	}
 
 	private static MenuSize load() {
-		JsonObject json = FILE.read();
-		String name = json != null && json.get(KEY) instanceof JsonPrimitive value ? value.getAsString() : "";
+		String name = MenuFile.get(KEY);
 		return Arrays.stream(values()).filter(size -> size.name().equalsIgnoreCase(name)).findFirst().orElse(SAME);
 	}
 
@@ -70,9 +64,7 @@ enum MenuSize {
 			chosen = values()[(chosen.ordinal() + 1) % values().length];
 		} while (!chosen.fits());
 
-		JsonObject json = new JsonObject();
-		json.addProperty(KEY, chosen.name().toLowerCase(Locale.ROOT));
-		FILE.write(json);
+		MenuFile.set(KEY, chosen.name().toLowerCase(Locale.ROOT));
 		resizeScreen();
 	}
 
@@ -95,6 +87,7 @@ enum MenuSize {
 	static void end() {
 		if (isMenuOpen) {
 			isMenuOpen = false;
+			SlidingScreen.forgetLast();
 			Minecraft.getInstance().resizeGui();
 		}
 	}
@@ -106,7 +99,7 @@ enum MenuSize {
 		}
 
 		Screen screen = Minecraft.getInstance().gui.screen();
-		if (!(screen instanceof MainScreen || screen instanceof MenuScreen || screen instanceof ConfigScreen || screen instanceof ConfirmScreen || screen instanceof AlertScreen)) {
+		if (!(screen instanceof SlidingScreen || screen instanceof ConfigScreen || screen instanceof ConfirmScreen || screen instanceof AlertScreen)) {
 			end();
 		} else if (Minecraft.getInstance().getWindow().getGuiScale() != chosen.scale()) {
 			resizeScreen();

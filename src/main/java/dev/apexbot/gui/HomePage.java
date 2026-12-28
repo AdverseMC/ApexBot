@@ -31,7 +31,6 @@ final class HomePage extends Page {
 	private static final int MAX_WIDTH = 332;
 	private static final int MARGIN = 15;
 	private static final int ROW_HEIGHT = 24;
-	private static final int GAP = 4;
 	private static final int TEXT_OFFSET = 6;
 	private static final int SETTINGS_WIDTH = 60;
 	private static final int SIZE_WIDTH = 118;
@@ -47,6 +46,7 @@ final class HomePage extends Page {
 	private final Button downloadButton;
 	private final Button settingsButton;
 	private final Button sizeButton;
+	private final Button animationsButton;
 	private final List<Button> links = new ArrayList<>();
 	private final Button bugButton;
 	private final TextList changelog = new TextList();
@@ -62,6 +62,11 @@ final class HomePage extends Page {
 			MenuSize.chooseNext();
 			this.showSize();
 		});
+		this.animationsButton = this.button("", "Whether things in this menu move smoothly, or change at once", SIZE_WIDTH, () -> {
+			Glide.toggle();
+			this.showAnimations();
+		});
+		this.showAnimations();
 		this.downloadButton = this.button("Download", "Opens the page with the new version in your browser", SETTINGS_WIDTH, () -> {
 			if (updates.result() instanceof Available(Release release)) {
 				this.openLink(release.page());
@@ -138,6 +143,10 @@ final class HomePage extends Page {
 		)));
 	}
 
+	private void showAnimations() {
+		this.animationsButton.setMessage(Component.literal("Animations: " + (Glide.isOn() ? "On" : "Off")));
+	}
+
 	private void openLink(final URI address) {
 		ConfirmLinkScreen.confirmLinkNow(this.screen, address);
 	}
@@ -153,7 +162,7 @@ final class HomePage extends Page {
 	}
 
 	@Override
-	public void doLayout(final ScreenRectangle area) {
+	void doLayout(final ScreenRectangle area) {
 		int width = Math.min(area.width() - 2 * MARGIN, MAX_WIDTH);
 		int left = area.left() + (area.width() - width) / 2;
 		int right = left + width;
@@ -163,20 +172,18 @@ final class HomePage extends Page {
 		this.sizeButton.setPosition(right - SIZE_WIDTH, first);
 		this.settingsButton.setPosition(this.sizeButton.getX() - GAP - SETTINGS_WIDTH, first);
 		this.news.setPosition(left, second + TEXT_OFFSET);
-		this.downloadButton.setPosition(right - SETTINGS_WIDTH, second);
+		this.animationsButton.setPosition(this.sizeButton.getX(), second);
+		this.downloadButton.setPosition(this.settingsButton.getX(), second);
 		int top = second + ROW_HEIGHT;
 		this.changelog.place(area.width(), area.bottom() - top, top);
 		// On both sides of the button that closes the menu
-		int middle = area.left() + area.width() / 2;
-		int y = area.bottom() + (MainScreen.FOOTER_HEIGHT - this.bugButton.getHeight()) / 2;
-		int x = middle - MainScreen.DONE_WIDTH / 2 - this.links.size() * (LINK_WIDTH + GAP);
+		int x = -MainScreen.DONE_WIDTH / 2 - this.links.size() * (LINK_WIDTH + GAP);
 		for (Button link : this.links) {
-			link.setPosition(x, y);
+			placeInFooter(link, area, x);
 			x += LINK_WIDTH + GAP;
 		}
 
-		this.bugButton.setPosition(middle + MainScreen.DONE_WIDTH / 2 + GAP, y);
-
+		placeInFooter(this.bugButton, area, MainScreen.DONE_WIDTH / 2 + GAP);
 		this.showSize();
 	}
 }

@@ -1,17 +1,13 @@
 package dev.apexbot.gui;
 
 import java.util.List;
-import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.events.GuiEventListener;
-import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.network.chat.Component;
 
 /** Widgets of the same size in rows and columns, which scroll if there are too many. As many next to each other as there is room for. */
 final class WidgetGrid extends DrawnList {
-	private static final int GAP = 4;
 	/** Minecraft leaves this free around what is in a row. */
 	private static final int ROW_PADDING = 2;
 	/** On both sides together, for the scrollbar. */
@@ -23,7 +19,7 @@ final class WidgetGrid extends DrawnList {
 	private Component emptyText = Component.empty();
 
 	WidgetGrid(final int cellWidth, final int cellHeight, final int maxColumns) {
-		super(Minecraft.getInstance(), 0, 0, 0, cellHeight + GAP);
+		super(Minecraft.getInstance(), 0, 0, 0, cellHeight + WidgetRow.GAP);
 		this.cellWidth = cellWidth;
 		this.maxColumns = maxColumns;
 	}
@@ -50,7 +46,7 @@ final class WidgetGrid extends DrawnList {
 		this.setFocused(null);
 		this.clearEntries();
 		for (int from = 0; from < this.cells.size(); from += columns) {
-			this.addEntry(new CellRow(this.cells.subList(from, Math.min(from + columns, this.cells.size()))));
+			this.addEntry(new WidgetRow(this.cells.subList(from, Math.min(from + columns, this.cells.size())), this.cellWidth, false));
 		}
 
 		if (this.cells.isEmpty()) {
@@ -61,12 +57,12 @@ final class WidgetGrid extends DrawnList {
 	}
 
 	private int columns() {
-		return Math.clamp((this.width - MARGIN + GAP) / (this.cellWidth + GAP), 1, this.maxColumns);
+		return Math.clamp((this.width - MARGIN + WidgetRow.GAP) / (this.cellWidth + WidgetRow.GAP), 1, this.maxColumns);
 	}
 
 	@Override
 	public int getRowWidth() {
-		return this.columns() * (this.cellWidth + GAP) - GAP + 2 * ROW_PADDING;
+		return this.columns() * (this.cellWidth + WidgetRow.GAP) - WidgetRow.GAP + 2 * ROW_PADDING;
 	}
 
 	/** Where the first column starts. */
@@ -78,33 +74,4 @@ final class WidgetGrid extends DrawnList {
 	void drawTooltip(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
 		// The widgets have their own
 	}
-
-	private final class CellRow extends Row {
-		private final List<? extends AbstractWidget> widgets;
-
-		private CellRow(final List<? extends AbstractWidget> widgets) {
-			this.widgets = widgets;
-		}
-
-		@Override
-		void draw(final GuiGraphicsExtractor graphics, final Consumer<AbstractWidget> drawing) {
-			int x = this.getContentX();
-			for (AbstractWidget widget : this.widgets) {
-				widget.setPosition(x, this.getContentY());
-				drawing.accept(widget);
-				x += WidgetGrid.this.cellWidth + GAP;
-			}
-		}
-
-		@Override
-		public List<? extends GuiEventListener> children() {
-			return this.widgets;
-		}
-
-		@Override
-		public List<? extends NarratableEntry> narratables() {
-			return this.widgets;
-		}
-	}
-
 }
