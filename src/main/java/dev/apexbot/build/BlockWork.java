@@ -83,6 +83,9 @@ public final class BlockWork {
 	/** What follows from the power, the player or the plants nearby. Setting it without that would not last. */
 	private static final Set<String> LIVE = Set.of("powered", "power", "triggered", "extended", "enabled", "locked", "persistent", "distance", "snowy", "occupied");
 
+	/** Those of them that follow from the power. */
+	private static final Set<String> POWERED_BY = Set.of("powered", "power", "triggered", "extended", "enabled", "locked", "lit");
+
 	private BlockWork() {
 	}
 
@@ -191,8 +194,27 @@ public final class BlockWork {
 	static void put(final Level level, final BlockPos pos, final BlockState wanted) {
 		int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 		BlockState state = exactly(level.getBlockState(pos), wanted);
+		if (state.hasProperty(BlockStateProperties.PERSISTENT)) {
+			// As if a player had placed it, or leaves without a trunk would be gone soon
+			state = state.setValue(BlockStateProperties.PERSISTENT, true);
+		}
+
 		level.setBlock(pos, state, flags);
 		otherHalf(pos, state, (place, half) -> level.setBlock(place, half, flags));
+	}
+
+	/** The same down to what is {@link #LIVE}, for something that has moved by itself. */
+	static void restore(final Level level, final BlockPos pos, final BlockState saved) {
+		BlockState now = level.getBlockState(pos);
+		boolean moves = saved.getProperties().stream().anyMatch(property -> POWERED_BY.contains(property.getName()));
+		if (!isSame(now, saved)) {
+			put(level, pos, saved);
+		}
+
+		if (moves && !now.equals(saved)) {
+			level.setBlock(pos, saved, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+			otherHalf(pos, saved, (place, half) -> level.setBlock(place, half, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE));
+		}
 	}
 
 	/** @param putting gets the upper half of a door or tall flower, or the head of a bed, if this is the rest of it */

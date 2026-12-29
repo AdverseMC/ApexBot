@@ -3,6 +3,7 @@ package dev.apexbot.gui;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.apexbot.gui.TextScreen.Section;
 import dev.apexbot.network.Answer;
+import dev.apexbot.network.ApprenticePackets;
 import dev.apexbot.network.BuildPackets;
 import dev.apexbot.network.DifficultyPackets;
 import dev.apexbot.network.GamerulePackets;
@@ -55,6 +56,7 @@ public final class MainMenu implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((connection, client) -> {
 			recording = "";
 			isPlacing = false;
+			BuildIcon.keep(List.of());
 		});
 		// Whoever closed the menu in the meantime no longer needs the answer. What was done is in the chat too
 		ClientPlayNetworking.registerGlobalReceiver(KitPackets.KitList.TYPE, (list, context) -> {
@@ -70,6 +72,11 @@ public final class MainMenu implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(DifficultyPackets.Chosen.TYPE, (chosen, context) -> {
 			if (context.client().gui.screen() instanceof MainScreen screen) {
 				screen.difficulties().show(chosen);
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(ApprenticePackets.Rules.TYPE, (rules, context) -> {
+			if (context.client().gui.screen() instanceof ApprenticeScreen screen) {
+				screen.show(rules);
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(TeamPackets.TeamList.TYPE, (list, context) -> {
@@ -130,6 +137,7 @@ public final class MainMenu implements ClientModInitializer {
 				context.client().gui.setScreen(new PreviewScreen(menu, preview.name(), preview.build()));
 			}
 		});
+		ClientPlayNetworking.registerGlobalReceiver(BuildPackets.Small.TYPE, (small, context) -> BuildIcon.show(small));
 		ClientPlayNetworking.registerGlobalReceiver(BuildPackets.Sites.TYPE, (sites, context) -> {
 			if (context.client().gui.screen() instanceof BuildSitesScreen screen) {
 				screen.show(sites);

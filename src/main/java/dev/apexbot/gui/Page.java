@@ -1,5 +1,6 @@
 package dev.apexbot.gui;
 
+import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -8,7 +9,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.input.KeyEvent;
 
 /** What the {@link MainScreen} shows for one category. To add one, put it into the list there. */
-abstract class Page {
+abstract class Page implements Edits {
 	/** Between buttons next to each other. */
 	static final int GAP = 4;
 
@@ -22,6 +23,20 @@ abstract class Page {
 
 	/** Puts everything in its place. @param area between the categories and the button that closes the menu */
 	abstract void doLayout(ScreenRectangle area);
+
+	/** Most pages change nothing, or do so at once. */
+	@Override
+	public List<String> edits() {
+		return List.of();
+	}
+
+	@Override
+	public void applyEdits() {
+	}
+
+	@Override
+	public void discardEdits() {
+	}
 
 	/** Next to the button that closes the menu. @param x where it starts, seen from the middle */
 	static void placeInFooter(final Button button, final ScreenRectangle area, final int x) {

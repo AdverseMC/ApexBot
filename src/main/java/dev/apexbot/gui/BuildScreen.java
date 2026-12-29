@@ -19,7 +19,7 @@ final class BuildScreen extends MenuScreen {
 		this.addFrame();
 		LinearLayout buttons = this.layout.addToContents(LinearLayout.vertical().spacing(4));
 		buttons.defaultCellSetting().alignHorizontallyCenter();
-		buttons.addChild(new BigIcon(this.build.name(), BuildBox.icon(this.build)));
+		buttons.addChild(new BuildIcon(this.build));
 		if (this.build.progress().isPresent()) {
 			this.addButton(buttons, "In progress...", "Shows how far the bots are. There you can send more, or stop them", () -> this.minecraft.gui.setScreen(new BuildSitesScreen(this, this.build.name())));
 		}

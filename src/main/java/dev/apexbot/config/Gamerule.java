@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
  * Things a bot can be told not to do, for all bots, for a team or for one, and {@link #FRIENDLY_FIRE}, for all teams or for one.
  * The menu shows them in this order, so those of a group have to stay together.
  */
-public enum Gamerule {
+public enum Gamerule implements Toggle {
 	SHIELDING("Fighting", "Shields", "Bots block with a shield.", "They never raise it."),
 	AXE_SWAP("Fighting", "Axes against shields", "Bots switch to an axe when the enemy blocks with a shield.", "They keep hitting the shield with their weapon."),
 	ATTRIBUTE_SWAP("Fighting", "Attribute swaps", "Bots change weapons in the tick of a hit: an axe against a shield, a mace with Breach against armor, the mace for a smash.", "They hit only with the weapon they hold. Taught moves with a swap still have it."),
@@ -55,32 +55,29 @@ public enum Gamerule {
 		this.defaultValue = defaultValue;
 	}
 
-	/** The heading it is under in the menu. */
+	@Override
 	public String group() {
 		return this.group;
 	}
 
-	/** What the menu calls it. */
+	@Override
 	public String label() {
 		return this.label;
 	}
 
+	@Override
 	public String explanation() {
 		return this.explanation;
 	}
 
-	/** What is different once it is turned off. */
+	@Override
 	public String whenOff() {
 		return this.whenOff;
 	}
 
-	/** Null means automatic. */
+	@Override
 	public @Nullable Boolean defaultValue() {
 		return this.defaultValue;
-	}
-
-	public boolean canBeAutomatic() {
-		return this.defaultValue == null;
 	}
 
 	/** Set for teams instead of bots. */
@@ -93,6 +90,7 @@ public enum Gamerule {
 		return Arrays.stream(values()).filter(rule -> !rule.isForTeams()).toList();
 	}
 
+	@Override
 	public String id() {
 		return this.name().toLowerCase(Locale.ROOT);
 	}

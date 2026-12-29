@@ -75,7 +75,7 @@ public final class GameruleRequests {
 			problem,
 			MenuRequests.choices(mod, whose),
 			Arrays.stream(Gamerule.values()).filter(scope::has).map(rule -> new RuleState(
-				rule.id(), Optional.ofNullable(scope.get(rule)), scope.isSet(rule), scope.isSet(rule) ? "" : scope.origin(rule), exceptions(mod, scope, rule, bots)
+				rule.id(), Optional.ofNullable(scope.get(rule)), scope.isSet(rule), Optional.ofNullable(scope.inherited(rule)), scope.origin(rule), exceptions(mod, scope, rule, bots)
 			)).toList()
 		);
 	}

@@ -11,13 +11,14 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.CommonColors;
-import net.minecraft.util.Util;
 import net.minecraft.world.level.biome.Biome;
 import org.jspecify.annotations.Nullable;
-import org.joml.Matrix3x2f;
 
 /** A build in 3D. The left mouse button turns it, the right one moves it, and the mouse wheel zooms. */
 final class BuildView extends DrawnWidget {
+	/** From the south. */
+	static final float FIRST_TURN = 210.0F;
+	static final float FIRST_TILT = 30.0F;
 	private static final float DEGREES_PER_PIXEL = 0.75F;
 	/** For each step of the mouse wheel. */
 	private static final double ZOOM_STEP = 1.2;
@@ -32,9 +33,8 @@ final class BuildView extends DrawnWidget {
 	private @Nullable BuildModel model;
 	/** Null if the model is up to date. */
 	private @Nullable CompletableFuture<BuildModel> nextModel;
-	/** At first, from the south. */
-	private float turn = 210.0F;
-	private float tilt = 30.0F;
+	private float turn = FIRST_TURN;
+	private float tilt = FIRST_TILT;
 	/** 1 if all of it fits. */
 	private double zoom = 1.0;
 	/** In blocks. */
@@ -61,15 +61,14 @@ final class BuildView extends DrawnWidget {
 		}
 
 		if (this.nextModel == null && (this.model == null || this.model.layers != this.layers)) {
-			int wanted = this.layers;
-			this.nextModel = CompletableFuture.supplyAsync(() -> new BuildModel(this.build, wanted, this.biome, Minecraft.getInstance()), Util.backgroundExecutor());
+			this.nextModel = BuildModel.make(this.build, this.layers, this.biome);
 		}
 	}
 
 	/** So that it always fits with its compass, however far it is turned. */
 	private double fittingScale() {
 		double width = Math.hypot(this.build.size().getX(), this.build.size().getZ()) + 2.0 * BuildCompass.reach(this.build.size());
-		double angle = Math.toRadians(30.0);
+		double angle = Math.toRadians(FIRST_TILT);
 		double height = width * Math.sin(angle) + this.build.size().getY() * Math.cos(angle);
 		return Math.min((this.width - 2 * GAP) / width, (this.height - 2 * GAP) / height);
 	}
@@ -87,8 +86,8 @@ final class BuildView extends DrawnWidget {
 			return;
 		}
 
-		Look look = new Look(this.model, this.turn, this.tilt, (float)this.scale(), this.moveX, this.moveY);
-		graphics.guiRenderState.addPicturesInPictureState(new BuildPicture(look, this.getX(), this.getY(), this.getRight(), this.getBottom(), new Matrix3x2f(graphics.pose())));
+		Look look = new Look(this.model, this.turn, this.tilt, (float)this.scale(), this.moveX, this.moveY, true);
+		BuildPicture.draw(graphics, look, this.getX(), this.getY(), this.getRight(), this.getBottom());
 	}
 
 	@Override

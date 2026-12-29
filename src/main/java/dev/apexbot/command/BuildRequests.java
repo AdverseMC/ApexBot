@@ -8,6 +8,7 @@ import dev.apexbot.build.Build;
 import dev.apexbot.build.BuildLimits;
 import dev.apexbot.build.BuildSite;
 import dev.apexbot.build.BuildSites;
+import dev.apexbot.build.Builds;
 import dev.apexbot.build.Builds.Summary;
 import dev.apexbot.build.Placements;
 import dev.apexbot.build.Placements.Placement;
@@ -25,6 +26,7 @@ import dev.apexbot.network.BuildPackets.Preview;
 import dev.apexbot.network.BuildPackets.Progress;
 import dev.apexbot.network.BuildPackets.Site;
 import dev.apexbot.network.BuildPackets.Sites;
+import dev.apexbot.network.BuildPackets.Small;
 import dev.apexbot.network.BuildPackets.Start;
 import dev.apexbot.network.BuildPackets.Tool;
 import dev.apexbot.text.Paint;
@@ -74,6 +76,7 @@ public final class BuildRequests {
 				case LIST -> list(player);
 				case MATERIALS -> materials(source, ask.build());
 				case PREVIEW -> new Preview(ask.build(), BuildActions.get(source, ask.build()));
+				case SMALL -> small(player, ask.build());
 				case SITES -> sites(source, ask.build());
 				case HELP -> {
 					int[] numbers = numbers(ask.detail(), 2);
@@ -164,13 +167,21 @@ public final class BuildRequests {
 		List<Entry> builds = mod.builds().names().stream().map(name -> {
 			Summary summary = mod.builds().summary(name);
 			String icon = mod.builds().icon(name);
+			Builds.Small small = icon == null ? mod.builds().small(name) : null;
+			int number = small == null || small.build() == null ? 0 : small.number();
 			Optional<Progress> progress = together(mod.buildSites(), mod.buildSites().of(name));
 			return summary == null
-				? new Entry(name, icon == null ? "" : icon, "", 0, progress, Optional.empty())
-				: new Entry(name, icon == null ? summary.icon() : icon, summary.size(), summary.blocks(), progress, Optional.ofNullable(summary.problem()));
+				? new Entry(name, icon == null ? "" : icon, icon != null, number, "", 0, progress, Optional.empty())
+				: new Entry(name, icon == null ? summary.icon() : icon, icon != null, number, summary.size(), summary.blocks(), progress, Optional.ofNullable(summary.problem()));
 		}).toList();
 		Selection selection = mod.selections().of(player);
 		return new BuildList(Optional.empty(), builds, selection == null ? "" : Selections.describe(selection.size()), mod.selections().toolName());
+	}
+
+	private static CustomPacketPayload small(final ServerPlayer player, final String name) {
+		Builds builds = ApexBots.of(player.level().getServer()).builds();
+		Builds.Small small = builds.contains(name) ? builds.small(name) : null;
+		return small == null || small.build() == null ? list(player) : new Small(small.number(), small.build());
 	}
 
 	private static Optional<Progress> together(final BuildSites all, final List<BuildSite> sites) {

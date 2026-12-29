@@ -94,6 +94,7 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 	/** Kept between {@link #startActingAsClient} and {@link #stopActingAsClient}. */
 	private double serverFallDistance;
 
+	private boolean pushable = true;
 	private boolean clientSprinting;
 	private boolean reportedSprinting;
 
@@ -668,6 +669,16 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 	}
 
 	// ---- Things that happen on both sides, so affect both velocities ----
+
+	@Override
+	public boolean isPushable() {
+		return this.pushable && super.isPushable();
+	}
+
+	@Override
+	public void setPushable(final boolean pushable) {
+		this.pushable = pushable;
+	}
 
 	/** Bumping into other entities. */
 	@Override

@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 /** One build on the {@link BuildsPage}: its icon and name, and how big it is, or how far the bots are. */
 final class BuildBox extends IconBox {
 	static final int HEIGHT = 62;
+	private static final int ICON_TOP = 3;
 	private static final int SIZE_TOP = 49;
 	private static final int BAR_MARGIN = 6;
 
@@ -67,6 +68,11 @@ final class BuildBox extends IconBox {
 
 	static String bots(final Progress progress) {
 		return progress.bots() == 0 ? "bots are on their way" : progress.bots() == 1 ? "1 bot" : progress.bots() + " bots";
+	}
+
+	@Override
+	void drawIcon(final GuiGraphicsExtractor graphics) {
+		BuildIcon.draw(graphics, this.build, this.getX() + (WIDTH - BuildIcon.WIDTH) / 2, this.getY() + ICON_TOP);
 	}
 
 	@Override

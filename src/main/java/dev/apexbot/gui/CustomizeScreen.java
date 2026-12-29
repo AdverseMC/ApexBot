@@ -4,7 +4,14 @@ import dev.apexbot.build.Selections;
 import dev.apexbot.network.BuildPackets.Action;
 import dev.apexbot.network.BuildPackets.Ask;
 import dev.apexbot.network.BuildPackets.Tool;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -22,20 +29,25 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
-/** How the menu looks and what is drawn over the game, which is only on this computer, and the item to select builds with, which is kept on the server. Every click counts at once. */
-final class CustomizeScreen extends LayoutScreen {
-	private final Button sizeButton = Button.builder(CommonComponents.EMPTY, button -> {
-		MenuSize.chooseNext();
-		this.showSize();
-	}).width(BUTTON_WIDTH).build();
-	private final Button animationsButton = Button.builder(CommonComponents.EMPTY, button -> {
-		Glide.toggle();
-		this.showAnimations();
-	}).tooltip(Tooltip.create(Component.literal("Whether things in this menu move smoothly, or change at once"))).width(BUTTON_WIDTH).build();
+/** How the menu looks and what is drawn over the game, which is only on this computer, and the item to select builds with, which is kept on the server. */
+final class CustomizeScreen extends EditScreen {
+	/** As they are on this screen, applied or not. */
+	private MenuSize size = MenuSize.chosen();
+	private boolean isAnimated = Glide.isOn();
+	private final Set<Extra> extras = EnumSet.noneOf(Extra.class);
+	/** The item that was chosen but not applied. */
+	private @Nullable Item newTool;
+	private Item knownTool = Items.AIR;
 
-	private final Button saturationButton = extraButton(Extra.SATURATION);
-	private final Button timersButton = extraButton(Extra.EFFECT_TIMERS);
-	private final Button zoomButton = extraButton(Extra.ZOOM);
+	private final Button sizeButton = Button.builder(CommonComponents.EMPTY, button -> {
+		this.size = this.size.next();
+		this.display();
+	}).width(LayoutScreen.BUTTON_WIDTH).build();
+	private final Button animationsButton = Button.builder(CommonComponents.EMPTY, button -> {
+		this.isAnimated = !this.isAnimated;
+		this.display();
+	}).tooltip(Tooltip.create(Component.literal("Whether things in this menu move smoothly, or change at once"))).width(LayoutScreen.BUTTON_WIDTH).build();
+	private final Map<Extra, Button> extraButtons = new EnumMap<>(Extra.class);
 
 	private final ToolButton toolButton = new ToolButton();
 	/** Without a world, there is no server to ask, only the file. */
@@ -43,21 +55,98 @@ final class CustomizeScreen extends LayoutScreen {
 
 	CustomizeScreen(final SettingsScreen lastScreen) {
 		super(lastScreen, "Customize");
+		for (Extra extra : Extra.values()) {
+			this.extraButtons.put(extra, this.extraButton(extra));
+		}
+
+		this.discardEdits();
 	}
 
-	private static Button extraButton(final Extra extra) {
-		Button made = Button.builder(extraText(extra), button -> {
-			extra.toggle();
-			button.setMessage(extraText(extra));
+	private Button extraButton(final Extra extra) {
+		Button made = Button.builder(CommonComponents.EMPTY, button -> {
+			if (!this.extras.remove(extra)) {
+				this.extras.add(extra);
+			}
+
+			this.display();
 		}).tooltip(Tooltip.create(Component.literal(
 			extra.explanation + (extra.otherMod().isEmpty() ? "" : "\n\nYou have the mod " + extra.otherMod() + ", which already does this.")
-		))).width(BUTTON_WIDTH).build();
+		))).width(LayoutScreen.BUTTON_WIDTH).build();
 		made.active = extra.otherMod().isEmpty();
 		return made;
 	}
 
-	private static Component extraText(final Extra extra) {
-		return Component.literal(extra.label + ": " + (extra.isOn() ? "On" : "Off"));
+	private String extraText(final Extra extra) {
+		return extra.label + ": " + (this.extras.contains(extra) ? "On" : "Off");
+	}
+
+	private String sizeText() {
+		return "Size: " + this.size.label;
+	}
+
+	private String animationsText() {
+		return "Animations: " + (this.isAnimated ? "On" : "Off");
+	}
+
+	@Override
+	public List<String> edits() {
+		List<String> all = new ArrayList<>();
+		if (this.size != MenuSize.chosen()) {
+			all.add(this.sizeText());
+		}
+
+		if (this.isAnimated != Glide.isOn()) {
+			all.add(this.animationsText());
+		}
+
+		Arrays.stream(Extra.values()).filter(this::isEdited).map(this::extraText).forEach(all::add);
+		if (this.newTool != null) {
+			all.add(ToolButton.LABEL + new ItemStack(this.newTool).getHoverName().getString());
+		}
+
+		return all;
+	}
+
+	private boolean isEdited(final Extra extra) {
+		return this.extras.contains(extra) != extra.isOn();
+	}
+
+	@Override
+	public void applyEdits() {
+		if (this.isAnimated != Glide.isOn()) {
+			Glide.toggle();
+		}
+
+		Arrays.stream(Extra.values()).filter(this::isEdited).forEach(Extra::toggle);
+		if (this.newTool != null) {
+			this.applyTool(this.newTool);
+			this.knownTool = this.newTool;
+			this.newTool = null;
+		}
+
+		if (this.size != MenuSize.chosen()) {
+			MenuSize.choose(this.size);
+		}
+
+		this.display();
+	}
+
+	private void applyTool(final Item tool) {
+		if (this.file != null) {
+			this.file.setTool(tool);
+		} else {
+			MainMenu.ask(new Ask(Action.SET_TOOL, "", BuiltInRegistries.ITEM.getKey(tool).toString()));
+		}
+	}
+
+	@Override
+	public void discardEdits() {
+		this.size = MenuSize.chosen();
+		this.isAnimated = Glide.isOn();
+		this.extras.clear();
+		Arrays.stream(Extra.values()).filter(Extra::isOn).forEach(this.extras::add);
+		this.newTool = null;
+		this.display();
 	}
 
 	@Override
@@ -76,18 +165,15 @@ final class CustomizeScreen extends LayoutScreen {
 		this.toolButton.setTooltip(Tooltip.create(tool.problem().map(SettingText::warning).orElse(Component.literal(
 			"The item you select builds with: left-click one corner, right-click the opposite one. It is the same for every operator."
 		))));
-		this.toolButton.show(BuiltInRegistries.ITEM.getOptional(Identifier.tryParse(tool.item())).orElse(Items.AIR));
+		this.knownTool = BuiltInRegistries.ITEM.getOptional(Identifier.tryParse(tool.item())).orElse(Items.AIR);
+		this.display();
 	}
 
 	private void chooseTool(final String item) {
-		if (this.file != null) {
-			this.file.setTool(BuiltInRegistries.ITEM.getValue(Identifier.parse(item)));
-		} else {
-			// First, so that every answer from now on is about the new one
-			MainMenu.ask(new Ask(Action.SET_TOOL, "", item));
-		}
-
+		Item chosen = BuiltInRegistries.ITEM.getValue(Identifier.parse(item));
+		this.newTool = chosen == this.knownTool ? null : chosen;
 		this.minecraft.gui.setScreen(this);
+		this.display();
 	}
 
 	@Override
@@ -96,31 +182,29 @@ final class CustomizeScreen extends LayoutScreen {
 		LinearLayout buttons = this.layout.addToContents(LinearLayout.vertical().spacing(4));
 		buttons.addChild(this.sizeButton);
 		buttons.addChild(this.animationsButton);
-		buttons.addChild(this.saturationButton);
-		buttons.addChild(this.timersButton);
-		buttons.addChild(this.zoomButton);
+		this.extraButtons.values().forEach(buttons::addChild);
 		buttons.addChild(this.toolButton);
-		this.showAnimations();
+		this.display();
 	}
 
 	/** Also after the window has changed, because then other sizes may fit. */
 	@Override
 	protected void repositionElements() {
 		super.repositionElements();
-		this.showSize();
+		this.display();
 	}
 
-	private void showSize() {
+	private void display() {
+		this.animationsButton.setMessage(Component.literal(this.animationsText()));
+		this.extraButtons.forEach((extra, button) -> button.setMessage(Component.literal(this.extraText(extra))));
+		this.toolButton.show(this.newTool == null ? this.knownTool : this.newTool);
 		this.sizeButton.active = MenuSize.SMALLER.fits() || MenuSize.BIGGER.fits();
-		this.sizeButton.setMessage(Component.literal("Size: " + MenuSize.chosen().label));
+		this.sizeButton.setMessage(Component.literal(this.sizeText()));
 		this.sizeButton.setTooltip(Tooltip.create(Component.literal(
 			"How big this menu is, compared with the GUI scale in your video settings. That one stays as it is."
 				+ (MenuSize.SMALLER.fits() ? "" : "\n\nThere is no smaller size.") + (MenuSize.BIGGER.fits() ? "" : "\n\nYour window has no room for a bigger one.")
 		)));
-	}
-
-	private void showAnimations() {
-		this.animationsButton.setMessage(Component.literal("Animations: " + (Glide.isOn() ? "On" : "Off")));
+		this.changed();
 	}
 
 	/** "Tool:", then the item and its name. */
@@ -133,7 +217,7 @@ final class CustomizeScreen extends LayoutScreen {
 		private ItemStack item = ItemStack.EMPTY;
 
 		private ToolButton() {
-			super(BUTTON_WIDTH, 20, Component.literal(LABEL));
+			super(LayoutScreen.BUTTON_WIDTH, 20, Component.literal(LABEL));
 			// Until it is known
 			this.active = false;
 		}

@@ -59,7 +59,10 @@ final class BuildRenderer extends PictureInPictureRenderer<BuildPicture> {
 		pose.rotate(Axis.ZP.rotationDegrees(180.0F));
 		pose.rotate(Axis.XP.rotationDegrees(-look.tilt()));
 		pose.rotate(Axis.YP.rotationDegrees(look.turn()));
-		BuildCompass.draw(look, pose, out);
+		if (look.hasCompass()) {
+			BuildCompass.draw(look, pose, out);
+		}
+
 		// Blocks are measured from the center, see Build
 		pose.translate(-size.getX() / 2.0F + (size.getX() - 1) / 2, -size.getY() / 2.0F, -size.getZ() / 2.0F + (size.getZ() - 1) / 2);
 		for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {

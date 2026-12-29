@@ -1,10 +1,13 @@
 package dev.apexbot.gui;
 
 import dev.apexbot.config.Gamerule;
+import dev.apexbot.config.Toggle;
 import dev.apexbot.network.GamerulePackets.RuleState;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -17,7 +20,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import org.jspecify.annotations.Nullable;
 
-/** One rule on the {@link GamerulesPage}: its name, and below it a toggle, or a {@link ScrollWheel} if it can also be automatic. A click changes it at once. */
+/** One rule in a {@link GameruleList}: its name, and below it a toggle, or a {@link ScrollWheel} if it can also be automatic. */
 final class RuleBox extends DrawnButton {
 	static final int WIDTH = 74;
 	static final int HEIGHT = 56;
@@ -33,16 +36,17 @@ final class RuleBox extends DrawnButton {
 	/** On the wheel. */
 	private static final List<Optional<Boolean>> VALUES = List.of(Optional.of(false), Optional.empty(), Optional.of(true));
 
-	final Gamerule rule;
+	final Toggle rule;
 	private final Consumer<Optional<Boolean>> changing;
 	private final List<FormattedCharSequence> name;
 	private final @Nullable ScrollWheel wheel;
 	/** 0 is on the left, off, and 1 on the right. */
 	private final Glide knob = new Glide();
 	private RuleState state;
+	private boolean isEdited;
 
-	/** @param changing tells the server */
-	RuleBox(final Gamerule rule, final RuleState state, final Consumer<Optional<Boolean>> changing) {
+	/** @param changing gets the new value after every click */
+	RuleBox(final Toggle rule, final RuleState state, final Consumer<Optional<Boolean>> changing) {
 		super(WIDTH, HEIGHT, Component.literal(rule.label()));
 		this.rule = rule;
 		this.changing = changing;
@@ -57,7 +61,18 @@ final class RuleBox extends DrawnButton {
 		this.setOverrideRenderHighlightedSprite(this::isLit);
 		this.state = state;
 		this.knob.jump(isOn(state) ? 1.0 : 0.0);
-		this.show(state);
+		this.show(state, false);
+	}
+
+	/** In words, such as "Doors OFF". */
+	static List<String> describe(final RuleEdits edits, final Function<String, ? extends Toggle> byId) {
+		List<String> all = new ArrayList<>();
+		if (edits.isReset()) {
+			all.add("Reset all");
+		}
+
+		edits.values().forEach((id, value) -> all.add(byId.apply(id).label() + " " + text(value)));
+		return all;
 	}
 
 	private static boolean isOn(final RuleState state) {
@@ -68,7 +83,9 @@ final class RuleBox extends DrawnButton {
 		return value.map(isOn -> isOn ? "ON" : "OFF").orElse("Auto");
 	}
 
-	void show(final RuleState now) {
+	/** @param isNotApplied whether the player has changed it, and the server does not know yet */
+	void show(final RuleState now, final boolean isNotApplied) {
+		this.isEdited = isNotApplied;
 		if (isOn(now) != isOn(this.state)) {
 			this.knob.go(isOn(now) ? 1.0 : 0.0);
 		}
@@ -83,10 +100,10 @@ final class RuleBox extends DrawnButton {
 
 	/** What it does, and where its value comes from. */
 	Component explain() {
-		String source = this.state.isOwn() ? ", set here" : this.state.origin().isEmpty() ? ", the default" : ", like " + this.state.origin();
-		MutableComponent lines = Component.literal("Now " + text(this.state.value()) + source + "\n\n");
+		String source = this.isEdited ? ", but not applied yet" : this.state.isOwn() ? ", set here" : this.state.origin().isEmpty() ? ", the default" : ", like " + this.state.origin();
+		MutableComponent lines = Component.literal((this.isEdited ? "" : "Now ") + text(this.state.value()) + source + "\n\n");
 		lines.append(Component.literal(this.rule.explanation() + "\nOff: " + this.rule.whenOff()).withStyle(ChatFormatting.GRAY));
-		lines.append("\n\nDefault: " + text(Optional.ofNullable(this.rule.defaultValue())) + "\nIn commands: " + this.rule.id());
+		lines.append("\n\nDefault: " + text(Optional.ofNullable(this.rule.defaultValue())) + (this.rule instanceof Gamerule ? "\nIn commands: " + this.rule.id() : ""));
 		if (!this.state.exceptions().isEmpty()) {
 			lines.append("\nSet separately, not changed here: " + String.join(", ", this.state.exceptions()));
 		}
@@ -95,8 +112,6 @@ final class RuleBox extends DrawnButton {
 	}
 
 	private void change(final Optional<Boolean> value) {
-		// At once, so that a second click goes on from there. The server's answer has the last word
-		this.show(new RuleState(this.state.rule(), value, true, "", this.state.exceptions()));
 		this.changing.accept(value);
 	}
 

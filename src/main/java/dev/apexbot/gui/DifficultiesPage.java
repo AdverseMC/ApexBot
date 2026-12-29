@@ -2,16 +2,21 @@ package dev.apexbot.gui;
 
 import dev.apexbot.network.DifficultyPackets.Ask;
 import dev.apexbot.network.DifficultyPackets.Chosen;
+import dev.apexbot.network.Whose;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import org.jspecify.annotations.Nullable;
 
-/** How well bots fight: all of them, those of a team, or a single one. What a difficulty means is on the {@link ConfigScreen}. */
+/** How well bots fight: all of them, those of a team, or a single one. What a difficulty means is on the {@link ConfigScreen}. The server only hears of a change once it is applied. */
 final class DifficultiesPage extends Page {
 	private static final int MAX_WIDTH = 268;
 	private static final int MARGIN = 15;
@@ -39,33 +44,54 @@ final class DifficultiesPage extends Page {
 	);
 	/** What the chosen one means, or why there is none. */
 	private final MultiLineTextWidget message = new MultiLineTextWidget(CommonComponents.EMPTY, Minecraft.getInstance().font).setCentered(true);
+	private final Button applyButton = Edits.applyButton(this);
+	/** The new difficulty for whom. */
+	private final Map<Whose, String> edits = new LinkedHashMap<>();
+	/** What the server says. Null until it has answered. */
+	private @Nullable Chosen known;
 	private ScreenRectangle area = ScreenRectangle.empty();
 
 	DifficultiesPage(final MainScreen screen) {
 		super("Difficulties");
 		this.wheel.setBoxSize(120, 24);
-		this.bar = new WhoseBar(screen, this::refresh, this::opened);
+		this.bar = new WhoseBar(screen, this::chosen, this::opened);
 		this.bar.addTo(this.layout, () -> {
 			this.layout.addChild(this.wheel);
 			this.layout.addChild(this.message);
+			this.layout.addChild(this.applyButton);
 		});
 		GuiParts.setVisible(this.wheel, false);
 	}
 
 	private void choose(final int level) {
-		// At once. The server's answer has the last word
-		this.tell(Component.literal(LEVELS.get(level).explanation));
-		this.ask(Optional.of(LEVELS.get(level).id));
+		if (this.known == null) {
+			return;
+		}
+
+		String id = LEVELS.get(level).id;
+		if (this.known.difficulty().filter(id::equals).isPresent()) {
+			this.edits.remove(this.bar.whose());
+		} else {
+			this.edits.put(this.bar.whose(), id);
+		}
+
+		this.display();
+	}
+
+	private void chosen() {
+		// Until the answer comes, it still shows the difficulty of somebody else
+		this.known = null;
+		this.refresh();
 	}
 
 	/** Asks the server, which calls {@link #show}. */
 	void refresh() {
 		this.bar.forgetQuestions();
-		this.ask(Optional.empty());
+		this.ask(this.bar.whose(), Optional.empty());
 	}
 
-	private void ask(final Optional<String> level) {
-		if (MainMenu.ask(new Ask(this.bar.whose(), level))) {
+	private void ask(final Whose whose, final Optional<String> level) {
+		if (MainMenu.ask(new Ask(whose, level))) {
 			this.bar.asked();
 		} else {
 			this.tell(SettingText.warning("Difficulties are kept on the server, and this one does not have the same version of ApexBot."));
@@ -74,17 +100,52 @@ final class DifficultiesPage extends Page {
 
 	void show(final Chosen chosen) {
 		if (this.bar.show(chosen.choices(), chosen.problem().isPresent())) {
-			GuiParts.setVisible(this.wheel, chosen.isAllowed());
-			int level = LEVELS.stream().map(Level::id).toList().indexOf(chosen.difficulty().orElse(""));
+			this.known = chosen;
+			// Some may be gone
+			this.edits.keySet().removeIf(whose -> !this.bar.has(whose));
+			this.display();
+		}
+	}
+
+	/** What the server says, unless it was changed since. */
+	private void display() {
+		if (this.known != null) {
+			String edited = this.edits.get(this.bar.whose());
+			String mixture = edited == null ? this.known.mixture() : "";
+			GuiParts.setVisible(this.wheel, this.known.isAllowed());
+			int level = LEVELS.stream().map(Level::id).toList().indexOf(edited == null ? this.known.difficulty().orElse("") : edited);
 			if (level == ScrollWheel.NONE) {
-				this.wheel.showNone(chosen.mixture().isEmpty() ? "Not chosen" : "Mixed");
+				this.wheel.showNone(mixture.isEmpty() ? "Not chosen" : "Mixed");
 			} else {
 				this.wheel.show(level);
 			}
 
-			String text = !chosen.mixture().isEmpty() ? "Now mixed: " + chosen.mixture() : level == ScrollWheel.NONE ? "This team has no difficulty yet. Bots that join keep their own." : LEVELS.get(level).explanation;
-			this.tell(chosen.problem().<Component>map(SettingText::warning).orElse(Component.literal(text)));
+			String text = !mixture.isEmpty() ? "Now mixed: " + mixture : level == ScrollWheel.NONE ? "This team has no difficulty yet. Bots that join keep their own." : LEVELS.get(level).explanation;
+			this.tell(this.known.problem().filter(problem -> edited == null).<Component>map(SettingText::warning).orElse(Component.literal(text)));
 		}
+
+		Edits.update(this.applyButton, this);
+	}
+
+	@Override
+	public List<String> edits() {
+		return this.edits.entrySet().stream().map(entry -> WhoseBar.name(entry.getKey()) + ": " + SettingText.name(entry.getValue())).toList();
+	}
+
+	@Override
+	public void applyEdits() {
+		this.edits.forEach((whose, level) -> this.ask(whose, Optional.of(level)));
+		this.edits.clear();
+		Edits.update(this.applyButton, this);
+		// Until the last answer comes, it is not known what a click would change. The ones above may be about others
+		this.known = null;
+		this.ask(this.bar.whose(), Optional.empty());
+	}
+
+	@Override
+	public void discardEdits() {
+		this.edits.clear();
+		this.display();
 	}
 
 	private void tell(final Component text) {
@@ -119,6 +180,7 @@ final class DifficultiesPage extends Page {
 		this.bar.place(middle - BAR_WIDTH / 2, top, BAR_WIDTH, newArea.bottom());
 		this.wheel.setPosition(middle - WHEEL_WIDTH / 2, top + BAR_HEIGHT);
 		this.placeMessage();
+		placeInFooter(this.applyButton, newArea, -MainScreen.DONE_WIDTH / 2 - GAP - BUTTON_WIDTH);
 	}
 
 	private void placeMessage() {

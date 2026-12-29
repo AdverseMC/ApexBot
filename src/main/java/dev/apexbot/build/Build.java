@@ -1,5 +1,6 @@
 package dev.apexbot.build;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -12,8 +13,10 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
@@ -28,6 +31,9 @@ import org.jspecify.annotations.Nullable;
  * @param blocks where each block is, measured from the {@link Selection#center() center} of the selection. Without air, and from the bottom up
  */
 public record Build(Vec3i size, Map<BlockPos, BlockState> blocks) {
+	/** Of an icon, in blocks. More could not be told apart. */
+	private static final int MAX_SMALL_SIZE = 40;
+
 	/**
 	 * What is in a selection, or null if that is more than {@link BuildLimits#MAX_BLOCKS}.
 	 *
@@ -100,6 +106,27 @@ public record Build(Vec3i size, Map<BlockPos, BlockState> blocks) {
 			}
 		});
 		return new Build(this.size, all);
+	}
+
+	/** For an icon: in big builds, each block stands for a cube of them. Without what is hidden inside. */
+	Build small() {
+		int step = Math.ceilDiv(Math.max(this.size.getX(), Math.max(this.size.getY(), this.size.getZ())), MAX_SMALL_SIZE);
+		Vec3i newSize = new Vec3i(Math.ceilDiv(this.size.getX(), step), Math.ceilDiv(this.size.getY(), step), Math.ceilDiv(this.size.getZ(), step));
+		BlockPos low = low(this.size);
+		BlockPos newLow = low(newSize);
+		Map<BlockPos, BlockState> small = new LinkedHashMap<>();
+		this.complete().blocks.forEach((pos, block) -> small.merge(
+			newLow.offset(Math.floorDiv(pos.getX() - low.getX(), step), Math.floorDiv(pos.getY(), step), Math.floorDiv(pos.getZ() - low.getZ(), step)), block,
+			// The highest one is seen best. Flowers and fences would look huge
+			(lower, higher) -> isFull(higher) || !isFull(lower) ? higher : lower
+		));
+		Map<BlockPos, BlockState> visible = new LinkedHashMap<>(small);
+		visible.keySet().removeIf(pos -> Arrays.stream(Direction.values()).allMatch(side -> small.getOrDefault(pos.relative(side), Blocks.AIR.defaultBlockState()).isSolidRender()));
+		return new Build(newSize, visible);
+	}
+
+	private static boolean isFull(final BlockState block) {
+		return block.getBlock() instanceof LiquidBlock || block.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
 	}
 
 	/** The id of what most of it is made of, as an item. */

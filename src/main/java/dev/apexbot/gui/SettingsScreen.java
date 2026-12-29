@@ -85,6 +85,7 @@ final class SettingsScreen extends LayoutScreen {
 		LinearLayout buttons = this.layout.addToContents(LinearLayout.vertical().spacing(4));
 		this.addButton(buttons, "Customize", "How this menu looks, what you see on your screen, and which item you select builds with", () -> this.minecraft.gui.setScreen(new CustomizeScreen(this)));
 		buttons.addChild(this.configButton);
+		this.addButton(buttons, "Apprentice config", "What the Apprentice is like, your opponent while you record a move", () -> this.minecraft.gui.setScreen(new ApprenticeScreen(this)));
 		this.layout.addToFooter(this.backButton(CommonComponents.GUI_DONE));
 	}
 
@@ -113,7 +114,7 @@ final class SettingsScreen extends LayoutScreen {
 
 		this.ask(
 			"The ApexBot settings cannot be read",
-			this.editor.problem() + "\n\nStart over with the defaults? If you save, the damaged file is kept as a copy next to the new one.",
+			this.editor.problem() + "\n\nStart over with the defaults? Once you apply something, the damaged file is kept as a copy next to the new one.",
 			CommonComponents.GUI_CONTINUE, action
 		);
 	}

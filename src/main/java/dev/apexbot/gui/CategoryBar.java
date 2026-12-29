@@ -29,7 +29,10 @@ final class CategoryBar {
 	private final Glide lineLeft = new Glide();
 	private final Glide lineWidth = new Glide();
 
-	/** @param pages from left to right, with as many on the left of the middle as on the right */
+	/**
+	 * @param pages from left to right, with as many on the left of the middle as on the right
+	 * @param opening gets the page somebody wants to see. Has to call {@link #show} if they may
+	 */
 	CategoryBar(final List<Page> pages, final Consumer<Page> opening) {
 		this.categories = pages.stream().map(Category::new).toList();
 		this.middle = pages.size() / 2;
@@ -38,7 +41,17 @@ final class CategoryBar {
 	}
 
 	void startWith(final Page page) {
-		this.open = this.categories.stream().filter(category -> category.page == page).findFirst().orElseThrow();
+		this.open = this.of(page);
+	}
+
+	private Category of(final Page page) {
+		return this.categories.stream().filter(category -> category.page == page).findFirst().orElseThrow();
+	}
+
+	void show(final Page page) {
+		this.open = this.of(page);
+		this.lineLeft.go(this.open.lineLeft());
+		this.lineWidth.go(this.open.textWidth());
 	}
 
 	List<Category> categories() {
@@ -77,9 +90,6 @@ final class CategoryBar {
 
 	private void open(final Category category) {
 		if (category != this.open) {
-			this.open = category;
-			this.lineLeft.go(category.lineLeft());
-			this.lineWidth.go(category.textWidth());
 			this.opening.accept(category.page);
 		}
 	}

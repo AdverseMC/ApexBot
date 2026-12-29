@@ -7,6 +7,8 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockModelRenderState;
@@ -22,6 +24,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.ColorResolver;
+import net.minecraft.util.Util;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RenderShape;
@@ -47,8 +50,29 @@ final class BuildModel implements BlockAndTintGetter {
 	/** Chests, banners and others that Minecraft draws in their own way. */
 	private final Map<BlockPos, BlockModelRenderState> special = new LinkedHashMap<>();
 
-	/** This can run beside the game. */
-	BuildModel(final Build build, final int layers, final Biome biome, final Minecraft minecraft) {
+	/** Beside the game, as far as possible. */
+	static CompletableFuture<BuildModel> make(final Build build, final int layers, final Biome biome) {
+		return CompletableFuture.supplyAsync(() -> Set.copyOf(build.blocks().values()), Util.backgroundExecutor())
+			.thenApplyAsync(BuildModel::special, Minecraft.getInstance())
+			.thenApplyAsync(models -> new BuildModel(build, layers, biome, models), Util.backgroundExecutor());
+	}
+
+	/** Those of these blocks that Minecraft draws in their own way. It would fail if two threads ask for them at once. */
+	private static Map<BlockState, BlockModelRenderState> special(final Set<BlockState> blocks) {
+		BlockModelResolver models = new BlockModelResolver(Minecraft.getInstance().getModelManager());
+		Map<BlockState, BlockModelRenderState> result = new HashMap<>();
+		for (BlockState block : blocks) {
+			BlockModelRenderState model = new BlockModelRenderState();
+			models.update(model, block, BlockDisplayContext.create());
+			if (model.specialRenderer != null) {
+				result.put(block, model);
+			}
+		}
+
+		return result;
+	}
+
+	private BuildModel(final Build build, final int layers, final Biome biome, final Map<BlockState, BlockModelRenderState> specialModels) {
 		this.build = build;
 		this.layers = layers;
 		this.biome = biome;
@@ -56,14 +80,13 @@ final class BuildModel implements BlockAndTintGetter {
 			this.faces.put(layer, new BlockFaces());
 		}
 
+		Minecraft minecraft = Minecraft.getInstance();
 		BlockStateModelSet models = minecraft.getModelManager().getBlockStateModelSet();
 		ModelBlockRenderer blocks = new ModelBlockRenderer(true, true, minecraft.getBlockColors());
 		FluidRenderer fluids = new FluidRenderer(minecraft.getModelManager().getFluidStateModelSet());
 		boolean hasClearLeaves = minecraft.options.cutoutLeaves().get();
 		BlockQuadOutput asUsual = (x, y, z, face, look) -> this.put(face.materialInfo().layer(), x, y, z, face, look);
 		BlockQuadOutput opaque = (x, y, z, face, look) -> this.put(ChunkSectionLayer.SOLID, x, y, z, face, look);
-		BlockModelResolver specialModels = new BlockModelResolver(minecraft.getModelManager());
-		Map<BlockState, BlockModelRenderState> known = new HashMap<>();
 		build.blocks().forEach((pos, state) -> {
 			if (this.isLeftOut(pos) || this.isTooMuch() || this.isBuried(pos)) {
 				return;
@@ -75,12 +98,8 @@ final class BuildModel implements BlockAndTintGetter {
 				this.faces.values().forEach(layer -> layer.moveTo(0, 0, 0));
 			}
 
-			BlockModelRenderState model = known.computeIfAbsent(state, kind -> {
-				BlockModelRenderState result = new BlockModelRenderState();
-				specialModels.update(result, kind, BlockDisplayContext.create());
-				return result;
-			});
-			if (model.specialRenderer != null) {
+			BlockModelRenderState model = specialModels.get(state);
+			if (model != null) {
 				this.special.put(pos, model);
 			} else if (state.getRenderShape() == RenderShape.MODEL) {
 				blocks.tesselateBlock(

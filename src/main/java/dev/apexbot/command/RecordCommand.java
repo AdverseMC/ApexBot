@@ -15,6 +15,8 @@ import dev.apexbot.ApexBots;
 import dev.apexbot.api.BotBody;
 import dev.apexbot.api.BotSpawnException;
 import dev.apexbot.api.BotSpawnRequest;
+import dev.apexbot.config.ApprenticeRule;
+import dev.apexbot.config.ApprenticeRules;
 import dev.apexbot.network.MovePackets;
 import dev.apexbot.teach.Act;
 import dev.apexbot.teach.Recorder;
@@ -82,8 +84,7 @@ public final class RecordCommand {
 	}
 
 	/**
-	 * Where the person looks. Hits push it as they would push anyone, but do nothing else to it. Explosions do not even push it, or wind charges and
-	 * Wind Burst would throw it out of reach. No armor for that, which would hide its skin.
+	 * Where the person looks. Nothing hurts it. The rest is up to the {@link ApprenticeRules}. No armor against knockback, which would hide its skin.
 	 */
 	private static ServerPlayer spawnApprentice(final CommandSourceStack source, final ServerPlayer person) throws CommandSyntaxException {
 		ApexBots mod = ApexBots.of(source.getServer());
@@ -101,11 +102,18 @@ public final class RecordCommand {
 			BotBody apprentice = mod.bodies().spawn(request.withSkin(Optional.of(ApprenticeSkin.SKIN)));
 			mod.manager().spawned(apprentice, false);
 			apprentice.player().addEffect(new MobEffectInstance(MobEffects.RESISTANCE, MobEffectInstance.INFINITE_DURATION, 255, false, false));
-			apprentice.player().getAttribute(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+			useRules(apprentice.player(), mod.apprentice());
 			return apprentice.player();
 		} catch (BotSpawnException e) {
 			throw error(e.getMessage());
 		}
+	}
+
+	private static void useRules(final ServerPlayer apprentice, final ApprenticeRules rules) {
+		apprentice.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(rules.isOn(ApprenticeRule.KNOCKBACK_RESISTANCE) ? 1.0 : 0.0);
+		apprentice.getAttribute(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(rules.isOn(ApprenticeRule.EXPLOSION_RESISTANCE) ? 1.0 : 0.0);
+		apprentice.setNoGravity(rules.isOn(ApprenticeRule.NO_GRAVITY));
+		apprentice.setGlowingTag(rules.isOn(ApprenticeRule.GLOWING));
 	}
 
 	private static void dismiss(final Recorder recorder) {

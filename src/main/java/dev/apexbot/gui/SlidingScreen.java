@@ -9,7 +9,8 @@ import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A screen of the menu. The first one slides in from below, and from one to another they slide sideways.
+ * A screen of the menu. What is opened slides in from below, and what was there before makes room at the top. The way back is the other way round.
+ * Only the categories of the {@link MainScreen} slide sideways.
  * Only the picture moves: everything can be clicked at once, where it will be.
  */
 abstract class SlidingScreen extends DrawnScreen {
@@ -126,12 +127,12 @@ abstract class SlidingScreen extends DrawnScreen {
 		}
 
 		graphics.pose().pushMatrix();
-		graphics.pose().translate(this.previous == null ? 0.0F : (float)(now * this.width), this.previous == null ? (float)(now * this.height) : 0.0F);
+		graphics.pose().translate(0.0F, (float)(now * this.height));
 		this.drawContents(graphics, widgets, drawing);
 		graphics.pose().popMatrix();
 		if (this.previous != null) {
 			graphics.pose().pushMatrix();
-			graphics.pose().translate((float)((now - Math.signum(now)) * this.width), 0.0F);
+			graphics.pose().translate(0.0F, (float)((now - Math.signum(now)) * this.height));
 			this.previous.drawAgain(graphics);
 			graphics.pose().popMatrix();
 		}

@@ -77,6 +77,9 @@ public interface BotControls {
 	/** Starts or stops flying, as a player does by pressing jump twice. @return false if the bot is not allowed to, as in survival mode */
 	boolean fly(boolean flying);
 
+	/** Whether others can push the bot around by walking into it. They can at first. */
+	void setPushable(boolean pushable);
+
 	/** Puts a copy into the selected slot, as a player does in the inventory of creative mode. @return false in other modes */
 	boolean takeFromCreative(ItemStack item);
 

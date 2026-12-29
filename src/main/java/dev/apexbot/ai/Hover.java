@@ -3,15 +3,15 @@ package dev.apexbot.ai;
 import dev.apexbot.ai.nav.AirPath;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** Flying as in creative mode: to a place, around whatever is in the way, and staying there. */
+/** Flying as in creative mode: to a place, around whatever is in the way, and staying there. Into closed rooms, the bot goes through the wall as a spectator. */
 final class Hover {
 	/** Feet this far above the bottom of a cell. Touching the ground would end the flight. */
 	static final double HEIGHT = 0.15;
@@ -25,14 +25,10 @@ final class Hover {
 	/** Closer than this to a corner of the way, head for the next one. */
 	private static final double REACHED = 0.4;
 	private static final double SPOTS = 0.5;
-	/** A block in the way that was not there when the way was planned may have an easy way around it. */
-	private static final int FRESH_TICKS = 10;
 
 	private final ApexBot bot;
 	private @Nullable Vec3 goal;
 	private Deque<BlockPos> path = new ArrayDeque<>();
-	private long plannedAt;
-	private @Nullable BlockPos obstacle;
 
 	Hover(final ApexBot bot) {
 		this.bot = bot;
@@ -43,33 +39,48 @@ final class Hover {
 		return Vec3.atBottomCenterOf(cell).add(0.0, HEIGHT, 0.0);
 	}
 
-	/** The block to break before it goes on, or null. */
-	@Nullable BlockPos obstacle() {
-		return this.obstacle;
+	/** Whether it goes through walls right now. It cannot click then. */
+	boolean isSpectator() {
+		return this.bot.player().isSpectator();
+	}
+
+	/** Back to creative mode, wherever it is. */
+	void endSpectating() {
+		if (this.isSpectator()) {
+			this.bot.body().player().setGameMode(GameType.CREATIVE);
+		}
 	}
 
 	/**
 	 * Flies on towards a cell.
 	 *
-	 * @param canBreak which blocks it may break if there is no other way. See {@link #obstacle}
-	 * @return false if there is no way
+	 * @return false if there is no room for the bot
 	 */
-	boolean flyTo(final BlockPos cell, final Predicate<BlockPos> canBreak) {
-		this.obstacle = null;
+	boolean flyTo(final BlockPos cell) {
+		if (!AirPath.isFree(this.bot.terrain(), cell)) {
+			this.goal = null;
+			return false;
+		}
+
 		Vec3 pos = this.bot.position();
 		Vec3 target = in(cell);
-		if (!target.equals(this.goal)) {
+		if (this.isSpectator()) {
+			// Straight there
+			this.path.clear();
 			this.goal = target;
-			this.plannedAt = this.bot.now();
+			if (pos.distanceTo(target) < REACHED && this.isClear(pos, pos)) {
+				this.endSpectating();
+			}
+		} else if (!target.equals(this.goal)) {
+			this.goal = target;
 			this.path.clear();
 			if (!this.isClear(pos, target)) {
-				Deque<BlockPos> found = AirPath.find(this.bot.terrain(), this.bot.player().blockPosition(), cell, canBreak);
-				if (found == null) {
-					this.goal = null;
-					return false;
+				Deque<BlockPos> found = AirPath.find(this.bot.terrain(), this.bot.player().blockPosition(), cell);
+				if (found != null && found.stream().allMatch(step -> AirPath.isFree(this.bot.terrain(), step))) {
+					this.path = found;
+				} else {
+					this.bot.body().player().setGameMode(GameType.SPECTATOR);
 				}
-
-				this.path = found;
 			}
 		}
 
@@ -85,13 +96,9 @@ final class Hover {
 			}
 		}
 
-		this.obstacle = this.path.isEmpty() ? null : AirPath.obstacle(this.bot.terrain(), this.path.peekFirst());
-		if (this.obstacle != null) {
-			if (this.bot.now() - this.plannedAt > FRESH_TICKS) {
-				this.obstacle = null;
-				this.reset();
-			}
-
+		if (!this.path.isEmpty() && !AirPath.isFree(this.bot.terrain(), this.path.peekFirst())) {
+			// Somebody has built something there
+			this.reset();
 			this.steer(in(this.bot.player().blockPosition()));
 			return true;
 		}
@@ -113,7 +120,7 @@ final class Hover {
 	/** Whether nothing solid is on the straight line. */
 	private boolean isClear(final Vec3 from, final Vec3 to) {
 		AABB box = this.bot.player().getBoundingBox().move(this.bot.position().scale(-1.0)).deflate(0.02);
-		int spots = Mth.ceil(from.distanceTo(to) / SPOTS);
+		int spots = Math.max(1, Mth.ceil(from.distanceTo(to) / SPOTS));
 		for (int i = 1; i <= spots; i++) {
 			if (!this.bot.player().level().noBlockCollision(null, box.move(from.lerp(to, (double)i / spots)))) {
 				return false;

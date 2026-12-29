@@ -64,6 +64,20 @@ final class WhoseBar {
 		return this.whose;
 	}
 
+	/** Whether they can still be chosen. */
+	boolean has(final Whose somebody) {
+		return this.choices.containsValue(somebody);
+	}
+
+	/** Such as "Team reds". */
+	static String name(final Whose somebody) {
+		return switch (somebody.kind()) {
+			case ALL -> ALL_BOTS;
+			case TEAM -> "Team " + somebody.name();
+			case BOT -> "Bot " + somebody.name();
+		};
+	}
+
 	/**
 	 * Takes over what the server says, unless there is a newer answer on its way. Otherwise a value that is changed quickly would jump back.
 	 *
@@ -78,12 +92,16 @@ final class WhoseBar {
 
 		this.whose = now.chosen();
 		this.choices = new LinkedHashMap<>();
-		this.choices.put(ALL_BOTS, Whose.ALL);
-		now.teams().forEach(name -> this.choices.put("Team " + name, new Whose(Kind.TEAM, name)));
-		now.bots().forEach(name -> this.choices.put("Bot " + name, new Whose(Kind.BOT, name)));
+		this.add(Whose.ALL);
+		now.teams().forEach(name -> this.add(new Whose(Kind.TEAM, name)));
+		now.bots().forEach(name -> this.add(new Whose(Kind.BOT, name)));
 		String chosen = this.choices.entrySet().stream().filter(choice -> choice.getValue().equals(this.whose)).map(Map.Entry::getKey).findFirst().orElse(ALL_BOTS);
 		this.dropdown.setOptions(List.copyOf(this.choices.keySet()), chosen);
 		return true;
+	}
+
+	private void add(final Whose somebody) {
+		this.choices.put(name(somebody), somebody);
 	}
 
 	/** @param bottom how far down the choices may go */

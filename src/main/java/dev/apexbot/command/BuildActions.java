@@ -27,7 +27,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -38,7 +37,6 @@ import net.minecraft.world.phys.Vec3;
 
 /** What can be done with a saved build, for {@link BuildCommand} and for the menu. */
 final class BuildActions {
-	private static final double ANY_FALL = 1024.0;
 	private static final Component FINISHED = Component.literal("Finished building");
 
 	private BuildActions() {
@@ -156,10 +154,14 @@ final class BuildActions {
 		return new Done(1, "Renamed build " + name(name) + " to " + name(newName));
 	}
 
+	/** @param item empty to have the build itself as its icon */
 	static Done setIcon(final CommandSourceStack source, final String name, final String item) throws CommandSyntaxException {
 		checkExists(source, name);
-		KitCommand.checkItem(item);
-		return new Done(1, "Changed the icon of build " + name(name) + (builds(source).setIcon(name, item) ? "" : Paint.warning(KitCommand.NOT_SAVED)));
+		if (!item.isEmpty()) {
+			KitCommand.checkItem(item);
+		}
+
+		return new Done(1, "Changed the icon of build " + name(name) + (builds(source).setIcon(name, item.isEmpty() ? null : item) ? "" : Paint.warning(KitCommand.NOT_SAVED)));
 	}
 
 	/** The item to select with, for everyone. */
@@ -248,8 +250,6 @@ final class BuildActions {
 				bot.body().player().setGameMode(mode);
 				if (!mode.isCreative()) {
 					Supplies.giveShare(bot.body().player().getInventory(), materials, count);
-					// They jump off what they have built
-					bot.body().player().getAttribute(Attributes.SAFE_FALL_DISTANCE).setBaseValue(ANY_FALL);
 				}
 
 				bot.orders().build(site, outcome -> show(source, name(bot.label()) + " " + outcome));

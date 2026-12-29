@@ -2,19 +2,26 @@ package dev.apexbot.build;
 
 import dev.apexbot.build.BlockWork.Kind;
 import dev.apexbot.build.BlockWork.Step;
+import it.unimi.dsi.fastutil.longs.Long2IntMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IntSummaryStatistics;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -43,7 +50,7 @@ import org.jspecify.annotations.Nullable;
  * blocks as the others have. When one has finished its part, what is left is divided again. Whoever has to wait in its own part helps anywhere else. Everyone
  * asks for their next block with {@link #claim}, and gets one as long as there is any that can be placed right now, unless somebody else is much closer.
  *
- * <p>First everything goes that is in the way, also where the build has air. It is looked for again at the end.
+ * <p>First almost everything goes that is in the way, also where the build has air. It is looked for again at the end.
  *
  * <p>Each part goes from the bottom to the top, because then the bots always have open space above. What needs a block above it, such as a hanging
  * lantern, waits until that is there. Doors come after everything else, because bots do not open them. If there are pistons, whatever gives power comes last, or they would push the unfinished build around.
@@ -57,14 +64,22 @@ public final class BuildSite {
 	/** After a block did not work, it has to wait this long, and longer each time. */
 	private static final int RETRY_TICKS = 10;
 	private static final int TRIES = 4;
+	/** The same if there is no way to it. Others may be about to open one. Not as long as {@link #NOBODY_BUSY}. */
+	private static final int NO_WAY_TICKS = 50;
 	/** Without any progress for this long, everyone lets go of what they are doing and starts again with what is missing. */
 	private static final int GIVE_UP = 15 * 20;
+	/** The same if nobody has had anything to do for this long. */
+	private static final int NOBODY_BUSY = 3 * 20;
 	/** How often to try again what is missing after everything was done. */
 	private static final int REPAIRS = 2;
 	/** Pistons and sand need a moment before one can see whether everything is right. */
 	private static final int SETTLE_TICKS = 10;
 	/** How many layers may be ahead of the lowest one nearby. More could leave a hole that nobody gets into. */
 	private static final int AHEAD = 3;
+	/** After this long, a block that somebody is still trying to do no longer holds up those above it. */
+	private static final int HOLD_UP_TICKS = 100;
+	/** The same if several bots have tried for so long, one after the other. */
+	private static final int HARD_TICKS = 300;
 	/** What is nearby: the same square of the ground, this many bits wide, and those around it. */
 	private static final int NEARBY_BITS = 3;
 	/** Looking at every block takes a while, so in big builds it happens less often: one tick later for this many blocks. */
@@ -72,12 +87,27 @@ public final class BuildSite {
 	private static final int MOST_SCAN_TICKS = 20;
 	/** How often to look for parts that hang in the air. */
 	private static final int SCANS_PER_HELP = 5;
+	/** So far away, what others build may still help. */
+	private static final int HELPED_AROUND = 16;
 	/** How far apart helper blocks for the same part are. */
 	private static final int HELP_EVERY = 8;
 	/** So long, whoever has placed a block has the next one next to it for itself. Others would first have to come. */
 	private static final int KEEP_TICKS = 10;
 	/** After this many bots have found no way to a block, the others need not try. */
 	private static final int ENOUGH_TRIED = 4;
+	/** A hole that somebody has dug to get through stays open this long, because others may need it, too. */
+	private static final int HOLE_TICKS = 200;
+	/** So often, the same block may be broken for that. Otherwise some could go on forever. */
+	private static final int MOST_DUG = 3;
+	/** Scaffolding stays for this long after the last block was taken away, if somebody up there may need it to get down. */
+	private static final int WAY_DOWN_TICKS = 200;
+	/** How far away such a column may be, and how far they can fall without it. */
+	private static final int WAY_DOWN_AROUND = 16;
+	private static final int SAFE_DROP = 3;
+	/** How long it takes at most until a column of scaffolding has come down. */
+	private static final int COMING_DOWN_TICKS = 60;
+	/** From the top of some scaffolding, one gets to what is at most so far above it. */
+	private static final int WAY_UP_REACH = 5;
 	/** The shortest time between dividing the work and doing it again. */
 	private static final int DIVIDE_TICKS = 10;
 	/** How many of the nearest blocks to check for one that needs no walking. */
@@ -96,9 +126,14 @@ public final class BuildSite {
 	private static final int COLUMN_RANGE = 10_000;
 	/** Below the block first, then beside it. */
 	private static final Direction[] HELP_FROM = {Direction.DOWN, Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
+	private static final Direction[] HELP_BELOW = {Direction.DOWN};
 	private static final Direction[] UNCOVER_FROM = {Direction.UP, Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.DOWN};
-	/** How many bots may look for a place to stand in one tick. It takes a while. */
-	private static final int PLANS_PER_TICK = 8;
+	/** About so long, bots may look for a place to stand in one tick, on average. The others have to wait for the next one. */
+	private static final long PLANNING_NANOS = 10_000_000L;
+	/** The average is over about so many. */
+	private static final double PLANS_COUNTED = 50.0;
+	/** Some take much longer than others. So more bots may try than there is time for on average. */
+	private static final int SPARE_PLANNERS = 4;
 	/** Counted as this much further away for each bot that is busy nearby, so that they spread out. */
 	private static final double CROWD = 9.0;
 
@@ -114,13 +149,23 @@ public final class BuildSite {
 		private boolean waits;
 		/** It was walled in, so a block next to it was taken away again. */
 		private boolean isUncovered;
+		/** For sorting: how far it is from the bot that is asking. */
+		private double distance;
 		/** Null until somebody asks. */
 		private @Nullable Boolean hasFreeSide;
 		/** Who has found no place to do it from. Somebody else may, such as from the other side of a wall. */
 		private final Set<UUID> outOfReachFor = new HashSet<>();
+		/** Who is locked in, and leaves it to somebody who is not. */
+		private final Set<UUID> leftBy = new HashSet<>();
 		private final Set<Direction> helpTried = EnumSet.noneOf(Direction.class);
+		/** The block that was asked for so that scaffolding can stand nearby, or null. */
+		private @Nullable BlockPos footing;
 		private @Nullable UUID claimant;
 		private long claimedUntil;
+		/** When its claimant began. */
+		private long claimedAt;
+		/** When somebody first claimed it, or -1. */
+		private long triedAt = -1L;
 		/** Who has just placed the block it was waiting for. */
 		private @Nullable UUID keptFor;
 		private long keptUntil;
@@ -155,6 +200,10 @@ public final class BuildSite {
 		private @Nullable Cell next;
 		/** Where it goes, or is, to do that. */
 		private @Nullable BlockPos spot;
+		/** Whether it has nothing to do and there is no way out for it. */
+		private boolean isLockedIn;
+		/** The columns that it builds, at height 0. */
+		private final List<BlockPos> part = new ArrayList<>();
 	}
 
 	private enum Stage {
@@ -183,10 +232,12 @@ public final class BuildSite {
 	/** What is still to be done, by height. */
 	private final TreeMap<Integer, Set<Cell>> open = new TreeMap<>();
 	private final Map<BlockPos, Cell> openAt = new HashMap<>();
-	/** Those of them that can be done right now, as of the last look. */
-	private final Set<Cell> ready = new LinkedHashSet<>();
-	/** The height of the lowest block that is still missing in each square of the ground, without those that wait or can always be reached from one side. */
-	private final Map<Long, Integer> lowest = new HashMap<>();
+	/** Those of them that can be done right now, as of the last look, by column. */
+	private final Map<BlockPos, Set<Cell>> ready = new LinkedHashMap<>();
+	/** How high one can build in each square of the ground, as of the last look: not far above the lowest block that is still missing nearby. */
+	private final Long2IntOpenHashMap limits = new Long2IntOpenHashMap();
+	/** How many blocks are still to be done in each column, at height 0. */
+	private final Map<BlockPos, Integer> columns = new HashMap<>();
 	/** Who has anything left to build in its own part. */
 	private final Set<UUID> withWork = new HashSet<>();
 	/** Only power sources are left, and what waits for them. */
@@ -197,12 +248,20 @@ public final class BuildSite {
 	private final Set<BlockPos> helpers = new HashSet<>();
 	/** Those of them that are scaffolding. */
 	private final Set<BlockPos> scaffolding = new HashSet<>();
+	/** Those of them that scaffolding stands on, because it cannot stand on slabs, stairs or leaves. They stay as long as the scaffolding. */
+	private final Set<BlockPos> footings = new HashSet<>();
+	/** Until when nobody should step on the scaffolding in a column, at height 0, because someone has just broken it. */
+	private final Map<BlockPos, Long> comingDown = new HashMap<>();
 	/** Everywhere that a bot has tried to put scaffolding. */
 	private final Set<BlockPos> scaffoldingTried = new HashSet<>();
 	private final Map<UUID, Worker> workers = new HashMap<>();
 	/** Who builds what is in each column, at height 0. More than one if there are more bots than columns. */
 	private final Map<BlockPos, Set<UUID>> parts = new HashMap<>();
 	private boolean isDivided;
+	/** Who is digging a way out right now, and where. */
+	private final Map<UUID, BlockPos> diggers = new HashMap<>();
+	/** How often each block was broken for that. */
+	private final Map<BlockPos, Integer> dug = new HashMap<>();
 	private long dividedAt = Long.MIN_VALUE / 2L;
 	private final boolean hasPistons;
 	/** For when everything else is built, and nobody has to go in or out any more. */
@@ -217,7 +276,16 @@ public final class BuildSite {
 	private int repairs;
 	private long tickedAt = -1L;
 	private long progressAt;
-	private int plansLeft;
+	/** When somebody last had a block to do. */
+	private long busyAt;
+	/** How long it takes a bot to look for a place to stand, on average. */
+	private double nanosPerPlan;
+	/** Who wants to look for one, and when they last said so. Whoever has waited longest comes first. */
+	private final Map<UUID, Long> waiting = new LinkedHashMap<>();
+	/** Who may do it in this tick, as long as there is time. */
+	private final Set<UUID> planners = new HashSet<>();
+	private boolean isAnyoneWaiting;
+	private long plannedNanos;
 
 	/**
 	 * @param build turned already
@@ -237,6 +305,7 @@ public final class BuildSite {
 		this.center = center;
 		this.report = report;
 		this.progressAt = now;
+		this.limits.defaultReturnValue(Integer.MAX_VALUE);
 		this.hasPistons = build.blocks().values().stream().anyMatch(block -> block.getBlock() instanceof PistonBaseBlock);
 		AABB box = null;
 		for (Map.Entry<BlockPos, BlockState> block : build.blocks().entrySet()) {
@@ -366,6 +435,7 @@ public final class BuildSite {
 		cell.order = this.order(cell);
 		this.open.computeIfAbsent(cell.order, key -> new LinkedHashSet<>()).add(cell);
 		this.openAt.put(cell.pos, cell);
+		this.columns.merge(columnOf(cell.pos), 1, Integer::sum);
 		// Look at it soon
 		this.scanAt = Math.min(this.scanAt, this.tickedAt + 1L);
 	}
@@ -377,7 +447,10 @@ public final class BuildSite {
 	 */
 	private int order(final Cell cell) {
 		if (cell.wanted.isAir()) {
-			if (!this.scaffolding.contains(cell.pos)) {
+			if (this.footings.contains(cell.pos)) {
+				// Together with the column on it
+				return CLEARED_LAST - COLUMN_RANGE * (cell.pos.getY() + 1) + COLUMN_RANGE / 2;
+			} else if (!this.scaffolding.contains(cell.pos)) {
 				return -cell.pos.getY();
 			}
 
@@ -399,19 +472,29 @@ public final class BuildSite {
 		return (this.hasPistons && BlockWork.isPowerSource(cell.wanted) ? POWER_LAST : 0) + 3 * cell.pos.getY() + (wet ? 2 : loose ? 1 : 0);
 	}
 
-	/** When clearing up, what is in a later group has to wait for all of the earlier ones. */
-	private static int group(final int order) {
-		return order < CLEARED_LAST / 2 ? 0 : Math.floorDiv(order, COLUMN_RANGE);
+	/** The height at which a column of scaffolding begins, from the order of one of its blocks. */
+	private static int beginOf(final int order) {
+		return CLEARED_LAST / COLUMN_RANGE - Math.floorDiv(order, COLUMN_RANGE);
 	}
 
 	private void remove(final Cell cell) {
 		Set<Cell> layer = this.open.get(cell.order);
 		if (layer != null && layer.remove(cell)) {
 			this.openAt.remove(cell.pos);
-			this.ready.remove(cell);
+			this.columns.computeIfPresent(columnOf(cell.pos), (column, count) -> count > 1 ? count - 1 : null);
+			this.setReady(cell, false);
 			if (layer.isEmpty()) {
 				this.open.remove(cell.order);
 			}
+		}
+	}
+
+	private void setReady(final Cell cell, final boolean isReady) {
+		BlockPos column = columnOf(cell.pos);
+		if (isReady) {
+			this.ready.computeIfAbsent(column, key -> new LinkedHashSet<>()).add(cell);
+		} else if (this.ready.containsKey(column)) {
+			this.ready.get(column).remove(cell);
 		}
 	}
 
@@ -426,15 +509,31 @@ public final class BuildSite {
 		// While everyone was fighting, nothing could go on
 		this.progressAt = this.tickedAt < 0L ? now : this.progressAt + now - this.tickedAt - 1L;
 		this.tickedAt = now;
-		this.plansLeft = PLANS_PER_TICK;
-		if (now - this.progressAt > GIVE_UP) {
+		this.waiting.values().removeIf(askedAt -> askedAt < now - 1L);
+		// What took longer than that is made up for in the next ticks
+		this.plannedNanos = Math.max(0L, this.plannedNanos - PLANNING_NANOS);
+		this.isAnyoneWaiting = !this.waiting.isEmpty();
+		this.planners.clear();
+		this.waiting.keySet().stream().limit(SPARE_PLANNERS + (long)(SPARE_PLANNERS * PLANNING_NANOS / Math.max(1.0, this.nanosPerPlan))).forEach(this.planners::add);
+		if (now - this.progressAt > GIVE_UP || !this.workers.isEmpty() && now - Math.max(this.busyAt, this.progressAt) > NOBODY_BUSY) {
 			this.open.clear();
 			this.openAt.clear();
+			this.columns.clear();
 			this.ready.clear();
 		}
 
-		if (this.stage == Stage.BUILDING && now >= this.scanAt) {
-			this.scan(now);
+		if (now >= this.scanAt) {
+			if (this.stage == Stage.BUILDING) {
+				this.scan(now);
+			} else if (this.stage == Stage.CLEARING_UP) {
+				this.scanForClearing(now);
+			}
+		}
+
+		if (this.stage == Stage.MAKING_ROOM && this.openAt.size() < this.workers.size()) {
+			// Not enough for everyone. The rest of it goes while the others begin to build
+			this.stage = Stage.BUILDING;
+			this.undone().forEach(this::add);
 		}
 
 		if (this.open.isEmpty() && now - this.progressAt >= SETTLE_TICKS) {
@@ -446,6 +545,12 @@ public final class BuildSite {
 	private void makeRoom(final Collection<BlockPos> blocks) {
 		this.stage = Stage.MAKING_ROOM;
 		blocks.forEach(pos -> this.add(new Cell(pos, Blocks.AIR.defaultBlockState(), false)));
+	}
+
+	/** Has everything taken away that was only there for a while. */
+	private void clearUp() {
+		this.stage = Stage.CLEARING_UP;
+		this.helpers.forEach(pos -> this.add(new Cell(pos, Blocks.AIR.defaultBlockState(), true)));
 	}
 
 	/** Everything in the box of the build that has to go. */
@@ -499,8 +604,7 @@ public final class BuildSite {
 			this.scaffolding.add(pos);
 		});
 		if (this.stage == Stage.BUILDING && !this.helpers.isEmpty()) {
-			this.stage = Stage.CLEARING_UP;
-			this.helpers.forEach(pos -> this.add(new Cell(pos, Blocks.AIR.defaultBlockState(), true)));
+			this.clearUp();
 			return;
 		}
 
@@ -508,12 +612,15 @@ public final class BuildSite {
 		List<Cell> undone = this.undone();
 		List<BlockPos> inTheWay = this.stillInTheWay();
 		if (!(undone.isEmpty() && inTheWay.isEmpty() && this.helpers.isEmpty()) && this.repairs++ < REPAIRS) {
-			if (inTheWay.isEmpty()) {
-				this.stage = Stage.BUILDING;
-				undone.forEach(this::add);
-			} else {
+			if (!inTheWay.isEmpty()) {
 				// What is undone comes after that
 				this.makeRoom(inTheWay);
+			} else if (undone.isEmpty()) {
+				// Only helper blocks are left that nobody could get to
+				this.clearUp();
+			} else {
+				this.stage = Stage.BUILDING;
+				undone.forEach(this::add);
 			}
 
 			return;
@@ -543,11 +650,34 @@ public final class BuildSite {
 		this.putInDirectly = undone.size() + inTheWay.size();
 		// What holds others up comes first, and nothing may react before all of it is there
 		undone.stream().sorted(Comparator.comparingInt(this::order)).forEach(cell -> BlockWork.put(this.level, cell.pos, cell.wanted));
-		undone.forEach(cell -> BlockWork.wake(this.level, cell.pos));
+		if (this.hasPistons) {
+			this.restore();
+		} else {
+			undone.forEach(cell -> BlockWork.wake(this.level, cell.pos));
+		}
+
 		this.finish();
 		this.stage = Stage.OVER;
 		this.whenOver.forEach(Runnable::run);
 		this.report.accept(this.outcome(undone, inTheWay.size()));
+	}
+
+	/** Pistons may have moved something while others were still building. Everything goes back to where it was saved, and nothing notices, or they would move again. */
+	private void restore() {
+		// The heads of pistons come last, because they would take what they belong to with them
+		this.wanted.entrySet().stream().sorted(Comparator.comparing(block -> !(this.level.getBlockState(block.getKey()).getBlock() instanceof PistonBaseBlock)))
+			.forEach(block -> BlockWork.restore(this.level, block.getKey(), block.getValue()));
+		Selection box = this.build.at(this.level, this.center);
+		Map<BlockPos, BlockState> all = this.build.complete().blocks();
+		for (BlockPos pos : BlockPos.betweenClosed(box.low(), box.high())) {
+			BlockState now = this.level.getBlockState(pos);
+			BlockState head = all.get(pos.subtract(this.center));
+			if (head != null && head.is(Blocks.PISTON_HEAD)) {
+				this.level.setBlock(pos, head, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+			} else if (head == null && (now.is(Blocks.PISTON_HEAD) || now.is(Blocks.MOVING_PISTON) || this.isInTheWay(pos))) {
+				this.level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+			}
+		}
 	}
 
 	/** What no click decides, such as how a wire bends or the note of a note block. */
@@ -618,20 +748,26 @@ public final class BuildSite {
 		boolean someLeft = this.workers.values().removeIf(other -> now - other.seenAt > CLAIM_TICKS);
 		this.isDivided &= !isNew && !someLeft;
 		Cell cell;
-		if (this.stage != Stage.BUILDING) {
-			cell = this.claimForClearing(who, from, now);
+		if (this.stage == Stage.MAKING_ROOM) {
+			cell = this.claimForMakingRoom(who, from, now);
+		} else if (this.stage == Stage.CLEARING_UP) {
+			cell = this.choose(who, this.readyFor(who, now), from, now, one -> true);
 		} else {
 			if ((!this.isDivided || !this.withWork.contains(who)) && now - this.dividedAt >= DIVIDE_TICKS) {
 				this.divide(now);
 			}
 
-			cell = this.search(who, from, now, inReach);
+			cell = this.search(who, worker, from, now, inReach);
 		}
 
 		worker.cell = cell;
 		if (cell != null) {
+			worker.isLockedIn = false;
+			cell.claimedAt = who.equals(cell.claimant) ? cell.claimedAt : now;
+			cell.triedAt = cell.triedAt < 0L ? now : cell.triedAt;
 			cell.claimant = who;
 			cell.claimedUntil = now + CLAIM_TICKS;
+			this.busyAt = now;
 		}
 
 		return cell;
@@ -640,17 +776,34 @@ public final class BuildSite {
 	/** Looks for everything that can be done right now. Whatever changes in between is noticed by {@link #settle}. */
 	private void scan(final long now) {
 		this.scanAt = now + Math.min(MOST_SCAN_TICKS, 1 + this.openAt.size() / SCANNED_PER_TICK);
-		this.lowest.clear();
+		this.limits.clear();
 		this.withWork.clear();
+		this.workers.forEach((who, worker) -> {
+			if (worker.part.stream().anyMatch(this.columns::containsKey)) {
+				this.withWork.add(who);
+			}
+		});
+		// Without those that wait or can always be reached from one side
+		Long2IntOpenHashMap lowest = new Long2IntOpenHashMap();
+		lowest.defaultReturnValue(Integer.MAX_VALUE);
 		this.onlyPowerLeft = true;
 		boolean someWait = false;
 		for (Cell cell : this.openAt.values()) {
-			this.withWork.addAll(this.parts.getOrDefault(columnOf(cell.pos), Set.of()));
 			someWait |= cell.waits;
 			if (!cell.waits && cell.order < POWER_LAST / 2) {
 				this.onlyPowerLeft = false;
-				if (!this.hasFreeSide(cell)) {
-					this.lowest.merge(square(cell.pos.getX() >> NEARBY_BITS, cell.pos.getZ() >> NEARBY_BITS), cell.pos.getY(), Math::min);
+				if (!this.hasFreeSide(cell) && !this.isHard(cell, now)) {
+					long square = square(cell.pos.getX() >> NEARBY_BITS, cell.pos.getZ() >> NEARBY_BITS);
+					lowest.put(square, Math.min(lowest.get(square), cell.pos.getY()));
+				}
+			}
+		}
+
+		for (Long2IntMap.Entry low : lowest.long2IntEntrySet()) {
+			for (int x = -1; x <= 1; x++) {
+				for (int z = -1; z <= 1; z++) {
+					long square = square(ChunkPos.getX(low.getLongKey()) + x, ChunkPos.getZ(low.getLongKey()) + z);
+					this.limits.put(square, Math.min(this.limits.get(square), low.getIntValue() + AHEAD));
 				}
 			}
 		}
@@ -662,20 +815,107 @@ public final class BuildSite {
 		}
 	}
 
+	/** More than one bot has failed already, or one is taking very long. Then the others need not wait for it, because it may never work. */
+	private boolean isHard(final Cell cell, final long now) {
+		return cell.tries > 0 || cell.outOfReachFor.size() > 1 || cell.claimedUntil > now && now - cell.claimedAt > HOLD_UP_TICKS
+			|| cell.triedAt >= 0L && now - cell.triedAt > HARD_TICKS;
+	}
+
+	/**
+	 * Finds everything that can go without anybody nearby needing it any more. Helper blocks go first, from the top down. Then scaffolding, that on roofs
+	 * before that which leads up there. Of each column only the lowest is broken, because the rest comes down by itself.
+	 */
+	private void scanForClearing(final long now) {
+		this.scanAt = now + Math.min(MOST_SCAN_TICKS, 1 + this.openAt.size() / SCANNED_PER_TICK);
+		List.copyOf(this.openAt.values()).stream().filter(cell -> this.step(cell).kind() == Kind.DONE).forEach(cell -> this.settle(cell, now));
+		this.ready.clear();
+		Map<Long, TreeSet<Integer>> begins = new HashMap<>();
+		boolean someHelpers = false;
+		List<BlockPos> climbers = now - this.progressAt > WAY_DOWN_TICKS ? List.of() : this.level.players().stream()
+			.filter(player -> this.workers.containsKey(player.getUUID()) && !this.workers.get(player.getUUID()).isLockedIn && !player.getAbilities().mayfly).map(player -> player.blockPosition()).toList();
+		for (Cell cell : this.openAt.values()) {
+			if (cell.outOfReachFor.size() < ENOUGH_TRIED && cell.wanted.isAir()) {
+				// Otherwise what stands nearby does not help anybody to get there
+				int height = this.scaffolding.contains(cell.pos) ? beginOf(cell.order) : cell.pos.getY();
+				begins.computeIfAbsent(square(cell.pos.getX() >> NEARBY_BITS, cell.pos.getZ() >> NEARBY_BITS), key -> new TreeSet<>()).add(height);
+			}
+
+			someHelpers |= cell.wanted.isAir();
+		}
+
+		for (Cell cell : this.openAt.values()) {
+			boolean stands = this.scaffolding.contains(cell.pos);
+			Cell before = this.openAt.get(stands ? cell.pos.below() : cell.pos.above());
+			boolean isNext = before == null || !before.wanted.isAir() || !this.footings.contains(cell.pos) && this.scaffolding.contains(before.pos) != stands;
+			if (cell.wanted.isAir() ? isNext && !this.isNeededNearby(cell, begins) && !(stands && this.isWayDown(cell, climbers)) : !someHelpers) {
+				this.setReady(cell, true);
+			}
+		}
+	}
+
+	/** Whether to wait for somebody who stands still near some scaffolding. Not for those who are locked in, nor if that has held everyone up for a while. */
+	public boolean mayComeDown(final UUID who) {
+		return this.workers.containsKey(who) && !this.workers.get(who).isLockedIn && this.tickedAt - this.progressAt <= WAY_DOWN_TICKS;
+	}
+
+	/** Whether somebody up there may have no other way down than this column. That is someone near its top. */
+	private boolean isWayDown(final Cell bottom, final List<BlockPos> climbers) {
+		if (!this.scaffolding.contains(bottom.pos.above(SAFE_DROP))) {
+			return false;
+		}
+
+		BlockPos top = bottom.pos;
+		while (this.scaffolding.contains(top)) {
+			top = top.above();
+		}
+
+		int height = top.getY();
+		return climbers.stream().anyMatch(feet -> feet.getY() > bottom.pos.getY() + SAFE_DROP && Math.abs(feet.getY() - height) <= SAFE_DROP && isWithin(feet, bottom.pos, WAY_DOWN_AROUND));
+	}
+
+	/**
+	 * Whether scaffolding may be the way up to something else that has to go first.
+	 *
+	 * @param begins the heights at which that begins in each square of the ground
+	 */
+	private boolean isNeededNearby(final Cell cell, final Map<Long, TreeSet<Integer>> begins) {
+		if (!this.scaffolding.contains(cell.pos)) {
+			return false;
+		}
+
+		BlockPos top = cell.pos;
+		while (this.scaffolding.contains(top.above()) && this.isOpen(top.above())) {
+			top = top.above();
+		}
+
+		for (int x = -1; x <= 1; x++) {
+			for (int z = -1; z <= 1; z++) {
+				TreeSet<Integer> others = begins.get(square((cell.pos.getX() >> NEARBY_BITS) + x, (cell.pos.getZ() >> NEARBY_BITS) + z));
+				// What begins only a little higher can be reached without this one
+				Integer next = others == null ? null : others.higher(cell.pos.getY() + SAFE_DROP);
+				if (next != null && next <= top.getY() + WAY_UP_REACH) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
 	private static long square(final int x, final int z) {
 		return ChunkPos.pack(x, z);
 	}
 
 	/** Puts it with those that are ready, if it is. */
 	private void lookAt(final Cell cell) {
-		if (this.isTooFarAhead(cell) || this.isAboveGap(cell)) {
+		if (this.stage != Stage.BUILDING || this.isTooFarAhead(cell) || this.isAboveGap(cell)) {
 			return;
 		}
 
 		boolean waited = cell.waits;
 		cell.waits = this.step(cell).kind() == Kind.WAIT;
 		if (!cell.waits) {
-			this.ready.add(cell);
+			this.setReady(cell, true);
 			if (waited) {
 				this.keep(cell);
 			}
@@ -702,32 +942,23 @@ public final class BuildSite {
 			return !this.onlyPowerLeft;
 		}
 
-		for (int x = -1; x <= 1; x++) {
-			for (int z = -1; z <= 1; z++) {
-				Integer low = this.lowest.get(square((cell.pos.getX() >> NEARBY_BITS) + x, (cell.pos.getZ() >> NEARBY_BITS) + z));
-				if (low != null && cell.pos.getY() > low + AHEAD) {
-					return true;
-				}
-			}
-		}
-
-		return false;
+		return cell.pos.getY() > this.limits.get(square(cell.pos.getX() >> NEARBY_BITS, cell.pos.getZ() >> NEARBY_BITS));
 	}
 
 	/** What comes next after its last block, then the lowest in its own part, then the nearest anywhere. */
-	private @Nullable Cell search(final UUID who, final Vec3 from, final long now, final Predicate<Cell> inReach) {
+	private @Nullable Cell search(final UUID who, final Worker worker, final Vec3 from, final long now, final Predicate<Cell> inReach) {
+		Cell next = worker.next;
+		boolean isNextReady = next != null && next.keptUntil > now && this.ready.getOrDefault(columnOf(next.pos), Set.of()).contains(next);
+		if (isNextReady && this.isFor(who, next, now) && !this.isAboveGap(next) && inReach.test(next)) {
+			return next;
+		}
+
 		TreeMap<Integer, List<Cell>> own = new TreeMap<>();
-		List<Cell> others = new ArrayList<>();
-		for (Cell cell : this.ready) {
-			boolean taken = cell.claimedUntil > now && !who.equals(cell.claimant) || cell.keptUntil > now && !who.equals(cell.keptFor);
-			if (taken || cell.notBefore > now || cell.outOfReachFor.contains(who)) {
-				continue;
-			} else if (cell.keptUntil > now && !this.isAboveGap(cell) && inReach.test(cell)) {
-				return cell;
-			} else if (this.isPartOf(who, cell)) {
-				own.computeIfAbsent(cell.order, key -> new ArrayList<>()).add(cell);
-			} else {
-				others.add(cell);
+		for (BlockPos column : worker.part) {
+			for (Cell cell : this.ready.getOrDefault(column, Set.of())) {
+				if (this.isFor(who, cell, now)) {
+					own.computeIfAbsent(cell.order, key -> new ArrayList<>()).add(cell);
+				}
 			}
 		}
 
@@ -738,7 +969,18 @@ public final class BuildSite {
 			}
 		}
 
-		return this.choose(who, others, from, now, inReach);
+		// Those of its own part cannot be done right now, so it does not matter that they are among them
+		return this.choose(who, this.readyFor(who, now), from, now, inReach);
+	}
+
+	private List<Cell> readyFor(final UUID who, final long now) {
+		return this.ready.values().stream().flatMap(Set::stream).filter(cell -> this.isFor(who, cell, now)).toList();
+	}
+
+	/** Whether nobody else does it, or is about to, and this bot has not failed to get there. */
+	private boolean isFor(final UUID who, final Cell cell, final long now) {
+		boolean taken = cell.claimedUntil > now && !who.equals(cell.claimant) || cell.keptUntil > now && !who.equals(cell.keptFor);
+		return !taken && cell.notBefore <= now && !cell.outOfReachFor.contains(who) && !cell.leftBy.contains(who);
 	}
 
 	/** Whether something just below still has to be built. It could not be reached any more with this on top. */
@@ -749,7 +991,8 @@ public final class BuildSite {
 
 		for (BlockPos pos : BlockPos.betweenClosed(cell.pos.offset(-1, -1, -1), cell.pos.offset(1, -1, 1))) {
 			Cell below = this.openAt.get(pos);
-			boolean blocks = below != null && !below.isHelper && !below.waits && (below.order < POWER_LAST / 2 || below.isUncovered);
+			boolean blocks = below != null && !below.isHelper && !below.waits && (below.order < POWER_LAST / 2 || below.isUncovered)
+				&& (below.triedAt < 0L || this.tickedAt - below.triedAt <= HARD_TICKS);
 			if (blocks && (pos.equals(cell.pos.below()) || !this.hasFreeSide(below))) {
 				return true;
 			}
@@ -783,11 +1026,22 @@ public final class BuildSite {
 
 	/** One that is in reach, or else the nearest. */
 	private @Nullable Cell choose(final UUID who, final List<Cell> cells, final Vec3 from, final long now, final Predicate<Cell> inReach) {
-		Map<Cell, Double> distances = new HashMap<>();
-		cells.forEach(cell -> distances.put(cell, Vec3.atCenterOf(cell.pos).distanceToSqr(from)));
-		List<Cell> nearby = cells.stream().sorted(Comparator.comparingDouble(distances::get)).limit(CHOICES).collect(Collectors.toCollection(ArrayList::new));
-		nearby.forEach(cell -> distances.merge(cell, this.isCrowded(who, cell.pos) ? CROWD : 0.0, Double::sum));
-		nearby.sort(Comparator.comparingDouble(distances::get));
+		// Sorting all of them would take long
+		PriorityQueue<Cell> closest = new PriorityQueue<>(Comparator.comparingDouble(cell -> -cell.distance));
+		for (Cell cell : cells) {
+			cell.distance = Vec3.atCenterOf(cell.pos).distanceToSqr(from);
+			if (closest.size() < CHOICES || cell.distance < closest.peek().distance) {
+				closest.add(cell);
+				if (closest.size() > CHOICES) {
+					closest.poll();
+				}
+			}
+		}
+
+		List<Cell> nearby = new ArrayList<>(closest);
+		Others others = this.othersNear(who, BlockPos.containing(from), Integer.MAX_VALUE);
+		nearby.forEach(cell -> cell.distance += others.isCrowded(cell.pos) ? CROWD : 0.0);
+		nearby.sort(Comparator.comparingDouble(cell -> cell.distance));
 		Cell nearest = null;
 		int checks = 0;
 		for (Cell cell : nearby) {
@@ -796,7 +1050,7 @@ public final class BuildSite {
 			if (step.kind() == Kind.DONE) {
 				this.settle(cell, now);
 			} else if (cell.waits || this.isAboveGap(cell)) {
-				this.ready.remove(cell);
+				this.setReady(cell, false);
 			} else if (this.isSomebodyThere(who, cell, from)) {
 				continue;
 			} else if (inReach.test(cell)) {
@@ -815,30 +1069,17 @@ public final class BuildSite {
 	/** Whether it is not in its own part, and somebody else is much closer. That one is quicker. */
 	private boolean isSomebodyThere(final UUID who, final Cell cell, final Vec3 from) {
 		Vec3 pos = Vec3.atCenterOf(cell.pos);
-		return !cell.wanted.isAir() && !this.isPartOf(who, cell) && from.distanceTo(pos) > NEXT_TO && this.workers.entrySet().stream().anyMatch(
+		// Helper blocks go one after the other, so whoever has taken away the last one is still there
+		boolean matters = !cell.wanted.isAir() || cell.isHelper && !this.scaffolding.contains(cell.pos);
+		return matters && !this.isPartOf(who, cell) && from.distanceTo(pos) > NEXT_TO && this.workers.entrySet().stream().anyMatch(
 			other -> !other.getKey().equals(who) && !cell.outOfReachFor.contains(other.getKey()) && other.getValue().place.distanceTo(pos) < NEXT_TO
 		);
 	}
 
 	/** From the top to the bottom, all of them together. */
-	private @Nullable Cell claimForClearing(final UUID who, final Vec3 from, final long now) {
-		int busyGroup = Integer.MAX_VALUE;
-		for (Map.Entry<Integer, Set<Cell>> entry : List.copyOf(this.open.entrySet())) {
-			if (group(entry.getKey()) > busyGroup) {
-				// Somebody may still need the scaffolding
-				break;
-			}
-
-			List<Cell> layer = new ArrayList<>();
-			for (Cell cell : entry.getValue()) {
-				if (cell.claimedUntil > now && !who.equals(cell.claimant) || cell.notBefore > now || cell.outOfReachFor.contains(who)) {
-					busyGroup = Math.min(busyGroup, group(cell.order));
-				} else {
-					layer.add(cell);
-				}
-			}
-
-			Cell best = this.choose(who, layer, from, now, cell -> true);
+	private @Nullable Cell claimForMakingRoom(final UUID who, final Vec3 from, final long now) {
+		for (Set<Cell> layer : List.copyOf(this.open.values())) {
+			Cell best = this.choose(who, layer.stream().filter(cell -> this.isFor(who, cell, now)).toList(), from, now, cell -> true);
 			if (best != null) {
 				return best;
 			}
@@ -854,6 +1095,7 @@ public final class BuildSite {
 		}
 
 		cell.claimedUntil = now + CLAIM_TICKS;
+		this.busyAt = now;
 		if (this.workers.containsKey(who)) {
 			this.workers.get(who).seenAt = now;
 		}
@@ -876,9 +1118,8 @@ public final class BuildSite {
 		this.isDivided = true;
 		this.dividedAt = now;
 		this.parts.clear();
-		Map<BlockPos, Integer> columns = new HashMap<>();
-		this.open.values().forEach(layer -> layer.forEach(cell -> columns.merge(columnOf(cell.pos), 1, Integer::sum)));
-		this.divide(new ArrayList<>(columns.keySet()), columns, new ArrayList<>(this.workers.keySet()));
+		this.workers.values().forEach(worker -> worker.part.clear());
+		this.divide(new ArrayList<>(this.columns.keySet()), this.columns, new ArrayList<>(this.workers.keySet()));
 		this.withWork.clear();
 		this.parts.values().forEach(this.withWork::addAll);
 	}
@@ -887,6 +1128,7 @@ public final class BuildSite {
 	private void divide(final List<BlockPos> ground, final Map<BlockPos, Integer> blocks, final List<UUID> crew) {
 		if (crew.size() <= 1 || ground.size() <= 1) {
 			ground.forEach(column -> this.parts.computeIfAbsent(column, key -> new HashSet<>()).addAll(crew));
+			crew.forEach(who -> this.workers.get(who).part.addAll(ground));
 			return;
 		}
 
@@ -917,18 +1159,47 @@ public final class BuildSite {
 		}
 	}
 
-	/** Whether another bot is, or will be, so close to this place that they would push each other. */
-	public boolean isCrowded(final UUID who, final BlockPos feet) {
-		return this.workers.entrySet().stream().anyMatch(
-			other -> !other.getKey().equals(who) && other.getValue().spot != null && other.getValue().spot.distManhattan(feet) <= 2
-		);
+	/**
+	 * What other bots in some area are about to do.
+	 *
+	 * @param spots where they are, or will be
+	 * @param blocks where they are about to put a block
+	 */
+	public record Others(List<BlockPos> spots, List<BlockPos> blocks) {
+		/** Whether one of them is so close to this place that they would push each other. */
+		public boolean isCrowded(final BlockPos feet) {
+			for (BlockPos spot : this.spots) {
+				if (spot.distManhattan(feet) <= 2) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		/** Whether a bot with its feet there would be where another one puts its block. */
+		public boolean isTaken(final BlockPos feet) {
+			return this.blocks.contains(feet) || this.blocks.contains(feet.above());
+		}
 	}
 
-	/** Whether a bot with its feet there would be where another one is about to put a block. */
-	public boolean isTaken(final UUID who, final BlockPos feet) {
-		return this.workers.entrySet().stream().anyMatch(
-			other -> !other.getKey().equals(who) && other.getValue().cell != null && (other.getValue().cell.pos.equals(feet) || other.getValue().cell.pos.equals(feet.above()))
-		);
+	/** @param reach how many blocks from there, along both sides of the ground */
+	public Others othersNear(final UUID who, final BlockPos center, final int reach) {
+		Others others = new Others(new ArrayList<>(), new ArrayList<>());
+		this.workers.forEach((other, worker) -> {
+			if (!other.equals(who) && worker.spot != null && isWithin(worker.spot, center, reach)) {
+				others.spots.add(worker.spot);
+			}
+
+			if (!other.equals(who) && worker.cell != null && isWithin(worker.cell.pos, center, reach)) {
+				others.blocks.add(worker.cell.pos);
+			}
+		});
+		return others;
+	}
+
+	private static boolean isWithin(final BlockPos pos, final BlockPos center, final int reach) {
+		return Math.abs(pos.getX() - center.getX()) <= reach && Math.abs(pos.getZ() - center.getZ()) <= reach;
 	}
 
 	/** Whether a block still has to be placed or broken here. */
@@ -937,13 +1208,30 @@ public final class BuildSite {
 	}
 
 	/** Whether the bot may look for a place to stand in this tick. */
-	public boolean mayPlan() {
-		return this.plansLeft-- > 0;
+	public boolean mayPlan(final UUID who) {
+		if (this.plannedNanos < PLANNING_NANOS && (!this.isAnyoneWaiting || this.planners.contains(who))) {
+			this.waiting.remove(who);
+			return true;
+		}
+
+		this.waiting.put(who, this.tickedAt);
+		return false;
+	}
+
+	/** @param nanos how long a bot has been looking for a place to stand */
+	public void hasPlanned(final long nanos) {
+		this.plannedNanos += nanos;
+		this.nanosPerPlan += (nanos - this.nanosPerPlan) / PLANS_COUNTED;
 	}
 
 	/** Something takes a while, such as breaking a hard block, but it goes on. */
 	public void keepGoing(final long now) {
 		this.progressAt = now;
+	}
+
+	/** Somebody has something to do that is not a block. */
+	public void keepBusy(final long now) {
+		this.busyAt = now;
 	}
 
 	public void settle(final Cell cell, final long now) {
@@ -959,6 +1247,9 @@ public final class BuildSite {
 		this.progressAt = now;
 		if (cell.isHelper && cell.wanted.isAir()) {
 			this.helpers.remove(cell.pos);
+			if (this.scaffolding.contains(cell.pos)) {
+				this.comingDown.put(columnOf(cell.pos), now + COMING_DOWN_TICKS);
+			}
 		} else if (cell.wanted.isAir()) {
 			// Taken away to get to a block behind it
 			this.reopen(cell.pos);
@@ -983,13 +1274,77 @@ public final class BuildSite {
 		}
 	}
 
-	/** A bot may break this to get through, because it will be put back. */
-	public boolean canReopen(final BlockPos pos) {
-		return this.wanted.containsKey(pos) && !this.isOver();
+	/** A bot may break this to get through, because it will be put back. Not what does something, such as a chest or a piston, nor what others climb on. */
+	public boolean canDig(final BlockPos pos) {
+		BlockState block = this.level.getBlockState(pos);
+		return (this.wanted.containsKey(pos) || this.helpers.contains(pos)) && block.getDestroySpeed(this.level, pos) >= 0.0F && !BlockWork.reactsToClick(this.level, pos)
+			&& !(block.getBlock() instanceof PistonBaseBlock) && !BlockWork.comesByItself(block) && !BlockWork.isPowerSource(block)
+			&& !this.scaffolding.contains(pos) && !this.scaffolding.contains(pos.above()) && this.dug.getOrDefault(pos, 0) < MOST_DUG;
 	}
 
-	/** A bot had to break this to get through. */
-	public void reopen(final BlockPos pos) {
+	/** A bot with nothing to do has looked for a way out. If there is none, no scaffolding has to stay for it. */
+	public void isLockedIn(final UUID who, final boolean isLockedIn) {
+		if (this.workers.containsKey(who)) {
+			this.workers.get(who).isLockedIn = isLockedIn;
+		}
+	}
+
+	/**
+	 * A bot that is locked in need not dig if someone else has nothing to do.
+	 *
+	 * @return false if everyone is busy, or locked in, too
+	 */
+	public boolean leaveToOthers(final Cell cell, final UUID who) {
+		this.isLockedIn(who, true);
+		boolean isAnyoneFree = this.workers.entrySet().stream()
+			.anyMatch(other -> !other.getKey().equals(who) && other.getValue().cell == null && !other.getValue().isLockedIn && !cell.outOfReachFor.contains(other.getKey()));
+		if (isAnyoneFree) {
+			cell.leftBy.add(who);
+			cell.claimant = null;
+			cell.claimedUntil = 0L;
+		}
+
+		return isAnyoneFree;
+	}
+
+	/** @param place where a bot is while it digs, or null once it has stopped */
+	public void digsAt(final UUID who, final @Nullable BlockPos place) {
+		if (place == null) {
+			this.diggers.remove(who);
+		} else {
+			this.diggers.put(who, place);
+		}
+	}
+
+	/** Whether somebody digs at one of these places. */
+	public boolean isDigging(final Predicate<BlockPos> places) {
+		return this.diggers.values().stream().anyMatch(places);
+	}
+
+	/** Whether several bots have found no way to do it. */
+	public boolean hasFailed(final Cell cell) {
+		return cell.tries > 0;
+	}
+
+	/** Nobody else does this one until then. */
+	public void reserve(final Cell cell, final UUID who, final long until) {
+		cell.keptFor = who;
+		cell.keptUntil = until;
+	}
+
+	/** A bot has broken this to get through. */
+	public void reopen(final BlockPos pos, final long now) {
+		this.dug.merge(pos.immutable(), 1, Integer::sum);
+		this.reopen(pos);
+		if (this.openAt.containsKey(pos)) {
+			this.openAt.get(pos).notBefore = now + HOLE_TICKS;
+			// The others can go on above it at once
+			this.openAt.get(pos).triedAt = now - HARD_TICKS - 1L;
+		}
+	}
+
+	/** It was taken away only for a while. */
+	private void reopen(final BlockPos pos) {
 		if (this.stage == Stage.MAKING_ROOM || !this.wanted.containsKey(pos)) {
 			// Everything that is missing comes after that anyway
 			return;
@@ -1015,9 +1370,17 @@ public final class BuildSite {
 		}
 	}
 
+	/** The others are in the way right now. That says nothing about whether it works. */
+	public void waitForRoom(final Cell cell, final long now) {
+		cell.claimant = null;
+		cell.claimedUntil = 0L;
+		cell.notBefore = now + RETRY_TICKS;
+	}
+
 	/** There is nowhere to click from. If enough bots say so, helper blocks may change it. */
 	public void unreachable(final Cell cell, final UUID who, final long now) {
 		cell.outOfReachFor.add(who);
+		cell.leftBy.clear();
 		if (cell.outOfReachFor.size() < ENOUGH_TRIED && !cell.outOfReachFor.containsAll(this.workers.keySet())) {
 			cell.claimant = null;
 			cell.claimedUntil = 0L;
@@ -1035,6 +1398,84 @@ public final class BuildSite {
 		if (cell.tries > 1 && !cell.isHelper && !cell.wanted.isAir() && this.openAt.get(cell.pos) == cell) {
 			this.addHelpers(List.of(cell));
 		}
+	}
+
+	/**
+	 * The same if there would be a place, but no way to it. Everyone who is where the bot could go would find that out, too.
+	 *
+	 * @param isInReach whether the bot can walk to a place
+	 */
+	public void noWayTo(final Cell cell, final UUID who, final Predicate<BlockPos> isInReach, final long now) {
+		cell.outOfReachFor.addAll(this.whoIsIn(isInReach));
+		this.unreachable(cell, who, now);
+		if (cell.notBefore > now) {
+			cell.notBefore = now + NO_WAY_TICKS;
+		}
+	}
+
+	/**
+	 * A bot has found no way to a cell, but scaffolding could lead there if it had something to stand on. That comes first then.
+	 *
+	 * @param pos where to put a block for that
+	 * @return false if that has been tried
+	 */
+	public boolean addFooting(final Cell cell, final BlockPos pos, final long now) {
+		if (cell.footing == null) {
+			cell.footing = pos.immutable();
+			this.footings.add(cell.footing);
+			this.helpers.add(cell.footing);
+			this.add(new Cell(cell.footing, Blocks.DIRT.defaultBlockState(), true));
+		} else if (!this.openAt.containsKey(cell.footing)) {
+			return false;
+		}
+
+		this.release(cell, now);
+		cell.notBefore = now + NO_WAY_TICKS;
+		return true;
+	}
+
+	/** Everyone who is at one of these places. */
+	private Set<UUID> whoIsIn(final Predicate<BlockPos> places) {
+		return this.workers.entrySet().stream().filter(worker -> {
+			BlockPos feet = BlockPos.containing(worker.getValue().place).below();
+			return places.test(feet) || places.test(feet.below());
+		}).map(Map.Entry::getKey).collect(Collectors.toSet());
+	}
+
+	/**
+	 * While clearing up, a bot has found no way to a block, such as one in an attic that is closed by now. If nobody can get there, it goes at the very end.
+	 *
+	 * @param isInRoom whether one can walk to a place from there
+	 * @param isInReach whether the bot can walk to a place. Whoever is there cannot get to the block either
+	 */
+	public void giveUpRoom(final Cell cell, final UUID who, final Predicate<BlockPos> isInRoom, final Predicate<BlockPos> isInReach) {
+		Set<UUID> outside = this.whoIsIn(isInReach);
+		outside.add(who);
+		cell.claimant = null;
+		cell.claimedUntil = 0L;
+		for (Cell other : List.copyOf(this.openAt.values())) {
+			// Scaffolding may lean against that room, but stand where one can get to it
+			if (other == cell || isAtOrBeside(other.pos, isInRoom) && !isAtOrBeside(this.bottomOf(other.pos), isInReach)) {
+				other.outOfReachFor.addAll(outside);
+				if (other.outOfReachFor.containsAll(this.workers.keySet())) {
+					this.remove(other);
+				}
+			}
+		}
+	}
+
+	private static boolean isAtOrBeside(final BlockPos pos, final Predicate<BlockPos> places) {
+		return places.test(pos) || Arrays.stream(Direction.values()).anyMatch(side -> places.test(pos.relative(side)));
+	}
+
+	/** Where the scaffolding that this belongs to begins. The place itself if it is something else. */
+	private BlockPos bottomOf(final BlockPos pos) {
+		BlockPos bottom = pos;
+		while (this.scaffolding.contains(bottom) && this.scaffolding.contains(bottom.below()) && this.isOpen(bottom.below())) {
+			bottom = bottom.below();
+		}
+
+		return bottom;
 	}
 
 	/** If there are blocks on all sides, one of them has to go for a while. @return false if that is not so, or if it would not help */
@@ -1071,12 +1512,18 @@ public final class BuildSite {
 		}
 	}
 
+	/** Whether the scaffolding above or below this place may be gone in a moment. */
+	public boolean isComingDown(final BlockPos pos) {
+		return this.comingDown.getOrDefault(columnOf(pos), 0L) > this.tickedAt;
+	}
+
 	public boolean isScaffolding(final BlockPos pos) {
 		return this.scaffolding.contains(pos);
 	}
 
-	public boolean isHelper(final BlockPos pos) {
-		return this.helpers.contains(pos);
+	/** Whether this is a helper block that goes before the scaffolding does, so that none can stand on it. */
+	public boolean isShortLived(final BlockPos pos) {
+		return this.helpers.contains(pos) && !this.footings.contains(pos);
 	}
 
 	/** Whether something should be here in the end. */
@@ -1092,30 +1539,68 @@ public final class BuildSite {
 				continue;
 			}
 
-			List<Cell> group = this.connected(start, seen);
-			if (group.stream().allMatch(cell -> cell.claimedUntil <= now && this.step(cell).kind() == Kind.WAIT)) {
-				if (!this.addHelpers(group) && this.openAt.values().stream().noneMatch(cell -> cell.claimedUntil > now)) {
-					// Nothing helps
+			List<Cell> group = this.hangingWith(start, seen, now);
+			if (!group.isEmpty() && !this.isSoonCloser(group)) {
+				if (!this.addHelpers(group) && this.openAt.values().stream().noneMatch(cell -> cell.claimedUntil > now && isWithin(cell.pos, start.pos, HELPED_AROUND))) {
+					// Nothing helps, and nobody nearby builds anything that could
 					group.forEach(this::remove);
 				}
 			}
 		}
 	}
 
-	/** Everything still to be done that is connected with this. */
-	private List<Cell> connected(final Cell start, final Set<Cell> seen) {
-		List<Cell> group = new ArrayList<>(List.of(start));
-		seen.add(start);
-		for (int i = 0; i < group.size(); i++) {
+	/** Whether it will take fewer helper blocks once what can be built around it is there, such as the walls below a roof. */
+	private boolean isSoonCloser(final List<Cell> group) {
+		int now = LONGEST_COLUMN + 1;
+		int soon = now;
+		for (Cell cell : group) {
+			for (Direction side : HELP_FROM) {
+				int shortNow = this.column(cell.pos.relative(side), false).size();
+				int shortSoon = this.column(cell.pos.relative(side), true).size();
+				now = shortNow == 0 ? now : Math.min(now, shortNow);
+				soon = shortSoon == 0 ? soon : Math.min(soon, shortSoon);
+			}
+		}
+
+		return soon < now;
+	}
+
+	/** Whether something is going to be built next to this place that nothing keeps from being done. */
+	private boolean isSoonBeside(final BlockPos pos) {
+		for (Direction side : Direction.values()) {
+			Cell cell = this.openAt.get(pos.relative(side));
+			if (cell != null && !cell.isHelper && !cell.waits && !cell.wanted.isAir() && cell.order < POWER_LAST / 2 && !this.isHard(cell, this.tickedAt)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Everything still to be done that is connected with this, or nothing if some of it does not have to wait. Then the rest can go on from there.
+	 *
+	 * @param seen everything that was looked at for others
+	 */
+	private List<Cell> hangingWith(final Cell start, final Set<Cell> seen, final long now) {
+		Set<Cell> group = new LinkedHashSet<>(List.of(start));
+		Deque<Cell> next = new ArrayDeque<>(group);
+		while (!next.isEmpty()) {
+			Cell cell = next.remove();
+			// If another search has been here, it stopped before it had seen all of it
+			if (!seen.add(cell) || cell.claimedUntil > now || this.step(cell).kind() != Kind.WAIT) {
+				return List.of();
+			}
+
 			for (Direction direction : Direction.values()) {
-				Cell next = this.openAt.get(group.get(i).pos.relative(direction));
-				if (next != null && seen.add(next)) {
-					group.add(next);
+				Cell neighbour = this.openAt.get(cell.pos.relative(direction));
+				if (neighbour != null && group.add(neighbour)) {
+					next.add(neighbour);
 				}
 			}
 		}
 
-		return group;
+		return List.copyOf(group);
 	}
 
 	private record Help(Cell cell, Direction side, List<BlockPos> column) {
@@ -1125,9 +1610,10 @@ public final class BuildSite {
 	private boolean addHelpers(final List<Cell> group) {
 		List<Help> options = new ArrayList<>();
 		for (Cell cell : group) {
-			if (!cell.isHelper && cell.wanted.canSurvive(this.level, cell.pos)) {
-				for (Direction side : HELP_FROM) {
-					List<BlockPos> column = cell.helpTried.contains(side) ? List.of() : this.column(cell.pos.relative(side));
+			if (cell.isHelper || cell.wanted.canSurvive(this.level, cell.pos)) {
+				// The helper block below another one may have been given up
+				for (Direction side : cell.isHelper ? HELP_BELOW : HELP_FROM) {
+					List<BlockPos> column = cell.helpTried.contains(side) ? List.of() : this.column(cell.pos.relative(side), false);
 					if (!column.isEmpty()) {
 						options.add(new Help(cell, side, column));
 					}
@@ -1150,8 +1636,12 @@ public final class BuildSite {
 		return !chosen.isEmpty();
 	}
 
-	/** Free places from this one down to the first that has something next to it. Empty if there are none, or if it is taken. */
-	private List<BlockPos> column(final BlockPos top) {
+	/**
+	 * Free places from this one down to the first that has something next to it. Empty if there are none, or if it is taken.
+	 *
+	 * @param soon whether what is going to be built counts, too
+	 */
+	private List<BlockPos> column(final BlockPos top, final boolean soon) {
 		List<BlockPos> column = new ArrayList<>();
 		for (BlockPos pos = top; column.size() < LONGEST_COLUMN; pos = pos.below()) {
 			if (this.isWanted(pos) || !this.level.getBlockState(pos).canBeReplaced()) {
@@ -1159,7 +1649,7 @@ public final class BuildSite {
 			}
 
 			column.add(pos);
-			if (BlockWork.hasNeighbour(this.level, pos)) {
+			if (BlockWork.hasNeighbour(this.level, pos) || soon && this.isSoonBeside(pos)) {
 				return column;
 			}
 		}

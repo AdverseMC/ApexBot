@@ -27,8 +27,11 @@ public abstract class IconFolder<T> extends JsonFolder<T> {
 		return this.icons.get(name);
 	}
 
-	/** @return false if this could not be saved */
-	public boolean setIcon(final String name, final String item) {
+	/**
+	 * @param item null for none
+	 * @return false if this could not be saved
+	 */
+	public boolean setIcon(final String name, final @Nullable String item) {
 		return this.icons.set(name, item);
 	}
 

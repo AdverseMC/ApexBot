@@ -45,11 +45,13 @@ public final class BuildPackets {
 		SAVE_AGAIN,
 		/** The detail is the new name. */
 		RENAME,
-		/** The detail is the id of an item. */
+		/** The detail is the id of an item. Empty to have the build itself as its icon. */
 		SET_ICON,
 		DELETE,
 		/** Every block of it. Answered with {@link Preview}. */
-		PREVIEW
+		PREVIEW,
+		/** For its icon. Answered with {@link Small}, or with {@link BuildList} if that has changed. */
+		SMALL
 	}
 
 	/** To the server. The build and the detail are empty where they mean nothing. */
@@ -113,14 +115,18 @@ public final class BuildPackets {
 	 * A build as it appears in the list.
 	 *
 	 * @param icon the id of an item
+	 * @param isIconChosen by somebody. Otherwise it only stands in until there is a small build
+	 * @param small the number of the {@link Small} one. 0 as long as the server has none
 	 * @param size in words. Empty as long as the server has not read the build
 	 * @param progress of everywhere it is being built, together. Empty if it is not
 	 * @param problem why it cannot be used
 	 */
-	public record Entry(String name, String icon, String size, int blocks, Optional<Progress> progress, Optional<String> problem) {
+	public record Entry(String name, String icon, boolean isIconChosen, int small, String size, int blocks, Optional<Progress> progress, Optional<String> problem) {
 		private static final StreamCodec<ByteBuf, Entry> CODEC = StreamCodec.composite(
 			ByteBufCodecs.STRING_UTF8, Entry::name,
 			ByteBufCodecs.STRING_UTF8, Entry::icon,
+			ByteBufCodecs.BOOL, Entry::isIconChosen,
+			ByteBufCodecs.VAR_INT, Entry::small,
 			ByteBufCodecs.STRING_UTF8, Entry::size,
 			ByteBufCodecs.VAR_INT, Entry::blocks,
 			ByteBufCodecs.optional(Progress.CODEC), Entry::progress,
@@ -186,6 +192,17 @@ public final class BuildPackets {
 		}
 	}
 
+	/** From the server: a build as an icon. @param number another one after every change of the build */
+	public record Small(int number, Build build) implements CustomPacketPayload {
+		public static final Type<Small> TYPE = new Type<>(Identifier.fromNamespaceAndPath("apexbot", "small_build"));
+		public static final StreamCodec<ByteBuf, Small> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Small::number, new BuildCodec(), Small::build, Small::new);
+
+		@Override
+		public Type<Small> type() {
+			return TYPE;
+		}
+	}
+
 	/** One place where a build is being built. @param isClearingUp whether they take away what they have climbed on */
 	public record Site(int id, String place, Progress progress, boolean isClearingUp) {
 		private static final StreamCodec<ByteBuf, Site> CODEC = StreamCodec.composite(
@@ -235,6 +252,7 @@ public final class BuildPackets {
 		PayloadTypeRegistry.clientboundPlay().registerLarge(BuildList.TYPE, BuildList.CODEC, MAX_SIZE);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(Materials.TYPE, Materials.CODEC, MAX_SIZE);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(Preview.TYPE, Preview.CODEC, MAX_SIZE);
+		PayloadTypeRegistry.clientboundPlay().registerLarge(Small.TYPE, Small.CODEC, MAX_SIZE);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(Sites.TYPE, Sites.CODEC, MAX_SIZE);
 		PayloadTypeRegistry.clientboundPlay().register(Placing.TYPE, Placing.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Placed.TYPE, Placed.CODEC);

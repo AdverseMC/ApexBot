@@ -1,6 +1,7 @@
 package dev.apexbot.gui;
 
 import dev.apexbot.config.ConfigEditor;
+import dev.apexbot.config.ConfigEditor.Key;
 import dev.apexbot.config.ConfigEditor.Place;
 import dev.apexbot.config.SettingInfo;
 import java.util.ArrayList;
@@ -9,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.minecraft.ChatFormatting;
@@ -34,6 +36,12 @@ final class SettingText {
 		return place.difficulty().equals(ConfigEditor.ALL) ? mode : mode + " " + place.difficulty();
 	}
 
+	/** What was changed, such as "Sword hard: Attack speed 60". */
+	static String describe(final ConfigEditor editor, final Key key, final Optional<String> value) {
+		SettingInfo setting = editor.settings().stream().filter(some -> some.name().equals(key.setting())).findFirst().orElseThrow();
+		return name(key.place()) + ": " + setting.label() + " " + value.map(text -> word(setting, text)).orElse("back to default");
+	}
+
 	/** The paragraphs shown when the mouse is over a setting. */
 	static List<Component> tooltip(final ConfigEditor editor, final SettingInfo setting, final Place place, final boolean isWrong) {
 		List<Component> lines = new ArrayList<>();
@@ -56,9 +64,9 @@ final class SettingText {
 
 		lines.add(Component.empty());
 		if (isWrong) {
-			lines.add(warning("This has to be " + setting.allowed() + ", so it cannot be saved."));
+			lines.add(warning("This has to be " + setting.allowed() + ", so it cannot be applied."));
 		} else if (editor.values(setting, place).values().stream().anyMatch(setting::isBeyondSlider)) {
-			lines.add(warning("Warning: the normal range is " + setting.sliderRange() + ". Higher numbers can be saved, but may do nothing or make the bot play badly."));
+			lines.add(warning("Warning: the normal range is " + setting.sliderRange() + ". Higher numbers are allowed, but may do nothing or make the bot play badly."));
 		}
 
 		lines.add(Component.literal("Default: " + describe(setting, editor.defaults(setting, place))));

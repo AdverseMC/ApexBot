@@ -4,8 +4,15 @@ import com.google.gson.JsonObject;
 import dev.apexbot.config.IconFolder;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.SequencedSet;
+import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
 
 /** The builds people have saved. */
@@ -14,6 +21,22 @@ public final class Builds extends IconFolder<Build> {
 	private final BuildList list;
 	/** The names of those that somebody wants to see in the list, but that have to be read first. */
 	private final SequencedSet<String> unread = new LinkedHashSet<>();
+	private final Map<String, Small> small = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+	/** The names of those that still have to be made small. */
+	private final SequencedSet<String> big = new LinkedHashSet<>();
+	/** One at a time, because big ones take a lot of memory. */
+	private CompletableFuture<Void> making = CompletableFuture.completedFuture(null);
+
+	/**
+	 * A build as an icon.
+	 *
+	 * @param stamp of the file it was made from
+	 * @param number no other one has the same
+	 * @param build null if it could not be made
+	 */
+	public record Small(String stamp, int number, @Nullable Build build) {
+		private static final AtomicInteger LAST_NUMBER = new AtomicInteger();
+	}
 
 	/**
 	 * What the menu shows of a build.
@@ -58,7 +81,33 @@ public final class Builds extends IconFolder<Build> {
 		return summary;
 	}
 
-	public void tick() {
+	/** Null as long as it is being made. @param name one of {@link #names()} */
+	public @Nullable Small small(final String name) {
+		Small known = this.small.get(name);
+		if (known != null && known.stamp.equals(this.stamp(name))) {
+			return known;
+		}
+
+		this.big.add(name);
+		return null;
+	}
+
+	/** Beside the game, because reading a big build takes long. */
+	private void makeSmall(final MinecraftServer server) {
+		String name = this.big.removeFirst();
+		String stamp = this.stamp(name);
+		Build loaded = this.isLoaded(name) ? this.get(name) : null;
+		Supplier<Build> reader = this.reader(name);
+		this.making = CompletableFuture.supplyAsync(() -> (loaded == null ? reader.get() : loaded).small(), Util.backgroundExecutor())
+			.exceptionally(problem -> null)
+			.thenAcceptAsync(build -> this.small.put(name, new Small(stamp, Small.LAST_NUMBER.incrementAndGet(), build)), server);
+	}
+
+	public void tick(final MinecraftServer server) {
+		if (this.making.isDone() && !this.big.isEmpty()) {
+			this.makeSmall(server);
+		}
+
 		if (this.unread.isEmpty()) {
 			return;
 		}
@@ -79,7 +128,12 @@ public final class Builds extends IconFolder<Build> {
 	@Override
 	public boolean rename(final String name, final String newName) {
 		Summary summary = this.contains(name) ? this.list.get(name, this.stamp(this.realName(name))) : null;
+		Small icon = this.small.get(name);
 		boolean renamed = super.rename(name, newName);
+		if (renamed && icon != null) {
+			this.small.put(newName, icon);
+		}
+
 		if (renamed && summary != null) {
 			this.list(newName, summary);
 		}

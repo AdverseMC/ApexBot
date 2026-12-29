@@ -7,7 +7,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -106,6 +108,12 @@ public abstract class JsonFolder<T> {
 		}
 
 		return entry.content;
+	}
+
+	/** For another thread: reads it without keeping it. That fails if it cannot be used. @param name one of {@link #names()} */
+	protected final Supplier<T> reader(final String name) {
+		JsonFile file = new JsonFile(this.folder.resolve(name + ENDING));
+		return () -> this.read(Objects.requireNonNull(file.read()));
 	}
 
 	public @Nullable String problem(final String name) {

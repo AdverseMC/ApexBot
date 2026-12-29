@@ -4,7 +4,7 @@
 	"version": "${version}",
 	"name": "ApexBot",
 	"description": "Server-side fake players with real player physics, for PvP bots. Needs nothing on the client.",
-	"authors": ["AdverseYT"],
+	"authors": ["AdverseMC"],
 	"license": "All-Rights-Reserved",
 	"icon": "assets/apexbot/icon.png",
 	"environment": "*",

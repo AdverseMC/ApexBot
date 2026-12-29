@@ -414,6 +414,8 @@ public final class ApexBot {
 		this.ledgeDrop = Math.max(this.tuning.maxDrop, this.tuning.ledgeDrop);
 		this.leaping = false;
 		this.navigator.setOpensDoors(this.rule(Gamerule.DOORS));
+		this.navigator.setJumps(true);
+		this.controls().setPushable(true);
 		if (!this.hasBrain || this.orders.comeFirst()) {
 			this.orders.tick();
 		} else if (!this.moves.tick() && !this.director.tick()) {

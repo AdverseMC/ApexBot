@@ -37,7 +37,7 @@ public final class MainScreen extends SlidingScreen {
 		this.moves,
 		this.builds
 	);
-	private final CategoryBar bar = new CategoryBar(this.pages, this::open);
+	private final CategoryBar bar = new CategoryBar(this.pages, newPage -> Edits.leave(this, this.page, () -> this.open(newPage)));
 	private final Button doneButton = Button.builder(CommonComponents.GUI_DONE, button -> this.onClose()).width(DONE_WIDTH).build();
 	private Page page = this.home;
 	/** The one before, while it slides out of the way. */
@@ -104,6 +104,7 @@ public final class MainScreen extends SlidingScreen {
 	}
 
 	private void open(final Page newPage) {
+		this.bar.show(newPage);
 		this.page.visitWidgets(widget -> this.removeWidget(widget));
 		this.oldPage = this.page;
 		this.page = newPage;
@@ -182,7 +183,7 @@ public final class MainScreen extends SlidingScreen {
 
 	@Override
 	public void onClose() {
-		this.leaveTo(null);
+		Edits.leave(this, this.page, () -> this.leaveTo(null));
 	}
 
 	/** Otherwise a world of your own would stand still, and never answer. */

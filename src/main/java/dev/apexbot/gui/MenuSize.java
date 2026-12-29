@@ -58,12 +58,19 @@ enum MenuSize {
 		return this == SAME || this.scale() != normalScale();
 	}
 
-	/** Remembers the next one that fits, and changes the open screen to it. */
-	static void chooseNext() {
+	/** The next one that fits. */
+	MenuSize next() {
+		MenuSize next = this;
 		do {
-			chosen = values()[(chosen.ordinal() + 1) % values().length];
-		} while (!chosen.fits());
+			next = values()[(next.ordinal() + 1) % values().length];
+		} while (!next.fits());
 
+		return next;
+	}
+
+	/** Remembers it, and changes the open screen to it. */
+	static void choose(final MenuSize size) {
+		chosen = size;
 		MenuFile.set(KEY, chosen.name().toLowerCase(Locale.ROOT));
 		resizeScreen();
 	}

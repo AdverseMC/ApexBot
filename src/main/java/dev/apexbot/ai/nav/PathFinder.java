@@ -43,6 +43,7 @@ public final class PathFinder {
 	private Destination goal = new Destination(0L, Vec3.ZERO, 0.0);
 	private int maxDrop;
 	private boolean opensDoors;
+	private boolean jumps;
 	private LongSet badJumps = LongSet.of();
 	private int looked;
 
@@ -69,15 +70,17 @@ public final class PathFinder {
 	 * The cheapest way from start to where the target can be hit. If there is none, leads as close as possible.
 	 *
 	 * @param opensDoors whether the way may lead through closed doors
+	 * @param jumps whether it may lead over gaps
 	 * @param badJumps jumps not to use, as {@link #jumpId}
 	 */
-	Path find(final Terrain terrain, final long start, final Destination goal, final int maxDrop, final boolean opensDoors, final int maxNodes, final LongSet badJumps) {
+	Path find(final Terrain terrain, final long start, final Destination goal, final int maxDrop, final boolean opensDoors, final boolean jumps, final int maxNodes, final LongSet badJumps) {
 		this.indexOf.clear();
 		this.count = 0;
 		this.heapSize = 0;
 		this.goal = goal;
 		this.maxDrop = maxDrop;
 		this.opensDoors = opensDoors;
+		this.jumps = jumps;
 		this.badJumps = badJumps;
 		this.looked = 0;
 		this.reach(start, 0.0F, -1, false);
@@ -193,7 +196,7 @@ public final class PathFinder {
 			}
 		}
 
-		if (flat != ALL_SIDES && roomAbove && terrain.isFooting(x, y - 1, z)) {
+		if (this.jumps && flat != ALL_SIDES && roomAbove && terrain.isFooting(x, y - 1, z)) {
 			this.jump(terrain, current, x, y, z, flat);
 		}
 	}

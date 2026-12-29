@@ -42,6 +42,7 @@ final class BuildsPage extends BoxesPage {
 	}
 
 	void show(final BuildList list) {
+		BuildIcon.keep(list.builds());
 		this.selected = list.selected();
 		this.tool = list.tool();
 		if (!this.hasNews && !this.selected.isEmpty()) {

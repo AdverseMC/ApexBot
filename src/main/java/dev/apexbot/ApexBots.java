@@ -11,6 +11,7 @@ import dev.apexbot.build.Builds;
 import dev.apexbot.build.Placements;
 import dev.apexbot.build.Selections;
 import dev.apexbot.command.RecordCommand;
+import dev.apexbot.config.ApprenticeRules;
 import dev.apexbot.config.Config;
 import dev.apexbot.config.Gamerule;
 import dev.apexbot.config.Gamerules;
@@ -53,6 +54,7 @@ public final class ApexBots {
 	private final Recordings moves;
 	private final Builds builds;
 	private final Selections selections = new Selections(FOLDER.resolve("build_tool.json"));
+	private final ApprenticeRules apprentice = new ApprenticeRules(FOLDER.resolve("apprentice.json"));
 	private final Placements placements = new Placements(player -> ServerPlayNetworking.send(player, new BuildPackets.Placing("")));
 	private final BuildSites buildSites;
 	private final Recorders recorders;
@@ -171,7 +173,7 @@ public final class ApexBots {
 		this.selections.tick(this.server.getTickCount());
 		this.placements.tick(this.server.getTickCount());
 		this.buildSites.tick(this.server.getTickCount());
-		this.builds.tick();
+		this.builds.tick(this.server);
 		// Bots can die by the dozen, and one save is enough for all of them
 		if (--this.saveIn <= 0) {
 			this.saveIn = this.config.server().saveInterval;
@@ -314,6 +316,10 @@ public final class ApexBots {
 
 	public Selections selections() {
 		return this.selections;
+	}
+
+	public ApprenticeRules apprentice() {
+		return this.apprentice;
 	}
 
 	public Placements placements() {

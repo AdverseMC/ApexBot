@@ -3,6 +3,7 @@ package dev.apexbot.gui;
 import dev.apexbot.config.ConfigEditor;
 import dev.apexbot.config.ConfigEditor.Place;
 import dev.apexbot.config.SettingInfo;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -27,7 +28,7 @@ import org.jspecify.annotations.Nullable;
  * Edits {@code config.json}, here or on a server. Made only of Minecraft's own widgets, without own textures, so that
  * resource packs change it like every other menu. The only color is red, for warnings.
  */
-public final class ConfigScreen extends SlidingScreen {
+public final class ConfigScreen extends SlidingScreen implements Edits {
 	private static final String ALL = ConfigEditor.ALL;
 	/** Instead of a mode: only what matters in all of them. */
 	private static final String GLOBAL = "global";
@@ -46,7 +47,7 @@ public final class ConfigScreen extends SlidingScreen {
 	private String search = "";
 	private @Nullable SettingList list;
 	private @Nullable Button resetAllButton;
-	private @Nullable Button saveButton;
+	private final Button applyButton = Edits.applyButton(this);
 	private @Nullable Button closeButton;
 
 	ConfigScreen(final SettingsScreen settings, final String title, final ConfigEditor editor) {
@@ -87,8 +88,8 @@ public final class ConfigScreen extends SlidingScreen {
 		LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
 		this.resetAllButton = footer.addChild(Button.builder(Component.literal("Reset all"), button -> this.askToResetAll())
 			.tooltip(Tooltip.create(Component.literal("Sets everything back to its default, for all modes and difficulties"))).width(FOOTER_BUTTON_WIDTH).build());
-		this.saveButton = footer.addChild(Button.builder(Component.literal("Save"), button -> this.settings.save(this.editor))
-			.tooltip(Tooltip.create(Component.literal("Bots in an open world use the new settings at once"))).width(FOOTER_BUTTON_WIDTH).build());
+		this.applyButton.setTooltip(Tooltip.create(Component.literal("Bots in an open world use the new settings at once")));
+		footer.addChild(this.applyButton);
 		this.closeButton = footer.addChild(Button.builder(CommonComponents.GUI_CANCEL, button -> this.onClose()).width(FOOTER_BUTTON_WIDTH).build());
 		this.layout.visitWidgets(widget -> this.addRenderableWidget(widget));
 		this.showSettings();
@@ -140,10 +141,9 @@ public final class ConfigScreen extends SlidingScreen {
 
 	/** Call after every change. */
 	void updateButtons() {
-		if (this.saveButton != null && this.closeButton != null && this.resetAllButton != null && this.list != null) {
-			boolean isUnsaved = this.editor.hasUnsavedChanges();
-			this.saveButton.active = isUnsaved && !this.settings.isWaiting() && !this.list.hasMistakes();
-			this.closeButton.setMessage(isUnsaved ? CommonComponents.GUI_CANCEL : CommonComponents.GUI_DONE);
+		if (this.closeButton != null && this.resetAllButton != null) {
+			Edits.update(this.applyButton, this);
+			this.closeButton.setMessage(this.editor.hasUnsavedChanges() ? CommonComponents.GUI_CANCEL : CommonComponents.GUI_DONE);
 			this.resetAllButton.active = this.editor.hasAnySet();
 		}
 	}
@@ -159,7 +159,7 @@ public final class ConfigScreen extends SlidingScreen {
 				this.minecraft.gui.setScreen(this);
 			},
 			Component.literal("Reset all settings?"),
-			SettingText.warning("Everything goes back to its default, for all modes and difficulties. This only becomes final when you save.")
+			SettingText.warning("Everything goes back to its default, for all modes and difficulties. This only counts once you apply it.")
 		));
 	}
 
@@ -179,16 +179,33 @@ public final class ConfigScreen extends SlidingScreen {
 	}
 
 	@Override
-	public void onClose() {
-		if (!this.editor.hasUnsavedChanges()) {
-			this.leaveTo(this.settings);
-			return;
+	public List<String> edits() {
+		List<String> all = new ArrayList<>();
+		if (this.editor.problem() != null) {
+			all.add("A new file instead of the damaged one");
 		}
 
-		this.minecraft.gui.setScreen(new ConfirmScreen(
-			yes -> this.minecraft.gui.setScreen(yes ? this.settings : this),
-			Component.literal("Leave without saving?"),
-			SettingText.warning("Your changes will be lost.")
-		));
+		this.editor.changes().forEach((key, value) -> all.add(SettingText.describe(this.editor, key, value)));
+		return all;
+	}
+
+	@Override
+	public boolean canApply() {
+		return !this.settings.isWaiting() && this.list != null && !this.list.hasMistakes();
+	}
+
+	@Override
+	public void applyEdits() {
+		this.settings.save(this.editor);
+	}
+
+	/** Nothing to do, because the settings screen opens the file again. */
+	@Override
+	public void discardEdits() {
+	}
+
+	@Override
+	public void onClose() {
+		Edits.leave(this, this, () -> this.leaveTo(this.settings));
 	}
 }

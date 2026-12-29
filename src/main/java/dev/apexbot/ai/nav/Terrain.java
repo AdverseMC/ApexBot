@@ -17,6 +17,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -44,6 +46,8 @@ public final class Terrain implements JumpPlanner.Space {
 	static final byte HAZARD = 7;
 	/** A door or a gate that is open, or that anyone can open by hand. Bots only go straight through, never past it or around its corner. */
 	static final byte DOOR = 8;
+	/** A closed trapdoor at the bottom of its place. Bots stand on it with their feet in the same place, and do not fall through. */
+	static final byte FLOOR = 9;
 
 	private static final double CARPET_HEIGHT = 0.2;
 	private static final double HALF_WIDTH = 0.29;
@@ -112,6 +116,9 @@ public final class Terrain implements JumpPlanner.Space {
 			return HAZARD;
 		} else if (state.is(Blocks.COBWEB)) {
 			return WEB;
+		} else if (state.getBlock() instanceof IronBarsBlock || state.getBlock() instanceof TrapDoorBlock && isOpened(state)) {
+			// Glass panes, too. Whoever walks on top of something so thin falls off
+			return TALL;
 		} else if (state.is(Blocks.LADDER) || state.is(Blocks.SCAFFOLDING)) {
 			return LADDER;
 		} else if (state.getBlock() instanceof DoorBlock door && (isOpened(state) || door.type().canOpenByHand()) || state.getBlock() instanceof FenceGateBlock && !isOpened(state)) {
@@ -124,6 +131,8 @@ public final class Terrain implements JumpPlanner.Space {
 			return TALL;
 		} else if (height > CARPET_HEIGHT) {
 			return WALL;
+		} else if (height > 0.0 && state.getBlock() instanceof TrapDoorBlock) {
+			return FLOOR;
 		}
 
 		return state.getFluidState().isEmpty() ? AIR : WATER;
@@ -185,16 +194,22 @@ public final class Terrain implements JumpPlanner.Space {
 	/** Can a bot be with its feet in this cell? */
 	public boolean canStand(final int x, final int y, final int z) {
 		byte feet = this.kind(x, y, z);
-		if (!isOpen(feet) || !isOpen(this.kind(x, y + 1, z))) {
+		if (!isOpen(feet) && feet != FLOOR || !isOpen(this.kind(x, y + 1, z))) {
 			return false;
 		}
 
-		if (feet == WATER || feet == LADDER) {
+		if (feet == WATER || feet == LADDER || feet == FLOOR) {
 			return true;
 		}
 
 		byte below = this.kind(x, y - 1, z);
 		return below == WALL || below == LADDER;
+	}
+
+	/** Whether someone can stand on this block. Ladders and scaffolding are something to stand on, too. */
+	boolean canStandOn(final BlockPos block) {
+		byte kind = this.kind(block.getX(), block.getY(), block.getZ());
+		return kind == WALL || kind == LADDER;
 	}
 
 	// ---- Doors ----
@@ -233,6 +248,15 @@ public final class Terrain implements JumpPlanner.Space {
 		return 1.0 + this.top(toX, y, toZ) - this.top(x, y - 1, z) <= JUMP_HEIGHT;
 	}
 
+	/** How high the feet of a bot really are when it stands in this cell. On a slab, that is lower than the cell. */
+	public double standingHeight(final BlockPos feet) {
+		if (this.kind(feet.getX(), feet.getY(), feet.getZ()) == FLOOR) {
+			return feet.getY() + this.state(feet.getX(), feet.getY(), feet.getZ()).getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).max(Direction.Axis.Y);
+		}
+
+		return feet.getY() - 1.0 + this.top(feet.getX(), feet.getY() - 1, feet.getZ());
+	}
+
 	/** How much of its place a block fills, from the bottom. */
 	private double top(final int x, final int y, final int z) {
 		return this.kind(x, y, z) == WALL ? this.state(x, y, z).getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).max(Direction.Axis.Y) : 1.0;
@@ -249,7 +273,8 @@ public final class Terrain implements JumpPlanner.Space {
 		if (isOpen(this.kind(x, y, z)) && isOpen(this.kind(x, y + 1, z))) {
 			for (int drop = 1; drop <= maxDrop; drop++) {
 				if (this.canStand(x, y - drop, z)) {
-					return y - drop;
+					// On a slab, it would fall half a block further
+					return drop < maxDrop || this.top(x, y - drop - 1, z) == 1.0 ? y - drop : NOWHERE;
 				}
 
 				if (!isOpen(this.kind(x, y - drop, z))) {
@@ -404,7 +429,7 @@ public final class Terrain implements JumpPlanner.Space {
 	private static final int[] HANG_Z = {0, 0, 0, 1, -1, 1, -1, 1, -1};
 
 	/** The cell a bot is in. It may be hanging over an edge while standing on the block beside it. */
-	long cellAt(final Vec3 pos) {
+	public long cellAt(final Vec3 pos) {
 		int y = Mth.floor(pos.y + 0.5);
 		for (int i = 0; i < HANG_X.length; i++) {
 			int x = Mth.floor(pos.x + HANG_X[i] * HALF_WIDTH);

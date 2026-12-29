@@ -19,7 +19,7 @@ import java.util.stream.StreamSupport;
  * @param reader finds those that are finished, and made for a Minecraft version
  */
 public record Site(String name, URI page, URI api, Reader reader) {
-	private static final String GITHUB = "AdverseYT/ApexBot";
+	private static final String GITHUB = "AdverseMC/ApexBot";
 	/** The last part of the address of the mod's page on Modrinth. As long as it is empty, Modrinth is not asked, and there is no button for it. */
 	private static final String MODRINTH = "";
 

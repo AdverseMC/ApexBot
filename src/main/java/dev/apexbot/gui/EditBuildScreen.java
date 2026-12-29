@@ -22,10 +22,14 @@ final class EditBuildScreen extends MenuScreen {
 		this.addFrame();
 		LinearLayout buttons = this.layout.addToContents(LinearLayout.vertical().spacing(4));
 		buttons.defaultCellSetting().alignHorizontallyCenter();
-		buttons.addChild(new BigIcon(this.build.name(), BuildBox.icon(this.build)));
+		buttons.addChild(new BuildIcon(this.build));
 		this.addButton(buttons, "Set icon", "Choose any item to stand for this build", () -> this.minecraft.gui.setScreen(
 			new IconScreen(this, "Icon of build " + this.build.name(), item -> this.ask(Action.SET_ICON, item))
 		));
+		if (this.build.isIconChosen()) {
+			this.addButton(buttons, "Remove icon", "Shows the build itself again", () -> this.ask(Action.SET_ICON, ""));
+		}
+
 		this.addButton(buttons, "Rename", "Gives this build another name", () -> this.minecraft.gui.setScreen(new AskScreen(
 			this.page, this, "Rename build " + this.build.name(), AskScreen.BUILD_NAME, this.build.name(), "Rename", name -> this.ask(Action.RENAME, name)
 		)));

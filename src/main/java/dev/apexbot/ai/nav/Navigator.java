@@ -37,6 +37,7 @@ public final class Navigator {
 
 	private final PathFinder pathFinder;
 	private boolean opensDoors;
+	private boolean jumps = true;
 	private @Nullable Path path;
 	private int index;
 	private Destination goal = new Destination(0L, Vec3.ZERO, 0.0);
@@ -59,6 +60,11 @@ public final class Navigator {
 	/** Whether ways may lead through closed doors. */
 	public void setOpensDoors(final boolean opensDoors) {
 		this.opensDoors = opensDoors;
+	}
+
+	/** Whether ways may lead over gaps, with a {@link Jump}. */
+	public void setJumps(final boolean jumps) {
+		this.jumps = jumps;
 	}
 
 	public void reset() {
@@ -182,7 +188,7 @@ public final class Navigator {
 				this.badJumps.clear();
 			}
 
-			this.path = this.pathFinder.find(terrain, terrain.cellAt(pos), newGoal, maxDrop, this.opensDoors, maxNodes * this.effort, this.badJumps);
+			this.path = this.pathFinder.find(terrain, terrain.cellAt(pos), newGoal, maxDrop, this.opensDoors, this.jumps, maxNodes * this.effort, this.badJumps);
 			this.index = 0;
 			this.goal = newGoal;
 			this.plannedAt = now;

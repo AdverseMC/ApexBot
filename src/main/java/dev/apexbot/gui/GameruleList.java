@@ -1,13 +1,15 @@
 package dev.apexbot.gui;
 
-import dev.apexbot.config.Gamerule;
+import dev.apexbot.config.Toggle;
 import dev.apexbot.network.GamerulePackets.RuleState;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -16,7 +18,7 @@ import net.minecraft.util.Util;
 import org.joml.Vector2i;
 import org.jspecify.annotations.Nullable;
 
-/** The rules on the {@link GamerulesPage}, as boxes under their headings. */
+/** The rules on the {@link GamerulesPage} and the {@link ApprenticeScreen}, as boxes under their headings. */
 final class GameruleList extends DrawnList {
 	private static final int MAX_COLUMNS = 5;
 	/** On both sides together, for the scrollbar. */
@@ -32,7 +34,8 @@ final class GameruleList extends DrawnList {
 	private static final int TOOLTIP_WIDTH = 240;
 	private static final int TOOLTIP_GAP = 6;
 
-	private final BiConsumer<Gamerule, Optional<Boolean>> changing;
+	private final Function<String, ? extends @Nullable Toggle> byId;
+	private final BiConsumer<String, Optional<Boolean>> changing;
 	private List<RuleBox> boxes = List.of();
 	private Optional<Component> message = Optional.empty();
 	private long lastScroll;
@@ -40,27 +43,32 @@ final class GameruleList extends DrawnList {
 	private @Nullable RuleBox current;
 	private long currentSince;
 
-	/** @param changing gets the new value of a rule after every click */
-	GameruleList(final BiConsumer<Gamerule, Optional<Boolean>> changing) {
+	/**
+	 * @param byId finds a rule by its name, or null
+	 * @param changing gets the name of a rule and its new value after every click
+	 */
+	GameruleList(final Function<String, ? extends @Nullable Toggle> byId, final BiConsumer<String, Optional<Boolean>> changing) {
 		super(Minecraft.getInstance(), 0, 0, 0, RuleBox.HEIGHT + WidgetRow.GAP);
+		this.byId = byId;
 		this.changing = changing;
 	}
 
-	/** Stays where it is scrolled to, as far as that is still possible. */
-	void show(final List<RuleState> rules, final Optional<Component> newMessage) {
+	/** Stays where it is scrolled to, as far as that is still possible. @param edited the names of those that are not applied yet */
+	void show(final List<RuleState> rules, final Set<String> edited, final Optional<Component> newMessage) {
 		// A server with a newer version may have more
-		List<RuleState> known = rules.stream().filter(state -> Gamerule.byId(state.rule()) != null).toList();
+		List<RuleState> known = rules.stream().filter(state -> this.byId.apply(state.rule()) != null).toList();
 		boolean hasSameBoxes = this.message.isEmpty() && newMessage.isEmpty() && known.stream().map(RuleState::rule).toList().equals(this.boxes.stream().map(box -> box.rule.id()).toList());
 		this.message = newMessage;
 		if (hasSameBoxes) {
 			// Keeps the one the player is on
 			for (int i = 0; i < known.size(); i++) {
-				this.boxes.get(i).show(known.get(i));
+				this.boxes.get(i).show(known.get(i), edited.contains(known.get(i).rule()));
 			}
 		} else {
 			this.boxes = known.stream().map(state -> {
-				Gamerule rule = Gamerule.byId(state.rule());
-				return new RuleBox(rule, state, value -> this.changing.accept(rule, value));
+				RuleBox box = new RuleBox(this.byId.apply(state.rule()), state, value -> this.changing.accept(state.rule(), value));
+				box.show(state, edited.contains(state.rule()));
+				return box;
 			}).toList();
 			this.arrange();
 		}

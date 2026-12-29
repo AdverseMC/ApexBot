@@ -46,18 +46,30 @@ public final class GamerulePackets {
 	 * A rule as it is for somebody.
 	 *
 	 * @param isOwn whether it was set for just them
-	 * @param origin if not, where the value comes from, such as "team reds". Empty for the default
+	 * @param inherited what it is without that
+	 * @param origin where that comes from, such as "team reds". Empty for the default
 	 * @param exceptions who has a value of their own below this, such as "team reds: off"
 	 */
-	public record RuleState(String rule, Optional<Boolean> value, boolean isOwn, String origin, List<String> exceptions) {
-		private static final StreamCodec<ByteBuf, RuleState> CODEC = StreamCodec.composite(
+	public record RuleState(String rule, Optional<Boolean> value, boolean isOwn, Optional<Boolean> inherited, String origin, List<String> exceptions) {
+		static final StreamCodec<ByteBuf, RuleState> CODEC = StreamCodec.composite(
 			ByteBufCodecs.STRING_UTF8, RuleState::rule,
 			VALUE, RuleState::value,
 			ByteBufCodecs.BOOL, RuleState::isOwn,
+			VALUE, RuleState::inherited,
 			ByteBufCodecs.STRING_UTF8, RuleState::origin,
 			NAMES, RuleState::exceptions,
 			RuleState::new
 		);
+
+		/** As it is once this is set for just them. */
+		public RuleState with(final Optional<Boolean> newValue) {
+			return new RuleState(this.rule, newValue, true, this.inherited, this.origin, this.exceptions);
+		}
+
+		/** As it is once nothing is set for just them. */
+		public RuleState reset() {
+			return new RuleState(this.rule, this.inherited, false, this.inherited, this.origin, this.exceptions);
+		}
 	}
 
 	/**

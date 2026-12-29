@@ -2,6 +2,7 @@ package dev.apexbot;
 
 import dev.apexbot.api.BotBodies;
 import dev.apexbot.command.BotCommand;
+import dev.apexbot.command.ApprenticeRequests;
 import dev.apexbot.command.BuildRequests;
 import dev.apexbot.command.ConfigCommand;
 import dev.apexbot.command.DifficultyRequests;
@@ -20,6 +21,7 @@ import dev.apexbot.command.TeamRequests;
 import dev.apexbot.config.Config;
 import dev.apexbot.entity.Geysers;
 import dev.apexbot.network.Answer;
+import dev.apexbot.network.ApprenticePackets;
 import dev.apexbot.network.BuildPackets;
 import dev.apexbot.network.ConfigPackets;
 import dev.apexbot.network.DifficultyPackets;
@@ -88,6 +90,8 @@ public final class FakePlayersMod implements ModInitializer {
 		BuildPackets.register();
 		GamerulePackets.register();
 		DifficultyPackets.register();
+		ApprenticePackets.register();
+		ServerPlayNetworking.registerGlobalReceiver(ApprenticePackets.Ask.TYPE, (ask, context) -> context.responseSender().sendPacket(ApprenticeRequests.answer(context.player(), ask)));
 		ServerPlayNetworking.registerGlobalReceiver(BuildPackets.Ask.TYPE, (ask, context) -> context.responseSender().sendPacket(BuildRequests.answer(context.player(), ask)));
 		ServerPlayNetworking.registerGlobalReceiver(BuildPackets.Start.TYPE, (start, context) -> context.responseSender().sendPacket(BuildRequests.answer(context.player(), start)));
 		ServerPlayNetworking.registerGlobalReceiver(MovePackets.Ask.TYPE, (ask, context) -> context.responseSender().sendPacket(MoveRequests.answer(context.player(), ask)));

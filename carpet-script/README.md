@@ -1,6 +1,6 @@
 # ApexBot as a Carpet script
 
-The original version of ApexBot, a script for [Carpet Mod](https://github.com/gnembon/fabric-carpet), also made by AdverseYT.
+The original version of ApexBot, a script for [Carpet Mod](https://github.com/gnembon/fabric-carpet), also made by AdverseMC.
 You don't need it to use the mod.
 
 It is meant for fights with a single bot, and has fewer features than the mod.

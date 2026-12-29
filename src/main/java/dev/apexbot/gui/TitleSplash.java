@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Style;
 public final class TitleSplash implements ClientModInitializer {
 	/** The same as Minecraft's own. */
 	private static final int YELLOW = -256;
-	private static final SplashRenderer SPLASH = new SplashRenderer(Component.literal("ApexBot - Created by AdverseYT").setStyle(Style.EMPTY.withColor(YELLOW)));
+	private static final SplashRenderer SPLASH = new SplashRenderer(Component.literal("ApexBot - Created by AdverseMC").setStyle(Style.EMPTY.withColor(YELLOW)));
 
 	@Override
 	public void onInitializeClient() {

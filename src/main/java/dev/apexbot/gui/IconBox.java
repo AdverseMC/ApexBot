@@ -57,9 +57,13 @@ abstract class IconBox extends Box {
 		}
 	}
 
+	void drawIcon(final GuiGraphicsExtractor graphics) {
+		BigIcon.draw(graphics, this.icon, this.getX() + (WIDTH - BigIcon.SIZE) / 2, this.getY() + ICON_TOP);
+	}
+
 	@Override
 	void drawContents(final GuiGraphicsExtractor graphics, final Font font) {
-		BigIcon.draw(graphics, this.icon, this.getX() + (WIDTH - BigIcon.SIZE) / 2, this.getY() + ICON_TOP);
+		this.drawIcon(graphics);
 		graphics.centeredText(font, this.shownName, this.getX() + WIDTH / 2, this.getY() + NAME_TOP, WHITE);
 	}
 }

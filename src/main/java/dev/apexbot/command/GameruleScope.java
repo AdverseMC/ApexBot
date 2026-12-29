@@ -80,6 +80,15 @@ record GameruleScope(ApexBots mod, @Nullable PlayerTeam team, @Nullable ApexBot 
 		}
 	}
 
+	/** What would count if it was not set here. Null means automatic. */
+	@Nullable Boolean inherited(final Gamerule rule) {
+		if (this.bot != null && BotTeams.of(this.bot.body().player()) instanceof Team its) {
+			return this.mod.teams().rules(its).get(rule);
+		}
+
+		return this.bot == null && this.team == null ? rule.defaultValue() : this.mod.manager().globalRules().get(rule);
+	}
+
 	/** Where a rule that is not set here comes from. Empty for the default. */
 	String origin(final Gamerule rule) {
 		if (this.bot != null && BotTeams.of(this.bot.body().player()) instanceof Team its && this.mod.teams().rules(its).isSet(rule)) {
