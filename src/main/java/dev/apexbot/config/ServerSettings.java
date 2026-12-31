@@ -9,6 +9,9 @@ public final class ServerSettings {
 	@Setting(label = "Look up skins", value = "Gives new bots the skin of the account with their name, which sends the name to Mojang",
 		effect = "Off: default skins, and nothing is sent.")
 	public boolean lookUpSkins = true;
+	@Setting(label = "Hide crowds on locator bar", value = "Takes the dots of bots off everyone's locator bar while there are more than 50 bots. Real players keep theirs",
+		effect = "Off: a dot for every bot, which costs FPS in large fights.")
+	public boolean hideCrowdsOnLocatorBar = true;
 	@Setting(label = "Pathfinding budget per tick", value = "How many positions all bots together may check per tick to find their way", slider = 50000, min = 100,
 		effect = "Lower: less lag, but bots in crowds react later.")
 	public int pathNodesPerTick = 6000;

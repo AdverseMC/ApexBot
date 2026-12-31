@@ -9,8 +9,19 @@ accessible	field	net/minecraft/server/network/ServerGamePacketListenerImpl	comma
 accessible	field	net/minecraft/server/network/ServerCommandSuggestionsProvider	player	Lnet/minecraft/server/level/ServerPlayer;
 # So that no chunks are sent to bots, and no entities are tracked for them
 accessible	field	net/minecraft/server/network/PlayerChunkSender	maxUnacknowledgedBatches	I
+accessible	field	net/minecraft/server/level/ChunkMap	playerMap	Lnet/minecraft/server/level/PlayerMap;
+accessible	class	net/minecraft/server/level/ChunkMap$DistanceManager
+accessible	field	net/minecraft/server/level/ChunkMap	distanceManager	Lnet/minecraft/server/level/ChunkMap$DistanceManager;
+accessible	field	net/minecraft/server/level/ChunkMap$TrackedEntity	lastSectionPos	Lnet/minecraft/core/SectionPos;
+# So that nothing is sent to bots that they would only throw away
+accessible	field	net/minecraft/server/players/PlayerList	players	Ljava/util/List;
+mutable	field	net/minecraft/server/players/PlayerList	players	Ljava/util/List;
+accessible	field	net/minecraft/server/level/ServerLevel	players	Ljava/util/List;
+mutable	field	net/minecraft/server/level/ServerLevel	players	Ljava/util/List;
 # So that spawning a bot does not prepare over a thousand advancements it never works towards
 accessible	field	net/minecraft/server/players/PlayerList	advancements	Ljava/util/Map;
+# So that bots are saved one after the other
+accessible	method	net/minecraft/server/players/PlayerList	save	(Lnet/minecraft/server/level/ServerPlayer;)V
 # The yellow text on the title screen
 accessible	field	net/minecraft/client/gui/screens/TitleScreen	splash	Lnet/minecraft/client/gui/components/SplashRenderer;
 # How far a player is from losing the next point of saturation, for the overlay on the hunger bar
@@ -25,3 +36,7 @@ accessible	field	net/minecraft/client/gui/GuiGraphicsExtractor	scissorStack	Lnet
 accessible	field	net/minecraft/client/renderer/block/BlockModelRenderState	specialRenderer	Lnet/minecraft/client/renderer/special/SpecialModelRenderer;
 # Whether a torch or sign would end up on the wall or on the ground, before a bot places it
 accessible	method	net/minecraft/world/item/BlockItem	getPlacementState	(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/level/block/state/BlockState;
+# How far a monster looks for players
+accessible	field	net/minecraft/world/entity/ai/targeting/TargetingConditions	range	D
+# So that the inventories of bots are not compared every tick, for a client that does not exist
+mutable	field	net/minecraft/world/entity/player/Player	inventoryMenu	Lnet/minecraft/world/inventory/InventoryMenu;

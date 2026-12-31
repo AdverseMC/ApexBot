@@ -36,6 +36,8 @@ public final class ApexBot {
 	/** Finding the nearest of many targets is the one thing that grows with bots times targets, so it gets rarer with more of them. */
 	private static final int TARGETS_PER_EXTRA_TICK = 40;
 	private static final int CLOSEST_COUNT = 4;
+	/** With more targets than this, it is quicker to look at who is nearby than to look for each of them. */
+	private static final int MANY_TARGETS = 16;
 
 	private final BotManager manager;
 	private final BotBody body;
@@ -49,7 +51,8 @@ public final class ApexBot {
 	private final Map<CombatMode, Brain> brains = new EnumMap<>(CombatMode.class);
 	private final Director director;
 
-	private final Set<UUID> targets = new LinkedHashSet<>();
+	/** Shared with other bots, see {@link TargetLists}. If the bot itself is in there, it does not mean anything. */
+	private Set<UUID> targets = Set.of();
 	private boolean fighting;
 	private @Nullable LivingEntity target;
 	private long targetSince;
@@ -208,7 +211,7 @@ public final class ApexBot {
 		String settings = this.hasBrain ? this.modeLabel() + ", " + this.difficulty : "only does what it is told";
 		BotReport report = new BotReport("%s: %s, %s".formatted(this.label(), this.state().id(), settings), this.now());
 		report.topic("Target").add(this.target == null ? "none" : this.target.getName().getString() + String.format(Locale.ROOT, " at %.1f blocks", Math.sqrt(this.distanceToTargetSqr())))
-			.add(this.targets.size() + " on the list")
+			.add(this.targetCount() + " on the list")
 			.add(this.closest.size() + " watched");
 		report.topic("Body")
 			.add(String.format(Locale.ROOT, "health %.1f + %.1f", player.getHealth(), player.getAbsorptionAmount()))
@@ -255,7 +258,21 @@ public final class ApexBot {
 	}
 
 	public Set<UUID> targets() {
-		return Collections.unmodifiableSet(this.targets);
+		if (!this.targets.contains(this.body.uuid())) {
+			return this.targets;
+		}
+
+		Set<UUID> others = new LinkedHashSet<>(this.targets);
+		others.remove(this.body.uuid());
+		return Collections.unmodifiableSet(others);
+	}
+
+	Set<UUID> targetList() {
+		return this.targets;
+	}
+
+	private int targetCount() {
+		return this.targets.size() - (this.targets.contains(this.body.uuid()) ? 1 : 0);
 	}
 
 	/** Fights these, and nobody else. */
@@ -264,33 +281,44 @@ public final class ApexBot {
 			return;
 		}
 
-		this.targets.clear();
-		this.targets.addAll(newTargets);
-		this.targets.remove(this.body.uuid());
-		this.fighting = !this.targets.isEmpty();
+		this.targets = this.manager.targetLists().of(newTargets);
+		this.fighting = this.targetCount() > 0;
 		this.lookAroundAt = 0L;
 		this.navigator.reset();
 	}
 
-	/** Also fights this one. */
-	void addTarget(final UUID attacker) {
-		if (this.hasBrain && !attacker.equals(this.body.uuid()) && this.targets.add(attacker)) {
-			this.fighting = true;
-			this.lookAroundAt = 0L;
+	/** Whether that would be a new target. */
+	boolean mayHunt(final UUID attacker) {
+		return this.hasBrain && !this.targets.contains(attacker) && !attacker.equals(this.body.uuid());
+	}
+
+	/**
+	 * Also fights this one.
+	 *
+	 * @param list the targets including the new one
+	 */
+	void addTarget(final UUID attacker, final Set<UUID> list) {
+		this.targets = list;
+		this.fighting = true;
+		if (this.player().level().getEntity(attacker) instanceof LivingEntity entity && this.canFight(entity)) {
+			this.addToClosest(entity);
 		}
 	}
 
-	void removeTarget(final UUID former) {
-		if (this.targets.remove(former)) {
+	/** @param list the targets without this one */
+	void removeTarget(final UUID former, final Set<UUID> list) {
+		this.targets = list;
+		if (this.closest.removeIf(entity -> entity.getUUID().equals(former))) {
+			// There is room for somebody else now
 			this.lookAroundAt = 0L;
 		}
 	}
-
 	public void stopFighting() {
 		this.moves.reset();
 		this.brain.reset();
 		this.director.reset();
-		this.targets.clear();
+		this.targets = Set.of();
+		this.manager.targetLists().forgetHunted();
 		this.fighting = false;
 		this.target = null;
 		this.closest.clear();
@@ -336,12 +364,18 @@ public final class ApexBot {
 		}
 
 		if (this.now() >= this.lookAroundAt || !this.canFight(this.target)) {
-			this.lookAroundAt = this.now() + this.manager.settings().lookAroundTicks + this.targets.size() / TARGETS_PER_EXTRA_TICK;
+			this.lookAroundAt = this.now() + this.manager.settings().lookAroundTicks + this.targetCount() / TARGETS_PER_EXTRA_TICK;
 			this.closest.clear();
-			for (UUID id : this.targets) {
-				Entity entity = this.player().level().getEntity(id);
-				if (this.canFight(entity)) {
-					this.addToClosest((LivingEntity)entity);
+			Vec3 pos = this.position();
+			if (this.targets.size() > MANY_TARGETS) {
+				// All targets are players or bots
+				this.closest.addAll(this.manager.players(this.player().level()).find(pos.x, pos.y, pos.z, -1.0, CLOSEST_COUNT, player -> this.targets.contains(player.getUUID()) && this.canFight(player)));
+			} else {
+				for (UUID id : this.targets) {
+					Entity entity = this.player().level().getEntity(id);
+					if (this.canFight(entity)) {
+						this.addToClosest((LivingEntity)entity);
+					}
 				}
 			}
 		} else {

@@ -21,4 +21,14 @@ public interface BotBackend extends BotBodies {
 
 	/** Call when datapacks were reloaded. */
 	void onDataReloaded();
+
+	/**
+	 * Call when the world is saved.
+	 *
+	 * @param atOnce or else a few bots per tick
+	 */
+	void saveAll(boolean atOnce);
+
+	/** Call once per tick. */
+	void tick();
 }

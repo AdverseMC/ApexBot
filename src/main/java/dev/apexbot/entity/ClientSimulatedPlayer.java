@@ -64,6 +64,21 @@ abstract class ClientSimulatedPlayer extends ServerPlayer {
 		return this.wasUnderwater;
 	}
 
+	/** The usual case first: standing up, with room for it. Then there is also room for everything else that vanilla would check. */
+	@Override
+	protected void updatePlayerPose() {
+		boolean staysUpright = this.getPose() == Pose.STANDING
+			&& !this.isShiftKeyDown()
+			&& !this.isSleeping()
+			&& !this.isSwimming()
+			&& !this.isFallFlying()
+			&& !this.isAutoSpinAttack()
+			&& this.canPlayerFitWithinBlocksAndEntitiesWhen(Pose.STANDING);
+		if (!staysUpright) {
+			super.updatePlayerPose();
+		}
+	}
+
 	// ---- LocalPlayer.aiStep ----
 
 	@Override

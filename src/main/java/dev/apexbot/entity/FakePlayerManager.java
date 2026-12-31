@@ -66,17 +66,24 @@ public final class FakePlayerManager implements BotBackend {
 	private final Map<String, FakeServerPlayer> bots = new LinkedHashMap<>();
 	private final SkinLookup skins;
 	private final BooleanSupplier lookUpSkins;
+	private final LocatorDots locatorDots;
 	/** Names of bots that are still waiting for their skin. */
 	private final Set<String> arriving = new HashSet<>();
+	/** Made later, because there is no player list yet when the server starts. */
+	private @Nullable BotSaves saves;
 	private boolean stopping;
 	/** All advancements, but nothing to do for them. Belongs to {@link #advancementsOf}. */
 	private @Nullable ServerAdvancementManager advancements;
 	private @Nullable ServerAdvancementManager advancementsOf;
 
-	/** @param lookUpSkins whether bots may get the skin of the account with their name, and its upper and lower case */
-	public FakePlayerManager(final MinecraftServer server, final SkinLookup skins, final BooleanSupplier lookUpSkins) {
+	/**
+	 * @param lookUpSkins whether bots may get the skin of the account with their name, and its upper and lower case
+	 * @param hideCrowds whether large crowds stay off the locator bar
+	 */
+	public FakePlayerManager(final MinecraftServer server, final SkinLookup skins, final BooleanSupplier lookUpSkins, final BooleanSupplier hideCrowds) {
 		this.server = server;
 		this.lookUpSkins = lookUpSkins;
+		this.locatorDots = new LocatorDots(hideCrowds);
 		this.skins = skins;
 	}
 
@@ -155,7 +162,7 @@ public final class FakePlayerManager implements BotBackend {
 		PropertyMap properties = request.skin().map(skin -> new PropertyMap(ImmutableMultimap.of(skin.name(), skin))).orElse(PropertyMap.EMPTY);
 		GameProfile profile = new GameProfile(request.uuid(), name, properties);
 		this.prepareAdvancements(request.uuid());
-		FakeServerPlayer bot = new FakeServerPlayer(this.server, request.level(), profile, CLIENT_INFORMATION);
+		FakeServerPlayer bot = new FakeServerPlayer(this.server, request.level(), profile, CLIENT_INFORMATION, this.locatorDots);
 		boolean restored = restore && this.loadData(bot);
 		bot.absSnapTo(request.position().x, request.position().y, request.position().z, request.yaw(), request.pitch());
 		bot.setYHeadRot(request.yaw());
@@ -176,6 +183,23 @@ public final class FakePlayerManager implements BotBackend {
 		return bot;
 	}
 
+	@Override
+	public void saveAll(final boolean atOnce) {
+		if (this.saves == null) {
+			this.saves = new BotSaves(this.server.getPlayerList());
+		}
+
+		this.saves.save(this.bots.values(), atOnce);
+	}
+
+	@Override
+	public void tick() {
+		this.locatorDots.tick(this.bots.values());
+		if (this.saves != null) {
+			this.saves.tick();
+		}
+	}
+
 	/**
 	 * Bots do not work towards advancements, see {@link #onDataReloaded}. Vanilla prepares all of them for every player who logs in,
 	 * which would be most of the work of spawning a bot, and uses this instead if it is there already.
@@ -193,7 +217,12 @@ public final class FakePlayerManager implements BotBackend {
 
 		PlayerList playerList = this.server.getPlayerList();
 		Path file = this.server.getWorldPath(LevelResource.PLAYER_ADVANCEMENTS_DIR).resolve(id + ".json");
-		playerList.advancements.put(id, new PlayerAdvancements(this.server.getFixerUpper(), playerList, this.advancements, file, null));
+		playerList.advancements.put(id, new PlayerAdvancements(this.server.getFixerUpper(), playerList, this.advancements, file, null) {
+			/** There is nothing in it. */
+			@Override
+			public void save() {
+			}
+		});
 	}
 
 	/** Vanilla saves bots along with all other players, but only reads that when a real one logs in. */

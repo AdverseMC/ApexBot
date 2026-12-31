@@ -23,6 +23,9 @@ public interface BotBody {
 
 	boolean isSpawned();
 
+	/** Call this if the bot never comes back once it leaves. Then nothing is saved about it, which takes a while. */
+	void forgetWhenGone();
+
 	/** Whether what the bot carries (not what it wears) vanishes when it dies, instead of littering the ground. */
 	void setItemsVanishOnDeath(boolean vanish);
 

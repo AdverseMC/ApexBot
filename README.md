@@ -3,8 +3,8 @@
 Made by AdverseMC.
 
 PvP bots with real player physics, tested on Minecraft 26.3 and 26.4.1. The mod runs on the server; players don't
-need it installed. The only dependency is Fabric API; with the mod in your own game too, there is a [menu](#the-menu), and with Mod Menu its [settings](#the-settings). There are two small mixins: one notices stabs with a spear for recordings, the other leaves bots out when
-Minecraft checks whether the server is full, and a class tweaker of a few lines, which opens what `/nick` needs and what makes large crowds cheap.
+need it installed. The only dependency is Fabric API; with the mod in your own game too, there is a [menu](#the-menu), and with Mod Menu its [settings](#the-settings). It has few mixins: two that it needs, and four that only make
+large crowds faster and can be turned off. [UPDATE_GUIDE.md](UPDATE_GUIDE.md) lists them all. If you work on the code, start with [AGENTS.md](AGENTS.md).
 
 Bots fight in five modes: sword, diamond SMP, mace, crystal and TNT minecart. They choose by
 their items, and with items for several modes they mix them in one fight. Kits, teams, settings and the bots
@@ -303,7 +303,7 @@ Without the mod in your game, edit the file on the server and run `/apexbot conf
   changes there do nothing.
 - Mistakes (unknown names, impossible values) are listed by the command and in the log, and skipped. If the file is not valid
   JSON, everything stays as it was. Only the settings screen ever changes a `config.json` that exists.
-- `server` has: `enabled`, `look_up_skins`, `path_nodes_per_tick`, `look_around_ticks`, `save_interval`, and `log_bot_states`, which writes
+- `server` has: `enabled`, `look_up_skins`, `hide_crowds_on_locator_bar`, `path_nodes_per_tick`, `look_around_ticks`, `save_interval`, and `log_bot_states`, which writes
   every change of a bot's state to the log.
 
 ## What is saved, and where
@@ -348,7 +348,8 @@ A file that is damaged is copied to `<name>.broken-<time>` before anything repla
 | `nick` | Nicknames: who really is who, and showing it to the clients | `api`, `network`, `health` |
 | `health` | The health below names, with vanilla's scoreboard | Minecraft types only |
 | `spawn` | Crowds: random names, places to stand, and spawning a few bots per tick | `ai`, `api`, `network` |
-| `mixin` | Leaves bots out of the player limit, and notices stabs with a spear for recordings | `api` |
+| `crowd` | Makes large crowds cheap: who is real (`PlayersAndBots`), who is nearest (`NearestPlayers`), what is solid (`Crowds`) | `api` |
+| `mixin` | Leaves bots out of the player limit and of what is sent to everyone, and notices stabs with a spear for recordings. Those in `mixin.performance` are only for speed. All are in `UPDATE_GUIDE.md` | `api`, `crowd`, `entity` |
 | `gui` | The settings and the menu, made of Minecraft's own widgets so that resource packs apply to them. `SettingsScreen` leads to `CustomizeScreen`, `ApprenticeScreen` and `ConfigScreen`, for which `ConfigEditor` in `config` does the work. Opened by the menu, by Mod Menu, or by `ServerConfig` when a server sends its settings. `MainMenu` has the key of the menu, `MainScreen` its categories (`CategoryBar`), each of which is a `Page`. Everything that moves is a `Glide`; screens are `SlidingScreen`s and lists `SmoothList`s. Where changes only count once they are applied, the page or screen has `Edits`, and `LeaveScreen` asks about them; `RuleEdits` are those of rules. `RuleBox` is a rule with its toggle, whose pictures are the only own ones in the menu, and `ScrollWheel` is for choosing one of several values. A `BoxesPage` shows things as boxes, and what they open are `MenuScreen`s, such as `AskScreen` for something to type, `ChooseWhoScreen` for players, `TickListScreen` for ticks that count at once `TextScreen` for something to read (`TextList`, also used for the changelog, which `ChangelogText` turns into text) and `IconScreen` for icons. `ProgressBar` is the game's own bar for bosses. `RecordingScreen` is what the key opens while a move is recorded. `SearchDropdown` is a search box with a list below, for any page, and `WhoseBar` is the one with all bots, teams and single bots. The names, groups and explanations of the gamerules are in `Gamerule`, and those for the Apprentice in `ApprenticeRule`. `MenuSize` changes the scale while the menu is open. Each `Extra` is something in the game itself that can be turned off: `FoodOverlay` and `FoodTooltip` (a `Meal` is what a food does, `FoodPackets` in `network` is what the server tells), `EffectTimers` and `Zoom`. `Extras` connects them with the game. `PreviewScreen` shows a build in 3D: its `BuildView` handles the mouse, a `BuildModel` is every face that can be seen (`BlockFaces`, and `FluidFaces` for each Minecraft version), and `BuildRenderer` draws a `BuildPicture` of it, with a `BuildCompass` below. `BuildIcon` draws a small one the same way. Never loaded on a server | `config`, `update`, `kit`, `team`, `teach`, `spawn`, `network`, `ApexBots` |
 | `update` | `Updates` looks for a newer version, on each `Site` that has the mod. The address of the mod on Modrinth belongs into `Site`; without it, only GitHub is asked. Only used by the menu | nothing else |
 | `text` | `Paint`: the colors of everything the mod says. Names, values and side notes are only marked in messages; which color that is, is decided here | nothing else |
@@ -626,43 +627,49 @@ and their kit in the brawl.
 
 ## Updating to a new Minecraft version
 
-1. Change `minecraft_version` and `fabric_api_version` in `gradle.properties`, or pass them with `-P` as above. The version of Mod Menu is at the top of `build.gradle`.
-2. Run both tests. If `predictionsAreExact` fails, the movement formulas have changed: correct `JumpBody`, and the jumps adapt by themselves.
-3. If it does not compile or start, the cause is most likely the commands. Versions after 26.3 use `src/mc26.4`; for another
-   breaking change, add a folder and choose it at the top of `build.gradle`.
-4. If the physics differ, compare `net.minecraft.client.player.LocalPlayer` between the two versions. `aiStep`,
-   `applyInput`, `modifyInput` and the sprinting checks have their counterpart in `ClientSimulatedPlayer`. Nothing else
-   copies vanilla logic, except `jumpFromGround` in `FakeServerPlayer` and the formulas in `JumpBody`.
+See [UPDATE_GUIDE.md](UPDATE_GUIDE.md).
 
 ## Publishing a version
 
-1. Change `version` in `gradle.properties`, and write what is new into `src/main/resources/assets/apexbot/changelog.md`. Its first line is `# ApexBot <version>`. The menu shows headings, lists, bold text, code and simple tables.
+1. Change `version` in `gradle.properties`, and write what is new into `src/main/resources/assets/apexbot/changelog.md`. Its first line is `# ApexBot <version>`. The menu shows headings, lists, bold text, code and simple tables. `MainMenuTest` compares how it begins, so change it there, too.
 2. Make a release on GitHub with the tag `v<version>`, the same text, and the jars. Their names have to stay as they are, because the end, such as `+mc26.3.jar`, tells the mod which Minecraft version they are for.
 3. Do not mark it as a pre-release, or players will not hear about it.
 
 ## Performance
 
-Measured with `runGameTest` on 26.3, one test at a time in a new world. A server has 50 ms per tick.
+Measured on 26.3 with an i5-12400F. The server has 50 ms for each tick; as long as it needs less, the game runs at its full 20 ticks per second.
 
-| Bots | Moving and hitting, no AI | Everyone against everyone, full SMP kits, 64x64 blocks |
+| | 0.1.3 | 0.1.4 |
 | --- | --- | --- |
-| 200 | 10 ms per tick | 21 ms per tick |
-| 500 | 22 ms per tick | 43 ms per tick |
+| 500 against 500, SMP kits, hard | 122 ms per tick | 42 ms per tick |
+| 1000 against 1000, SMP kits, hard | 394 ms per tick | 79 ms per tick |
+| 1000 builders in creative mode, a build of 61,000 blocks | 70 ms per tick | 22 ms per tick |
+| 1000 builders in survival mode, the same build | 64 ms per tick | 23 ms per tick |
 
-The AI is about 8% of that. The rest is what Minecraft does for every player. The same brawl of 200 in crystal mode, on a floor too thin
-for craters, takes 20 ms per tick. With items for every mode, it costs about as much as the brawl with SMP kits (`APEXBOT_KIT=everything`).
+So on this computer a thousand bots can fight, or build, at full speed. With two thousand fighting, the game runs at about 12 ticks per second instead of 20. The AI is a fifth of what a fight costs. The rest is what Minecraft does for every player,
+and grows with their number, no longer with its square. How many of them your own game can draw is another matter: that is up to your graphics card.
 
 Looking for jumps costs nothing measurable on flat ground. On ground that is nothing but pillars, steps and holes, 200 bots take about 1.5 ms
 per tick more than without it (16 instead of 15 ms, on 26.4.1).
 
-What makes large numbers possible, mostly in `FakeServerPlayer`:
+What makes large numbers possible:
 
-- Bots have no locator bar. Otherwise each step of each bot updates a marker for every other bot.
-- Bots are never sent chunks, and so never track the entities around them.
+- Bots in the same place are found by small columns instead of one by one, and the nearest player by squares of the ground (`BotsInSection`, `NearestPlayers`).
+- Bots with the same targets share one list (`TargetLists`).
+- Nothing is sent to bots: no chunks, sounds, particles or messages. They track no entities and have no locator bar.
+- With more than 50 bots, their dots leave the locator bars of players (`LocatorDots`), because drawing them costs FPS. Real players keep theirs.
+  `hide_crowds_on_locator_bar` turns this off. The dots come back at 40 bots, so that they do not flicker during a fight.
+- Clients that have the mod draw held items faster (`DrawGroupMixin`). Everything looks the same.
 - Bots don't work towards advancements, which are checked on every inventory change. Not preparing them either saves over a quarter of the time
   that spawning a bot takes.
+- After an autosave, bots are saved a few per tick (`BotSaves`). Before, a thousand bots stopped the game for 8 seconds every five minutes.
+- Bots with random names are not saved when they die. Nobody can spawn them again.
 - Pathfinding shares one budget per tick between all bots, and terrain lookups are cached for the tick.
 - Chunk loading is only updated when a bot enters another chunk section.
+- Builders look for the next block only near where they are, and find each other by place (`Nearby`).
+## Other mods
+
+Tested together with Sodium, Lithium, C2ME, FerriteCore, EntityCulling, ImmediatelyFast, ScalableLux, MoreCulling and Iris on 26.3 and 26.4.1, and with Krypton on 26.3. All of them can be installed at the same time.
 
 ## Known limits
 
@@ -694,7 +701,9 @@ What makes large numbers possible, mostly in `FakeServerPlayer`:
   for the owner of the world.
 - `/invsee` closes when the target dies or leaves. It does not work on yourself, because the same slots would be on the screen twice.
 - Bots count as players for nearly everything: sleeping, mob spawning, join and leave messages, and a file in
-  `playerdata`.
+  `playerdata`. Those with random names are not saved when they leave.
+- With a thousand builders in survival mode, a build of 61,000 blocks took about 14,000 ticks (12 minutes), and taking the scaffolding away afterwards takes much longer than that: they wait for each other to come down. Smaller crews are better there.
+- Saving a thousand bots after an autosave takes about a minute, a few per tick. If the server crashes in between, some of them come back with what they had at the last one.
 - With `friendly_fire` off, teammates can still hurt each other with respawn anchors, because the game does not know who set one off.
 - `/team modify pb_<team> friendlyFire` does the same as the gamerule for that team. The team name is in lower case there.
 - Vanilla teams are cleared when a bot dies or is removed, `/apexbot` teams are not.

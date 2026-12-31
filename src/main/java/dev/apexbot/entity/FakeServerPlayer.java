@@ -3,6 +3,7 @@ package dev.apexbot.entity;
 import com.mojang.authlib.GameProfile;
 import dev.apexbot.api.BotBody;
 import dev.apexbot.api.BotControls;
+import dev.apexbot.crowd.PlayersAndBots;
 import dev.apexbot.network.ClientSide;
 import dev.apexbot.network.FakeConnection;
 import io.netty.buffer.ByteBuf;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -25,8 +27,10 @@ import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -54,11 +58,13 @@ import net.minecraft.world.item.component.PiercingWeapon;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.entity.EntityInLevelCallback;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.waypoints.WaypointTransmitter;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -125,15 +131,29 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 	/** While the button stays down, a client only uses again every few ticks. */
 	private int useDelay;
 	private boolean itemsVanishOnDeath;
+	private boolean isForgottenWhenGone;
+	private final TickingEnchantments tickingEnchantments = new TickingEnchantments(this);
+	/** Everyone in the same section, and where in there this bot is. */
+	private @Nullable BotsInSection<?> crowd;
+	private int cell;
+	private final LocatorDots locatorDots;
 
 	private record VelocityUpdate(int sentAt, boolean replaces, Vec3 velocity) {
 	}
 
-	FakeServerPlayer(final MinecraftServer server, final ServerLevel level, final GameProfile profile, final ClientInformation information) {
+	FakeServerPlayer(final MinecraftServer server, final ServerLevel level, final GameProfile profile, final ClientInformation information, final LocatorDots locatorDots) {
 		super(server, level, profile, information);
+		this.locatorDots = locatorDots;
 		this.name = profile.name();
 		// Leaving the End would otherwise wait for a click on the credits screen
 		this.seenCredits = true;
+		this.inventoryMenu = new InventoryMenu(this.getInventory(), true, this) {
+			/** Would look for changes in every slot, every tick, to tell the client about them. */
+			@Override
+			public void broadcastChanges() {
+			}
+		};
+		this.containerMenu = this.inventoryMenu;
 	}
 
 	@Override
@@ -431,10 +451,8 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 			this.checkMovementStatistics(moved.x, moved.y, moved.z);
 		}
 
-		// Vanilla calls this for every movement packet, and it visits every entity in the dimension. Only the chunk
-		// tickets matter for a bot, and those change per section. Watching players are updated by the entity tracker.
 		if (this.getLastSectionPos().asLong() != SectionPos.asLong(this.blockPosition())) {
-			this.level().getChunkSource().move(this);
+			this.enterSection();
 		}
 	}
 
@@ -723,19 +741,90 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 	 * Stops the server from building chunk packets for this bot, and from tracking entities for it.
 	 *
 	 * <p>Vanilla waits for the client to confirm some batches of chunks before it sends more: here, it waits from the start. Entities
-	 * are only tracked in chunks that were sent, so the bot also never "sees" any, which removes the bots-times-entities cost of
-	 * entity tracking.
+	 * are only tracked in chunks that were sent, so the bot also never "sees" any.
 	 */
 	void stopChunkSending() {
 		this.connection.chunkSender.maxUnacknowledgedBatches = 0;
 	}
+
 	/**
-	 * Bots still show up on real players' locator bars, but have none themselves. With it, every step of every bot
+	 * What {@code ChunkMap.move} does for a player, minus one thing: whenever a player enters another section, vanilla checks for every entity in the dimension
+	 * whether they can see it now. A bot never sees any, and with a thousand of them that is a million checks.
+	 */
+	private void enterSection() {
+		ChunkMap chunkMap = this.level().getChunkSource().chunkMap;
+		ChunkMap.TrackedEntity tracked = chunkMap.entityMap.get(this.getId());
+		if (tracked == null || this.isSpectator() || chunkMap.playerMap.ignored(this)) {
+			// Spectators may or may not load chunks, depending on a gamerule
+			this.level().getChunkSource().move(this);
+			return;
+		}
+
+		SectionPos section = SectionPos.of(this);
+		tracked.updatePlayers(PlayersAndBots.real(this.level().players()));
+		tracked.lastSectionPos = section;
+		chunkMap.distanceManager.removePlayer(this.getLastSectionPos(), this);
+		chunkMap.distanceManager.addPlayer(section, this);
+		this.setLastSectionPos(section);
+	}
+
+	// ---- Being found by others, see BotsInSection ----
+
+	@Nullable BotsInSection<?> crowd() {
+		return this.crowd;
+	}
+
+	/** @param cell where in there, or negative */
+	void setCrowd(final @Nullable BotsInSection<?> crowd, final int cell) {
+		this.crowd = crowd;
+		this.cell = cell;
+	}
+
+	int cell() {
+		return this.cell;
+	}
+
+	@Override
+	public void setLevelCallback(final EntityInLevelCallback callback) {
+		super.setLevelCallback(callback == EntityInLevelCallback.NULL ? callback : new EntityInLevelCallback() {
+			@Override
+			public void onMove() {
+				callback.onMove();
+				FakeServerPlayer.this.updateCrowd();
+			}
+
+			@Override
+			public void onRemove(final RemovalReason reason) {
+				callback.onRemove(reason);
+			}
+		});
+	}
+
+	@Override
+	public void refreshDimensions() {
+		super.refreshDimensions();
+		this.updateCrowd();
+	}
+
+	private void updateCrowd() {
+		if (this.crowd != null) {
+			this.crowd.moved(this);
+		}
+	}
+
+	/**
+	 * Bots show up on real players' locator bars, unless there are too many, but have none themselves. With it, every step of every bot
 	 * would update a marker for every other bot, which at 200 bots is half of all the work.
 	 */
 	@Override
 	public boolean isReceivingWaypoints() {
 		return false;
+	}
+
+	/** Empty also removes the dot that a player may still see. */
+	@Override
+	public Optional<WaypointTransmitter.Connection> makeWaypointConnectionWith(final ServerPlayer player) {
+		return this.locatorDots.areHidden() ? Optional.empty() : super.makeWaypointConnectionWith(player);
 	}
 
 	@Override
@@ -985,6 +1074,20 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 	}
 
 	// ---- BotBody ----
+
+	public TickingEnchantments tickingEnchantments() {
+		return this.tickingEnchantments;
+	}
+
+	@Override
+	public void forgetWhenGone() {
+		this.isForgottenWhenGone = true;
+	}
+
+	/** Whether to save it when it leaves. */
+	public boolean isForgottenWhenGone() {
+		return this.isForgottenWhenGone;
+	}
 
 	@Override
 	public void setItemsVanishOnDeath(final boolean vanish) {

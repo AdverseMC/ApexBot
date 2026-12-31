@@ -19,6 +19,7 @@ import dev.apexbot.command.ApexBotCommand;
 import dev.apexbot.command.SkinCommand;
 import dev.apexbot.command.TeamRequests;
 import dev.apexbot.config.Config;
+import dev.apexbot.crowd.Crowds;
 import dev.apexbot.entity.Geysers;
 import dev.apexbot.network.Answer;
 import dev.apexbot.network.ApprenticePackets;
@@ -56,9 +57,10 @@ public final class FakePlayersMod implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		Geysers.install();
+		Crowds.register();
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> ApexBots.start(server));
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> ifRunning(ApexBots::started));
-		ServerLifecycleEvents.BEFORE_SAVE.register((server, flush, force) -> ifRunning(ApexBots::save));
+		ServerLifecycleEvents.BEFORE_SAVE.register((server, flush, force) -> ifRunning(mod -> mod.worldSaved(flush || force)));
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> ifRunning(ApexBots::stopping));
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> ApexBots.stopped());
 		ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {

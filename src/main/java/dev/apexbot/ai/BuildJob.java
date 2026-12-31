@@ -42,6 +42,8 @@ final class BuildJob {
 	private static final int ASK_AGAIN = 4;
 	/** Perhaps there is something to do again soon, so it is not worth flying off before that. */
 	private static final int IDLE_TICKS = 40;
+	/** How often to look for the way again while flying out of the way of the others. */
+	private static final int LOOK_AGAIN_TICKS = 20;
 	/** How long to try to get out of scaffolding to the side. */
 	private static final int STEP_ASIDE_TICKS = 100;
 	/** Before looking for a way out of the build again, and the same if there was none. It takes long. */
@@ -156,6 +158,7 @@ final class BuildJob {
 	private int clicks;
 	private long nextClickAt;
 	private long askAt;
+	private long lookAgainAt;
 	/** Since when there has been nothing to do, or -1. */
 	private long idleSince = -1L;
 	/** Since when somebody has been standing where the block has to go, or on the scaffolding that has to go, or -1. */
@@ -278,16 +281,21 @@ final class BuildJob {
 		// Often a block needs only one click, so the next one can begin in the same tick
 		for (int i = 0; i < 2; i++) {
 			if (this.cell == null || !this.site.renew(this.cell, this.id, this.now())) {
-				this.take(null);
+				if (this.cell != null) {
+					this.take(null);
+				}
+
 				if (this.now() < this.askAt) {
 					return null;
 				}
 
-				this.take(this.site.claim(this.id, this.bot.player().getEyePosition(), this.now(), this::isInReach));
-				if (this.cell == null) {
+				Cell next = this.site.claim(this.id, this.bot.player().getEyePosition(), this.now(), this::isInReach);
+				if (next == null) {
 					this.askAt = this.now() + ASK_AGAIN;
 					return null;
 				}
+
+				this.take(next);
 			}
 
 			if (this.clicks > 0) {
@@ -757,6 +765,12 @@ final class BuildJob {
 	/** Nothing to do right now, so do not be in the way of the others. */
 	private void standAside() {
 		if (this.flies()) {
+			if (this.now() >= this.lookAgainAt) {
+				// Something may have been built across the way
+				this.lookAgainAt = this.now() + LOOK_AGAIN_TICKS;
+				this.hover.reset();
+			}
+
 			boolean inTheWay = BlockPos.betweenClosedStream(this.bot.player().getBoundingBox()).anyMatch(this.site::isOpen);
 			if (!inTheWay && this.now() - this.idleSince < IDLE_TICKS || !this.hover.flyTo(this.spots.above())) {
 				this.stay();

@@ -10,6 +10,7 @@ import dev.apexbot.config.Gamerule;
 import dev.apexbot.config.Gamerules;
 import dev.apexbot.config.Profiles;
 import dev.apexbot.config.ServerSettings;
+import dev.apexbot.crowd.NearestPlayers;
 import dev.apexbot.team.BotTeams;
 import dev.apexbot.teach.Recordings;
 import java.util.ArrayList;
@@ -61,6 +62,9 @@ public final class BotManager {
 	private final Map<BlockPos, Long> doorClicks = new HashMap<>();
 
 	private final List<ApexBot> bots = new ArrayList<>();
+	private final TargetLists targetLists = new TargetLists();
+	/** Where everyone is in this tick. */
+	private final Map<ServerLevel, NearestPlayers> players = new IdentityHashMap<>();
 	private final Map<UUID, ApexBot> byId = new HashMap<>();
 	private final Map<String, BotSettings> settings = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 	/** For bots without one of their own. */
@@ -102,6 +106,7 @@ public final class BotManager {
 			? new ApexBot(this, body, true, saved.difficulty != null ? saved.difficulty : this.sharedDifficulty, saved.mode, saved.rules, saved.moves)
 			: new ApexBot(this, body, false, Profiles.DEFAULT_DIFFICULTY, CombatMode.DEFAULT, saved.rules, saved.moves);
 		this.bots.add(bot);
+		this.targetLists.forgetHunted();
 		this.byId.put(body.uuid(), bot);
 		return bot;
 	}
@@ -307,6 +312,7 @@ public final class BotManager {
 			return;
 		}
 
+		this.players.clear();
 		this.terrains.values().forEach(Terrain::startTick);
 		this.fireproofTerrains.values().forEach(Terrain::startTick);
 		// Start with a different bot each tick, so that it isn't always the same ones that run out of pathfinding time
@@ -331,6 +337,15 @@ public final class BotManager {
 
 	long now() {
 		return this.server.getTickCount();
+	}
+
+	TargetLists targetLists() {
+		return this.targetLists;
+	}
+
+	/** Only while bots are being ticked: they do not move then. */
+	NearestPlayers players(final ServerLevel level) {
+		return this.players.computeIfAbsent(level, key -> new NearestPlayers(key.players()));
 	}
 
 	PathFinder pathFinder() {
@@ -370,23 +385,17 @@ public final class BotManager {
 		Team team = BotTeams.of(victim);
 		if (team == null) {
 			if (victimBot != null) {
-				victimBot.addTarget(attacker.getUUID());
+				this.targetLists.add(attacker.getUUID(), List.of(victimBot), bot -> true);
 			}
 
 			return;
 		}
 
-		for (ApexBot bot : this.bots) {
-			if (bot.player().getTeam() == team) {
-				bot.addTarget(attacker.getUUID());
-			}
-		}
+		this.targetLists.hunt(team, attacker.getUUID(), this.bots, this.now());
 	}
 
 	/** The dead are left alone. A player keeps their UUID, so bots would otherwise go on once they respawn. */
 	public void onDeath(final LivingEntity dead) {
-		for (ApexBot bot : this.bots) {
-			bot.removeTarget(dead.getUUID());
-		}
+		this.targetLists.remove(dead.getUUID(), this.bots);
 	}
 }

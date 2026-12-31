@@ -4,6 +4,8 @@ import dev.apexbot.build.BlockWork.Kind;
 import dev.apexbot.build.BlockWork.Step;
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,6 +32,7 @@ import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
@@ -134,6 +137,8 @@ public final class BuildSite {
 	private static final double PLANS_COUNTED = 50.0;
 	/** Some take much longer than others. So more bots may try than there is time for on average. */
 	private static final int SPARE_PLANNERS = 4;
+	/** Bots so close to each other would push each other. */
+	private static final int TOO_CLOSE = 2;
 	/** Counted as this much further away for each bot that is busy nearby, so that they spread out. */
 	private static final double CROWD = 9.0;
 
@@ -193,6 +198,7 @@ public final class BuildSite {
 
 	/** One bot that builds here. */
 	private static final class Worker {
+		private final UUID who;
 		private Vec3 place = Vec3.ZERO;
 		private long seenAt;
 		private @Nullable Cell cell;
@@ -204,6 +210,10 @@ public final class BuildSite {
 		private boolean isLockedIn;
 		/** The columns that it builds, at height 0. */
 		private final List<BlockPos> part = new ArrayList<>();
+
+		private Worker(final UUID who) {
+			this.who = who;
+		}
 	}
 
 	private enum Stage {
@@ -234,6 +244,8 @@ public final class BuildSite {
 	private final Map<BlockPos, Cell> openAt = new HashMap<>();
 	/** Those of them that can be done right now, as of the last look, by column. */
 	private final Map<BlockPos, Set<Cell>> ready = new LinkedHashMap<>();
+	/** The same by square of the ground, to find the nearest ones. */
+	private final Long2ObjectOpenHashMap<Set<Cell>> readyAround = new Long2ObjectOpenHashMap<>();
 	/** How high one can build in each square of the ground, as of the last look: not far above the lowest block that is still missing nearby. */
 	private final Long2IntOpenHashMap limits = new Long2IntOpenHashMap();
 	/** How many blocks are still to be done in each column, at height 0. */
@@ -255,6 +267,11 @@ public final class BuildSite {
 	/** Everywhere that a bot has tried to put scaffolding. */
 	private final Set<BlockPos> scaffoldingTried = new HashSet<>();
 	private final Map<UUID, Worker> workers = new HashMap<>();
+	/** The same by where they are, and by where they go. */
+	private final Nearby<Worker> workersAt = new Nearby<>();
+	private final Nearby<Worker> workersTo = new Nearby<>();
+	/** When somebody last checked whether all of them are still here. */
+	private long workersCheckedAt = -1L;
 	/** Who builds what is in each column, at height 0. More than one if there are more bots than columns. */
 	private final Map<BlockPos, Set<UUID>> parts = new HashMap<>();
 	private boolean isDivided;
@@ -491,11 +508,22 @@ public final class BuildSite {
 
 	private void setReady(final Cell cell, final boolean isReady) {
 		BlockPos column = columnOf(cell.pos);
+		long square = square(cell.pos.getX() >> NEARBY_BITS, cell.pos.getZ() >> NEARBY_BITS);
 		if (isReady) {
 			this.ready.computeIfAbsent(column, key -> new LinkedHashSet<>()).add(cell);
+			this.readyAround.computeIfAbsent(square, key -> new LinkedHashSet<>()).add(cell);
 		} else if (this.ready.containsKey(column)) {
 			this.ready.get(column).remove(cell);
+			Set<Cell> around = this.readyAround.get(square);
+			if (around != null && around.remove(cell) && around.isEmpty()) {
+				this.readyAround.remove(square);
+			}
 		}
+	}
+
+	private void clearReady() {
+		this.ready.clear();
+		this.readyAround.clear();
 	}
 
 	// ---- Handing out work ----
@@ -519,7 +547,7 @@ public final class BuildSite {
 			this.open.clear();
 			this.openAt.clear();
 			this.columns.clear();
-			this.ready.clear();
+			this.clearReady();
 		}
 
 		if (now >= this.scanAt) {
@@ -742,16 +770,16 @@ public final class BuildSite {
 	 */
 	public @Nullable Cell claim(final UUID who, final Vec3 from, final long now, final Predicate<Cell> inReach) {
 		boolean isNew = !this.workers.containsKey(who);
-		Worker worker = this.workers.computeIfAbsent(who, key -> new Worker());
+		Worker worker = this.workers.computeIfAbsent(who, Worker::new);
+		this.workersAt.move(worker, isNew ? null : BlockPos.containing(worker.place), BlockPos.containing(from));
 		worker.place = from;
 		worker.seenAt = now;
-		boolean someLeft = this.workers.values().removeIf(other -> now - other.seenAt > CLAIM_TICKS);
-		this.isDivided &= !isNew && !someLeft;
+		this.isDivided &= !isNew && !this.forgetWhoLeft(now);
 		Cell cell;
 		if (this.stage == Stage.MAKING_ROOM) {
 			cell = this.claimForMakingRoom(who, from, now);
 		} else if (this.stage == Stage.CLEARING_UP) {
-			cell = this.choose(who, this.readyFor(who, now), from, now, one -> true);
+			cell = this.chooseAnywhere(who, from, now, one -> true);
 		} else {
 			if ((!this.isDivided || !this.withWork.contains(who)) && now - this.dividedAt >= DIVIDE_TICKS) {
 				this.divide(now);
@@ -771,6 +799,24 @@ public final class BuildSite {
 		}
 
 		return cell;
+	}
+
+	/** Once per tick is enough. @return whether anybody has left */
+	private boolean forgetWhoLeft(final long now) {
+		if (this.workersCheckedAt == now) {
+			return false;
+		}
+
+		this.workersCheckedAt = now;
+		return this.workers.values().removeIf(worker -> {
+			boolean hasLeft = now - worker.seenAt > CLAIM_TICKS;
+			if (hasLeft) {
+				this.workersAt.move(worker, BlockPos.containing(worker.place), null);
+				this.workersTo.move(worker, worker.spot, null);
+			}
+
+			return hasLeft;
+		});
 	}
 
 	/** Looks for everything that can be done right now. Whatever changes in between is noticed by {@link #settle}. */
@@ -808,7 +854,7 @@ public final class BuildSite {
 			}
 		}
 
-		this.ready.clear();
+		this.clearReady();
 		this.openAt.values().forEach(this::lookAt);
 		if (someWait && ++this.scans % SCANS_PER_HELP == 0) {
 			this.help(now);
@@ -828,7 +874,7 @@ public final class BuildSite {
 	private void scanForClearing(final long now) {
 		this.scanAt = now + Math.min(MOST_SCAN_TICKS, 1 + this.openAt.size() / SCANNED_PER_TICK);
 		List.copyOf(this.openAt.values()).stream().filter(cell -> this.step(cell).kind() == Kind.DONE).forEach(cell -> this.settle(cell, now));
-		this.ready.clear();
+		this.clearReady();
 		Map<Long, TreeSet<Integer>> begins = new HashMap<>();
 		boolean someHelpers = false;
 		List<BlockPos> climbers = now - this.progressAt > WAY_DOWN_TICKS ? List.of() : this.level.players().stream()
@@ -970,12 +1016,9 @@ public final class BuildSite {
 		}
 
 		// Those of its own part cannot be done right now, so it does not matter that they are among them
-		return this.choose(who, this.readyFor(who, now), from, now, inReach);
+		return this.chooseAnywhere(who, from, now, inReach);
 	}
 
-	private List<Cell> readyFor(final UUID who, final long now) {
-		return this.ready.values().stream().flatMap(Set::stream).filter(cell -> this.isFor(who, cell, now)).toList();
-	}
 
 	/** Whether nobody else does it, or is about to, and this bot has not failed to get there. */
 	private boolean isFor(final UUID who, final Cell cell, final long now) {
@@ -1024,23 +1067,80 @@ public final class BuildSite {
 		return true;
 	}
 
-	/** One that is in reach, or else the nearest. */
+	/** The nearest ones of all that were added. Sorting everything would take long. */
+	private static final class Closest {
+		private final Vec3 from;
+		/** The furthest of them first. */
+		private final PriorityQueue<Cell> cells = new PriorityQueue<>(Comparator.comparingDouble(cell -> -cell.distance));
+
+		private Closest(final Vec3 from) {
+			this.from = from;
+		}
+
+		/** Whether something so far away, squared, would be one of them. */
+		private boolean isCloseEnough(final double distance) {
+			return this.cells.size() < CHOICES || distance < this.cells.peek().distance;
+		}
+
+		private void add(final Cell cell) {
+			double distance = Vec3.atCenterOf(cell.pos).distanceToSqr(this.from);
+			if (this.isCloseEnough(distance)) {
+				cell.distance = distance;
+				this.cells.add(cell);
+				if (this.cells.size() > CHOICES) {
+					this.cells.poll();
+				}
+			}
+		}
+	}
+
+	private record Square(double distance, Set<Cell> cells) {
+	}
+
 	private @Nullable Cell choose(final UUID who, final List<Cell> cells, final Vec3 from, final long now, final Predicate<Cell> inReach) {
-		// Sorting all of them would take long
-		PriorityQueue<Cell> closest = new PriorityQueue<>(Comparator.comparingDouble(cell -> -cell.distance));
-		for (Cell cell : cells) {
-			cell.distance = Vec3.atCenterOf(cell.pos).distanceToSqr(from);
-			if (closest.size() < CHOICES || cell.distance < closest.peek().distance) {
-				closest.add(cell);
-				if (closest.size() > CHOICES) {
-					closest.poll();
+		Closest closest = new Closest(from);
+		cells.forEach(closest::add);
+		return this.choose(who, closest, now, inReach);
+	}
+
+	/** From everything that is ready. The nearest squares of the ground come first, and those that are too far away are left out. */
+	private @Nullable Cell chooseAnywhere(final UUID who, final Vec3 from, final long now, final Predicate<Cell> inReach) {
+		List<Square> squares = new ArrayList<>(this.readyAround.size());
+		for (Long2ObjectMap.Entry<Set<Cell>> square : this.readyAround.long2ObjectEntrySet()) {
+			double x = distanceTo(ChunkPos.getX(square.getLongKey()), from.x);
+			double z = distanceTo(ChunkPos.getZ(square.getLongKey()), from.z);
+			squares.add(new Square(x * x + z * z, square.getValue()));
+		}
+
+		squares.sort(Comparator.comparingDouble(Square::distance));
+		Closest closest = new Closest(from);
+		for (Square square : squares) {
+			if (!closest.isCloseEnough(square.distance)) {
+				break;
+			}
+
+			for (Cell cell : square.cells) {
+				if (this.isFor(who, cell, now)) {
+					closest.add(cell);
 				}
 			}
 		}
 
-		List<Cell> nearby = new ArrayList<>(closest);
-		Others others = this.othersNear(who, BlockPos.containing(from), Integer.MAX_VALUE);
-		nearby.forEach(cell -> cell.distance += others.isCrowded(cell.pos) ? CROWD : 0.0);
+		return this.choose(who, closest, now, inReach);
+	}
+
+	/** Along one axis, to the middle of the nearest block of a square. */
+	private static double distanceTo(final int square, final double from) {
+		double first = (square << NEARBY_BITS) + 0.5;
+		double last = first + (1 << NEARBY_BITS) - 1.0;
+		return Math.max(0.0, Math.max(first - from, from - last));
+	}
+
+	/** One that is in reach, or else the nearest. */
+	private @Nullable Cell choose(final UUID who, final Closest closest, final long now, final Predicate<Cell> inReach) {
+		Vec3 from = closest.from;
+		List<Cell> nearby = new ArrayList<>(closest.cells);
+		nearby.forEach(cell -> cell.distance += this.isCrowded(who, cell.pos) ? CROWD : 0.0);
 		nearby.sort(Comparator.comparingDouble(cell -> cell.distance));
 		Cell nearest = null;
 		int checks = 0;
@@ -1066,13 +1166,18 @@ public final class BuildSite {
 		return nearest;
 	}
 
+	/** Whether somebody else goes, or is, so close to this place that they would push each other. */
+	private boolean isCrowded(final UUID who, final BlockPos pos) {
+		return this.workersTo.isAny(pos, TOO_CLOSE, other -> other.spot.distManhattan(pos) <= TOO_CLOSE && !other.who.equals(who));
+	}
+
 	/** Whether it is not in its own part, and somebody else is much closer. That one is quicker. */
 	private boolean isSomebodyThere(final UUID who, final Cell cell, final Vec3 from) {
 		Vec3 pos = Vec3.atCenterOf(cell.pos);
 		// Helper blocks go one after the other, so whoever has taken away the last one is still there
 		boolean matters = !cell.wanted.isAir() || cell.isHelper && !this.scaffolding.contains(cell.pos);
-		return matters && !this.isPartOf(who, cell) && from.distanceTo(pos) > NEXT_TO && this.workers.entrySet().stream().anyMatch(
-			other -> !other.getKey().equals(who) && !cell.outOfReachFor.contains(other.getKey()) && other.getValue().place.distanceTo(pos) < NEXT_TO
+		return matters && !this.isPartOf(who, cell) && from.distanceTo(pos) > NEXT_TO && this.workersAt.isAny(
+			cell.pos, Mth.ceil(NEXT_TO), other -> other.place.distanceTo(pos) < NEXT_TO && !other.who.equals(who) && !cell.outOfReachFor.contains(other.who)
 		);
 	}
 
@@ -1154,8 +1259,10 @@ public final class BuildSite {
 
 	/** Tells the others where a bot is going to be, or null if it goes nowhere. */
 	public void goTo(final UUID who, final @Nullable BlockPos spot) {
-		if (this.workers.containsKey(who)) {
-			this.workers.get(who).spot = spot;
+		Worker worker = this.workers.get(who);
+		if (worker != null) {
+			this.workersTo.move(worker, worker.spot, spot);
+			worker.spot = spot;
 		}
 	}
 
@@ -1169,7 +1276,7 @@ public final class BuildSite {
 		/** Whether one of them is so close to this place that they would push each other. */
 		public boolean isCrowded(final BlockPos feet) {
 			for (BlockPos spot : this.spots) {
-				if (spot.distManhattan(feet) <= 2) {
+				if (spot.distManhattan(feet) <= TOO_CLOSE) {
 					return true;
 				}
 			}

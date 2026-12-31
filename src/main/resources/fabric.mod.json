@@ -8,7 +8,7 @@
 	"license": "All-Rights-Reserved",
 	"icon": "assets/apexbot/icon.png",
 	"environment": "*",
-	"mixins": ["apexbot.mixins.json"],
+	"mixins": ["apexbot.mixins.json", "apexbot.performance.mixins.json"],
 	"accessWidener": "apexbot.classtweaker",
 	"entrypoints": {
 		"main": [

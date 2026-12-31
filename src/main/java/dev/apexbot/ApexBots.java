@@ -78,7 +78,7 @@ public final class ApexBots {
 		this.skins = new SkinLookup(server.services());
 		this.nicknames = new Nicknames(server);
 		this.healthDisplay = new HealthDisplay(server);
-		this.bodies = new FakePlayerManager(server, this.skins, () -> this.config.server().lookUpSkins);
+		this.bodies = new FakePlayerManager(server, this.skins, () -> this.config.server().lookUpSkins, () -> this.config.server().hideCrowdsOnLocatorBar);
 		this.moves = new Recordings(configFolder.resolve("moves"), server.registryAccess());
 		this.builds = new Builds(configFolder.resolve("builds"), server.registryAccess());
 		this.recorders = new Recorders((recorder, recording) -> RecordCommand.saveAndTell(this, recorder, recording));
@@ -169,6 +169,7 @@ public final class ApexBots {
 		// First, so that it sees the tick as it was
 		this.recorders.tick();
 		this.manager.tick();
+		this.bodies.tick();
 		this.massSpawner.tick();
 		this.selections.tick(this.server.getTickCount());
 		this.placements.tick(this.server.getTickCount());
@@ -184,7 +185,13 @@ public final class ApexBots {
 		}
 	}
 
-	/** Also called whenever the world is saved, so that positions fit to what vanilla saves about the same bots. */
+	/** @param atOnce because somebody has typed {@code /save-all}. Otherwise it is an autosave, and should not stop the game */
+	void worldSaved(final boolean atOnce) {
+		// Together, so that positions fit to what else is saved about the same bots
+		this.save();
+		this.bodies.saveAll(atOnce);
+	}
+
 	void save() {
 		// Not if starting failed halfway: that would replace the files with nothing
 		if (this.loaded) {
@@ -210,6 +217,7 @@ public final class ApexBots {
 		if (this.loaded && player instanceof BotBody bot) {
 			this.manager.left(bot.name());
 			if (this.manager.isTemporary(bot.name())) {
+				bot.forgetWhenGone();
 				this.manager.forgetSettings(bot.name());
 				this.teams.all().forEach(team -> this.teams.remove(team, bot.name()));
 			}
