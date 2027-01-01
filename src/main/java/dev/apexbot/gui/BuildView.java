@@ -1,28 +1,18 @@
 package dev.apexbot.gui;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import dev.apexbot.build.Build;
 import dev.apexbot.gui.BuildPicture.Look;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.input.MouseButtonInfo;
-import net.minecraft.client.sounds.SoundManager;
-import net.minecraft.network.chat.Component;
-import net.minecraft.util.CommonColors;
 import net.minecraft.world.level.biome.Biome;
 import org.jspecify.annotations.Nullable;
 
-/** A build in 3D. The left mouse button turns it, the right one moves it, and the mouse wheel zooms. */
-final class BuildView extends DrawnWidget {
+/** A build in 3D. */
+final class BuildView extends ModelView {
 	/** From the south. */
 	static final float FIRST_TURN = 210.0F;
 	static final float FIRST_TILT = 30.0F;
-	private static final float DEGREES_PER_PIXEL = 0.75F;
-	/** For each step of the mouse wheel. */
-	private static final double ZOOM_STEP = 1.2;
-	private static final double MIN_ZOOM = 0.5;
 	/** In pixels of the menu. */
 	private static final double MAX_BLOCK_SIZE = 64.0;
 	private static final int GAP = 4;
@@ -33,17 +23,9 @@ final class BuildView extends DrawnWidget {
 	private @Nullable BuildModel model;
 	/** Null if the model is up to date. */
 	private @Nullable CompletableFuture<BuildModel> nextModel;
-	private float turn = FIRST_TURN;
-	private float tilt = FIRST_TILT;
-	/** 1 if all of it fits. */
-	private double zoom = 1.0;
-	/** In blocks. */
-	private float moveX;
-	private float moveY;
 
 	BuildView(final String name, final Build build, final Biome biome) {
-		super(0, 0, Component.literal(name));
-		this.active = true;
+		super(name, FIRST_TURN, FIRST_TILT, MAX_BLOCK_SIZE);
 		this.build = build.complete();
 		this.biome = biome;
 		this.layers = build.size().getY();
@@ -66,15 +48,12 @@ final class BuildView extends DrawnWidget {
 	}
 
 	/** So that it always fits with its compass, however far it is turned. */
-	private double fittingScale() {
+	@Override
+	double fittingScale() {
 		double width = Math.hypot(this.build.size().getX(), this.build.size().getZ()) + 2.0 * BuildCompass.reach(this.build.size());
 		double angle = Math.toRadians(FIRST_TILT);
 		double height = width * Math.sin(angle) + this.build.size().getY() * Math.cos(angle);
 		return Math.min((this.width - 2 * GAP) / width, (this.height - 2 * GAP) / height);
-	}
-
-	private double scale() {
-		return Math.min(this.fittingScale() * this.zoom, MAX_BLOCK_SIZE);
 	}
 
 	@Override
@@ -82,38 +61,11 @@ final class BuildView extends DrawnWidget {
 		this.updateModel();
 		if (this.model == null || this.model.isTooMuch()) {
 			String text = this.model == null ? "Loading..." : "Too much to show at once. Try fewer layers";
-			graphics.centeredText(Minecraft.getInstance().font, text, this.getX() + this.width / 2, this.getY() + this.height / 2, CommonColors.LIGHT_GRAY);
+			graphics.centeredText(Minecraft.getInstance().font, text, this.getX() + this.width / 2, this.getY() + this.height / 2, Style.LILAC);
 			return;
 		}
 
 		Look look = new Look(this.model, this.turn, this.tilt, (float)this.scale(), this.moveX, this.moveY, true);
 		BuildPicture.draw(graphics, look, this.getX(), this.getY(), this.getRight(), this.getBottom());
-	}
-
-	@Override
-	protected boolean isValidClickButton(final MouseButtonInfo button) {
-		return button.button() == InputConstants.MOUSE_BUTTON_LEFT || button.button() == InputConstants.MOUSE_BUTTON_RIGHT;
-	}
-
-	@Override
-	public void playDownSound(final SoundManager sounds) {
-		// It is no button
-	}
-
-	@Override
-	protected void onDrag(final MouseButtonEvent event, final double x, final double y) {
-		if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
-			this.moveX += (float)(x / this.scale());
-			this.moveY += (float)(y / this.scale());
-		} else {
-			this.turn += (float)x * DEGREES_PER_PIXEL;
-			this.tilt = (float)Math.clamp(this.tilt + y * DEGREES_PER_PIXEL, -90.0, 90.0);
-		}
-	}
-
-	@Override
-	public boolean mouseScrolled(final double x, final double y, final double scrollX, final double scrollY) {
-		this.zoom = Math.clamp(this.zoom * Math.pow(ZOOM_STEP, scrollY), MIN_ZOOM, Math.max(1.0, MAX_BLOCK_SIZE / this.fittingScale()));
-		return true;
 	}
 }

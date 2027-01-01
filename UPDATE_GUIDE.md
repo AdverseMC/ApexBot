@@ -40,6 +40,7 @@ Both have the same classes with the same methods, and nothing but what differs:
 | `gui/DrawnButton`, `DrawnList`, `DrawnScreen`, `DrawnWidget` | How widgets are drawn. Up to 26.3 the mouse position is a parameter |
 | `gui/GuiParts` | Pictures, lines and boxes of the menus, and the overlay |
 | `gui/FluidFaces` | Faces of water and lava, for the preview of builds |
+| `teach/PacketFormat` | Which registries a packet knows, for sending a recorded move |
 | `network/ExplosionPush` | Which packet pushes a player in an explosion |
 
 For another breaking change, make a class with the same methods in both folders, or a third folder that `build.gradle` chooses. Do not use reflection or version checks while the game runs.
@@ -53,6 +54,7 @@ There are two files in `src/main/resources`. Every injection has to find its tar
 | Mixin | Target | What it does | Without it | Fabric API instead? |
 | --- | --- | --- | --- | --- |
 | `PiercingWeaponMixin` | `PiercingWeapon.attack`, start | Tells the recorder that a player has stabbed with a spear | Recorded moves lack stabs | No. There are events for attacking an entity or block, but none for a stab, which can hit nothing |
+| `EntityRendererMixin` (clients only) | `EntityRenderer.extractNameTags` with two distances, start | For `/nametag off`: everything is too far away for a name | `/nametag` does nothing. Delete `NameTags` too then | No. It has events for drawing a player, but none for the name |
 | `PlayerListMixin.countRealPlayers` | `PlayerList.canPlayerLogin`, `players.size()` | Bots do not count towards the player limit | Eight bots lock people out of a singleplayer world | No. Fabric's login events come too late to let somebody in |
 | `PlayerListMixin.notToBots` | Reading `players` in `broadcast`, `broadcastAll` (2×), `broadcastSystemMessage`, `saveAll` | Sends nothing to bots, and leaves saving them to `BotSaves` | Slower. An autosave with 1000 bots stops the game for seconds | No |
 | `PlayerListMixin.isWorthSaving` | The call of `save` in `PlayerList.remove` | Bots with random names are not saved when they die | Slower, and files that nobody needs | No |

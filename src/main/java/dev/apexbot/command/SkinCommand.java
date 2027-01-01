@@ -11,9 +11,11 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.apexbot.ApexBots;
 import dev.apexbot.network.SkinLookup;
+import dev.apexbot.network.SkinLookup.Account;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -40,7 +42,7 @@ public final class SkinCommand {
 	}
 
 	private static int skin(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		CommandSourceStack source = context.getSource();
+		CommandSourceStack source = CommandBlocks.listening(context.getSource());
 		String name = text(context, "chosen_player");
 		List<ServerPlayer> targets = players(context, "targets");
 		Accounts.find(source, name, targets, (players, answer) -> finish(source, players, name, answer));
@@ -62,6 +64,11 @@ public final class SkinCommand {
 		}
 
 		ApexBots mod = ApexBots.of(source.getServer());
+		if (players.stream().allMatch(player -> mod.nicknames().isShownAs(player, new Account(player.getGameProfile().name(), Optional.of(skin))))) {
+			source.sendFailure(Component.literal(players.size() == 1 ? players.getFirst().getGameProfile().name() + " already has that skin" : "All of those already have that skin"));
+			return;
+		}
+
 		players.forEach(player -> mod.nicknames().setSkin(player, skin));
 		mod.markChanged();
 		String who = players.size() == 1 ? name(players.getFirst().getGameProfile().name()) + " now has" : players.size() + " players now have";

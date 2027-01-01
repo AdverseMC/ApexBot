@@ -13,32 +13,35 @@ final class KitItems extends DrawnWidget {
 	private static final int COLUMNS = 9;
 	private static final int GAP = 4;
 	/** Slots of a {@link dev.apexbot.kit.Kit}. */
-	private static final int BOOTS = 36;
-	private static final int HELMET = 39;
-	private static final int OFFHAND = 40;
+	static final int BOOTS = 36;
+	static final int HELMET = 39;
+	static final int OFFHAND = 40;
 
 	private final Supplier<List<ItemStack>> items;
 
 	/** @param items in the order of a {@link dev.apexbot.kit.Kit}. Asked for again whenever it is drawn. */
 	KitItems(final Supplier<List<ItemStack>> items) {
-		super(COLUMNS * GuiParts.SLOT_SIZE, 5 * GuiParts.SLOT_SIZE + 2 * GAP, Component.literal("Items in this kit"));
+		super(COLUMNS * Style.SLOT_SIZE, 5 * Style.SLOT_SIZE + 2 * GAP, Component.literal("Items in this kit"));
 		this.items = items;
 	}
 
 	@Override
 	void draw(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
 		List<ItemStack> kit = this.items.get();
-		Font font = Minecraft.getInstance().font;
 		for (int slot = 0; slot < kit.size(); slot++) {
-			int x = this.getX() + column(slot) * GuiParts.SLOT_SIZE;
-			int y = this.getY() + top(slot);
-			ItemStack item = kit.get(slot);
-			GuiParts.drawSlot(graphics, x, y);
-			graphics.item(item, x + 1, y + 1);
-			graphics.itemDecorations(font, item, x + 1, y + 1);
-			if (!item.isEmpty() && mouseX >= x && mouseX < x + GuiParts.SLOT_SIZE && mouseY >= y && mouseY < y + GuiParts.SLOT_SIZE) {
-				graphics.setTooltipForNextFrame(font, item, mouseX, mouseY);
-			}
+			drawSlot(graphics, kit.get(slot), this.getX() + column(slot) * Style.SLOT_SIZE, this.getY() + top(slot), mouseX, mouseY);
+		}
+	}
+
+	/** With the item in it, and what that is if the mouse is over it. */
+	static void drawSlot(final GuiGraphicsExtractor graphics, final ItemStack item, final int x, final int y, final int mouseX, final int mouseY) {
+		Font font = Minecraft.getInstance().font;
+		boolean isHovered = !item.isEmpty() && mouseX >= x && mouseX < x + Style.SLOT_SIZE && mouseY >= y && mouseY < y + Style.SLOT_SIZE;
+		Style.slot(graphics, x, y, isHovered);
+		graphics.item(item, x + 1, y + 1);
+		graphics.itemDecorations(font, item, x + 1, y + 1);
+		if (isHovered) {
+			graphics.setTooltipForNextFrame(font, item, mouseX, mouseY);
 		}
 	}
 
@@ -52,6 +55,6 @@ final class KitItems extends DrawnWidget {
 		}
 
 		// The hotbar comes first in the kit, but is at the bottom
-		return slot < COLUMNS ? 4 * GuiParts.SLOT_SIZE + 2 * GAP : slot / COLUMNS * GuiParts.SLOT_SIZE + GAP;
+		return slot < COLUMNS ? 4 * Style.SLOT_SIZE + 2 * GAP : slot / COLUMNS * Style.SLOT_SIZE + GAP;
 	}
 }

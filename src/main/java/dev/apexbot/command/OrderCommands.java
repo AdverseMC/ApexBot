@@ -153,7 +153,7 @@ final class OrderCommands {
 	}
 
 	private static void go(final CommandContext<CommandSourceStack> context, final List<ApexBot> bots) {
-		CommandSourceStack source = context.getSource();
+		CommandSourceStack source = CommandBlocks.listening(context.getSource());
 		Vec3 position = Vec3Argument.getVec3(context, "position");
 		for (ApexBot bot : bots) {
 			bot.orders().go(position, outcome -> {

@@ -2,53 +2,50 @@ package dev.apexbot.gui;
 
 import dev.apexbot.config.Toggle;
 import dev.apexbot.network.GamerulePackets.RuleState;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
-import org.joml.Vector2i;
 import org.jspecify.annotations.Nullable;
 
-/** The rules on the {@link GamerulesPage} and the {@link ApprenticeScreen}, as boxes under their headings. */
+/** The rules on the {@link GamerulesPage} and the {@link ApprenticePart}, one below the other. If a group is open, only those of that group. */
 final class GameruleList extends DrawnList {
-	private static final int MAX_COLUMNS = 5;
-	/** On both sides together, for the scrollbar. */
-	private static final int MARGIN = 30;
+	private static final int ROW_GAP = 3;
+	/** At the right, for the scrollbar. */
+	private static final int MARGIN = 8;
 	/** Minecraft leaves this free around what is in a row. */
 	private static final int ROW_PADDING = 2;
-	private static final int HEADING_HEIGHT = 18;
-	private static final int MESSAGE_HEIGHT = 40;
+	private static final int LINE_HEIGHT = 10;
 	/** For this long after scrolling the page, it goes on, even if a wheel is under the mouse now. */
 	private static final long SCROLLING_MILLIS = 350L;
-	/** Explanations are big, so they wait until the mouse stays on a rule. */
-	private static final long TOOLTIP_MILLIS = 500L;
-	private static final int TOOLTIP_WIDTH = 240;
-	private static final int TOOLTIP_GAP = 6;
 
 	private final Function<String, ? extends @Nullable Toggle> byId;
 	private final BiConsumer<String, Optional<Boolean>> changing;
 	private List<RuleBox> boxes = List.of();
 	private Optional<Component> message = Optional.empty();
+	/** Null if all rules are shown. */
+	private @Nullable String group;
+	/** The rows of the group before, while they slide out of the way. */
+	private List<Row> oldRows = List.of();
+	/** 0 if the rows are in their place, and 1 or -1 if they are just out of sight. */
+	private final Glide distance = new Glide();
 	private long lastScroll;
-	/** The one the mouse or the keyboard is on, and since when. */
-	private @Nullable RuleBox current;
-	private long currentSince;
+	private final RowTooltip tooltip = new RowTooltip();
 
 	/**
 	 * @param byId finds a rule by its name, or null
 	 * @param changing gets the name of a rule and its new value after every click
 	 */
 	GameruleList(final Function<String, ? extends @Nullable Toggle> byId, final BiConsumer<String, Optional<Boolean>> changing) {
-		super(Minecraft.getInstance(), 0, 0, 0, RuleBox.HEIGHT + WidgetRow.GAP);
+		super(Minecraft.getInstance(), 0, 0, 0, RuleBox.HEIGHT + ROW_GAP);
 		this.byId = byId;
 		this.changing = changing;
 	}
@@ -74,34 +71,84 @@ final class GameruleList extends DrawnList {
 		}
 	}
 
-	void place(final int width, final int height, final int y) {
-		this.updateSizeAndPosition(width, height, y);
+	void place(final ScreenRectangle area) {
+		this.updateSizeAndPosition(area.width(), area.height(), area.left(), area.top());
 		this.arrange();
+	}
+
+	/** Those that have rules now, from top to bottom. */
+	List<String> groups() {
+		return this.boxes.stream().map(box -> box.rule.group()).distinct().toList();
+	}
+
+	/** Slides in the same direction as the group is from the one before. */
+	void open(final String newGroup) {
+		if (newGroup.equals(this.group)) {
+			return;
+		}
+
+		List<String> all = this.groups();
+		boolean isBelow = all.indexOf(newGroup) > all.indexOf(this.group);
+		this.oldRows = List.copyOf(this.children());
+		this.group = newGroup;
+		this.arrange();
+		this.setScrollAmount(0.0);
+		this.distance.start(isBelow ? 1.0 : -1.0, 0.0);
+	}
+
+	@Override
+	void drawRows(final GuiGraphicsExtractor graphics, final Runnable rows, final Consumer<Row> drawing) {
+		double now = this.distance.now();
+		if (now == 0.0) {
+			this.oldRows = List.of();
+		}
+
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(0.0F, (float)(now * this.height));
+		rows.run();
+		graphics.pose().translate(0.0F, (float)(-Math.signum(now) * this.height));
+		this.oldRows.forEach(drawing);
+		graphics.pose().popMatrix();
 	}
 
 	private void arrange() {
 		double scroll = this.scrollAmount();
 		this.setFocused(null);
 		this.clearEntries();
-		this.message.ifPresent(text -> this.addEntry(new TextRow(Minecraft.getInstance().font, text, this.getRowWidth(), 4), MESSAGE_HEIGHT));
-		Map<String, List<RuleBox>> groups = new LinkedHashMap<>();
-		this.boxes.forEach(box -> groups.computeIfAbsent(box.rule.group(), group -> new ArrayList<>()).add(box));
-		groups.forEach((group, members) -> {
-			this.addEntry(new TextRow(Minecraft.getInstance().font, Component.literal(group), this.getRowWidth(), 4), HEADING_HEIGHT);
-			for (int from = 0; from < members.size(); from += this.columns()) {
-				this.addEntry(new WidgetRow(members.subList(from, Math.min(from + this.columns(), members.size())), RuleBox.WIDTH, true));
-			}
+		Font font = Minecraft.getInstance().font;
+		// Before it is placed, there is no room for anything
+		int width = Math.max(this.rowWidth(), 1);
+		this.message.ifPresent(text -> this.addEntry(new TextRow(font, text, width, 0), font.split(text, width).size() * LINE_HEIGHT + 2 * ROW_PADDING + ROW_GAP));
+		this.shownBoxes().forEach(box -> {
+			box.setWidth(width);
+			this.addEntry(new WidgetRow(List.of(box), width, 0));
 		});
 		this.setScrollAmount(scroll);
 	}
 
-	private int columns() {
-		return Math.clamp((this.width - MARGIN + WidgetRow.GAP) / (RuleBox.WIDTH + WidgetRow.GAP), 1, MAX_COLUMNS);
+	private List<RuleBox> shownBoxes() {
+		return this.boxes.stream().filter(box -> this.group == null || box.rule.group().equals(this.group)).toList();
+	}
+
+	/** Without a scrollbar, there is more room. */
+	private int rowWidth() {
+		boolean fits = this.shownBoxes().size() * this.defaultEntryHeight + 2 * ROW_PADDING <= this.height;
+		return fits ? this.width : this.width - MARGIN;
 	}
 
 	@Override
 	public int getRowWidth() {
-		return this.columns() * (RuleBox.WIDTH + WidgetRow.GAP) - WidgetRow.GAP + 2 * ROW_PADDING;
+		return this.rowWidth() + 2 * ROW_PADDING;
+	}
+
+	@Override
+	public int getRowLeft() {
+		return this.getX() - ROW_PADDING;
+	}
+
+	@Override
+	protected int scrollBarX() {
+		return this.getRight() - this.scrollbarWidth() + 1;
 	}
 
 	/** Only in the row that is really there, because boxes out of view stay where they were last drawn. */
@@ -119,7 +166,7 @@ final class GameruleList extends DrawnList {
 	public boolean mouseScrolled(final double x, final double y, final double scrollX, final double scrollY) {
 		long now = Util.getMillis();
 		RuleBox box = this.boxAt(x, y);
-		if (now - this.lastScroll > SCROLLING_MILLIS && box != null && box.turn(scrollY)) {
+		if (now - this.lastScroll > SCROLLING_MILLIS && box != null && box.turn(x, y, scrollY)) {
 			return true;
 		}
 
@@ -130,18 +177,6 @@ final class GameruleList extends DrawnList {
 	@Override
 	void drawTooltip(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
 		RuleBox now = this.active ? this.selectedBox(mouseX, mouseY) : null;
-		if (now != this.current) {
-			this.current = now;
-			this.currentSince = Util.getMillis();
-		} else if (now != null && Util.getMillis() - this.currentSince > TOOLTIP_MILLIS) {
-			Font font = Minecraft.getInstance().font;
-			graphics.setTooltipForNextFrame(font, font.split(now.explain(), TOOLTIP_WIDTH), (screenWidth, screenHeight, x, y, width, height) -> {
-				// Below the box if there is room, so that the toggle can still be seen
-				int below = now.getBottom() + TOOLTIP_GAP;
-				int top = below + height + TOOLTIP_GAP <= screenHeight ? below : Math.max(now.getY() - height - TOOLTIP_GAP, TOOLTIP_GAP);
-				int left = now.getX() + (now.getWidth() - width) / 2;
-				return new Vector2i(Math.clamp(left, TOOLTIP_GAP, Math.max(screenWidth - width - TOOLTIP_GAP, TOOLTIP_GAP)), top);
-			}, mouseX, mouseY, true);
-		}
+		this.tooltip.draw(graphics, now, now == null ? ScreenRectangle.empty() : now.getRectangle(), () -> Minecraft.getInstance().font.split(now.explain(), RowTooltip.WIDTH), mouseX, mouseY);
 	}
 }

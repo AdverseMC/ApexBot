@@ -9,36 +9,31 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
-/** One rule in a {@link GameruleList}: its name, and below it a toggle, or a {@link ScrollWheel} if it can also be automatic. */
+/** One rule in a {@link GameruleList}: an icon, its name and what it does, and at the right a toggle, or a {@link ScrollWheel} if it can also be automatic. */
 final class RuleBox extends DrawnButton {
-	static final int WIDTH = 74;
-	static final int HEIGHT = 56;
-	private static final int WHITE = -1;
-	private static final int LINE_HEIGHT = 10;
-	/** Of the part with the name. */
-	private static final int NAME_HEIGHT = 33;
-	private static final int TOGGLE_WIDTH = 30;
-	private static final int TOGGLE_HEIGHT = 15;
-	private static final Identifier ON = Identifier.fromNamespaceAndPath("apexbot", "toggle/on");
-	private static final Identifier OFF = Identifier.fromNamespaceAndPath("apexbot", "toggle/off");
-	private static final Identifier KNOB = Identifier.fromNamespaceAndPath("apexbot", "toggle/knob");
+	static final int HEIGHT = 23;
+	/** From the right side. */
+	private static final int TOGGLE_LEFT = 33;
+	private static final int TOGGLE_TOP = 6;
+	private static final int WHEEL_LEFT = 88;
+	private static final int WHEEL_WIDTH = 84;
+	private static final int WHEEL_HEIGHT = 19;
 	/** On the wheel. */
 	private static final List<Optional<Boolean>> VALUES = List.of(Optional.of(false), Optional.empty(), Optional.of(true));
 
 	final Toggle rule;
 	private final Consumer<Optional<Boolean>> changing;
-	private final List<FormattedCharSequence> name;
+	private final ItemStack icon;
+	private final String text;
 	private final @Nullable ScrollWheel wheel;
 	/** 0 is on the left, off, and 1 on the right. */
 	private final Glide knob = new Glide();
@@ -47,18 +42,19 @@ final class RuleBox extends DrawnButton {
 
 	/** @param changing gets the new value after every click */
 	RuleBox(final Toggle rule, final RuleState state, final Consumer<Optional<Boolean>> changing) {
-		super(WIDTH, HEIGHT, Component.literal(rule.label()));
+		super(0, HEIGHT, Component.literal(rule.label()));
 		this.rule = rule;
 		this.changing = changing;
-		this.name = Minecraft.getInstance().font.split(Component.literal(rule.label()), WIDTH - 4);
+		RuleLook look = RuleLook.of(rule);
+		this.icon = MenuItems.of(look.icon());
+		this.text = look.text();
 		this.wheel = rule.canBeAutomatic()
-			? new ScrollWheel(rule.label(), VALUES.stream().map(RuleBox::text).toList(), false, WIDTH - 2, HEIGHT - NAME_HEIGHT - 4, 24, 1.0F, value -> this.change(VALUES.get(value))) : null;
+			? new ScrollWheel(rule.label(), VALUES.stream().map(RuleBox::text).toList(), false, WHEEL_WIDTH, WHEEL_HEIGHT, 25, 1.0F, value -> this.change(VALUES.get(value))) : null;
 		if (this.wheel != null) {
 			this.wheel.setBoxSize(28, 15);
 			this.wheel.setSmallestScale(0.75F);
 		}
 
-		this.setOverrideRenderHighlightedSprite(this::isLit);
 		this.state = state;
 		this.knob.jump(isOn(state) ? 1.0 : 0.0);
 		this.show(state, false);
@@ -115,13 +111,18 @@ final class RuleBox extends DrawnButton {
 		this.changing.accept(value);
 	}
 
-	/** @return whether it has a wheel */
-	boolean turn(final double amount) {
-		if (this.wheel != null) {
-			this.wheel.turn(amount);
+	private boolean isOverWheel(final double x, final double y) {
+		return this.wheel != null && this.wheel.isMouseOver(x, y);
+	}
+
+	/** @return whether there is a wheel at this place */
+	boolean turn(final double x, final double y, final double amount) {
+		if (this.wheel == null || !this.isOverWheel(x, y)) {
+			return false;
 		}
 
-		return this.wheel != null;
+		this.wheel.turn(amount);
+		return true;
 	}
 
 	@Override
@@ -131,34 +132,27 @@ final class RuleBox extends DrawnButton {
 
 	@Override
 	public void onPress(final InputWithModifiers input) {
-		if (this.wheel != null) {
-			this.wheel.onPress(input);
-		} else {
+		if (this.wheel == null) {
 			this.change(Optional.of(!isOn(this.state)));
+		} else if (!(input instanceof MouseButtonEvent click) || this.isOverWheel(click.x(), click.y())) {
+			this.wheel.onPress(input);
 		}
 	}
 
 	@Override
-	void draw(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-		Font font = Minecraft.getInstance().font;
-		int middle = this.getX() + WIDTH / 2;
-		int y = this.getY() + 2 + (NAME_HEIGHT - this.name.size() * LINE_HEIGHT) / 2;
-		for (FormattedCharSequence line : this.name) {
-			graphics.centeredText(font, line, middle, y, WHITE);
-			y += LINE_HEIGHT;
-		}
+	void drawBackground(final GuiGraphicsExtractor graphics) {
+		Style.panel(graphics, this.getX(), this.getY(), this.getWidth(), HEIGHT, this.isLit(), false);
+	}
 
-		int top = this.getY() + NAME_HEIGHT;
-		if (this.wheel != null) {
-			this.wheel.setPosition(this.getX() + 1, top);
-			this.wheel.draw(graphics, mouseX, mouseY);
+	@Override
+	void draw(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+		boolean isOff = !this.state.value().orElse(true);
+		Style.entry(graphics, this.getX(), this.getY(), this.getWidth() - (this.wheel == null ? TOGGLE_LEFT : WHEEL_LEFT), this.icon, this.rule.label(), this.text, isOff);
+		if (this.wheel == null) {
+			Style.toggle(graphics, this.getRight() - TOGGLE_LEFT, this.getY() + TOGGLE_TOP, isOn(this.state), this.knob.now());
 		} else {
-			int left = middle - TOGGLE_WIDTH / 2;
-			GuiParts.drawPicture(graphics, isOn(this.state) ? ON : OFF, left, top, TOGGLE_WIDTH, TOGGLE_HEIGHT);
-			graphics.pose().pushMatrix();
-			graphics.pose().translate((float)(this.knob.now() * (TOGGLE_WIDTH - TOGGLE_HEIGHT)), 0.0F);
-			GuiParts.drawPicture(graphics, KNOB, left, top, TOGGLE_HEIGHT, TOGGLE_HEIGHT);
-			graphics.pose().popMatrix();
+			this.wheel.setPosition(this.getRight() - WHEEL_LEFT, this.getY() + 2);
+			this.wheel.draw(graphics, mouseX, mouseY);
 		}
 	}
 }

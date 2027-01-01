@@ -88,6 +88,12 @@ public final class Nicknames {
 		return names;
 	}
 
+	/** Whether setting this name and skin would change nothing. */
+	public boolean isShownAs(final ServerPlayer player, final Account account) {
+		GameProfile shown = player.getGameProfile();
+		return this.hasNickname(player) && shown.name().equals(account.name()) && shown.properties().equals(account.skin().map(Nicknames::properties).orElse(PropertyMap.EMPTY));
+	}
+
 	// ---- Changing it ----
 
 	/** @return why these players cannot all go by that name, or null if they can */

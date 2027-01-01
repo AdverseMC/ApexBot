@@ -4,6 +4,7 @@ import dev.apexbot.ai.nav.AirPath;
 import dev.apexbot.ai.nav.DigPath;
 import dev.apexbot.ai.nav.Terrain;
 import dev.apexbot.ai.nav.WalkMap;
+import dev.apexbot.build.BlockWork;
 import dev.apexbot.build.BlockWork.Kind;
 import dev.apexbot.build.BlockWork.Step;
 import dev.apexbot.build.BuildSite;
@@ -62,6 +63,8 @@ final class BuildSpots {
 	private static final double TOO_LOW_COST = 6.0;
 	/** On top of a wall, for example. Getting there takes a while, but then many blocks are in reach. */
 	private static final double TOO_HIGH_COST = 15.0;
+	/** Nobody can get in the way of somebody who stands on the block that they mine. Worth it if that takes long. */
+	private static final double ON_TOP_GAIN = 25.0;
 	/** How far around a build the bots walk to get to the other side of it. */
 	private static final double DETOUR = 8.0;
 	/** Two bots in one place push each other around. */
@@ -75,6 +78,8 @@ final class BuildSpots {
 	private static final int DIG_CELLS = 5000;
 	/** The same out of the build. */
 	private static final int DIG_OUT_CELLS = 30_000;
+	/** How far away from lava to look for a better place. */
+	private static final double LAVA_AROUND = 7.0;
 	/** How much of a roof to look at for a way up. */
 	private static final int LARGEST_ROOF = 600;
 
@@ -239,11 +244,20 @@ final class BuildSpots {
 		this.isCrowded = false;
 		this.others = this.site.othersNear(this.bot.body().uuid(), cell.pos(), WALKING_ACROSS + 2);
 		List<Option> options = flying ? this.inTheAir(cell.pos()) : this.onTheGround(cell.pos());
+		if (!flying && step.kind() == Kind.DIG && BlockWork.isHard(this.site.level(), cell.pos()) && this.hasFloorBelow(cell.pos())) {
+			options.replaceAll(option -> option.spot.feet.equals(cell.pos().above()) ? new Option(option.spot, option.cost - ON_TOP_GAIN) : option);
+		}
+
 		options.sort(Comparator.comparingDouble(Option::cost));
 		Map<Boolean, List<Option>> byTaken = options.stream().collect(Collectors.partitioningBy(option -> this.others.isTaken(option.spot.feet)));
 		Spot spot = this.findAnyWay(byTaken.get(false), cell, step, item, flying, bad);
 		this.isCrowded = spot == null && this.findAnyWay(byTaken.get(true), cell, step, item, flying, bad) != null;
 		return spot;
+	}
+
+	/** Whether somebody on this block does not fall deep once it is gone. */
+	private boolean hasFloorBelow(final BlockPos block) {
+		return IntStream.rangeClosed(1, BuildJob.DEEPEST_DROP).anyMatch(down -> !this.site.level().getBlockState(block.below(down)).getCollisionShape(this.site.level(), block.below(down)).isEmpty());
 	}
 
 	private @Nullable Spot findAnyWay(final List<Option> options, final Cell cell, final Step step, final ItemStack item, final boolean flying, final Set<BlockPos> bad) {
@@ -432,7 +446,10 @@ final class BuildSpots {
 			}
 
 			double tooLow = goesOn && y > ground ? TOO_LOW_COST * (top.getY() - y) : 0.0;
-			options.add(new Option(new Spot(feet, ground), cost + tooLow + this.crowding(feet)));
+			if (!this.isBesideLava(feet)) {
+				options.add(new Option(new Spot(feet, ground), cost + tooLow + this.crowding(feet)));
+			}
+
 			boolean there = terrain.isScaffolding(feet);
 			if (this.site.isWanted(feet) || !there && !(firm && this.site.level().getBlockState(feet).canBeReplaced())) {
 				// Scaffolding cannot be here
@@ -468,6 +485,17 @@ final class BuildSpots {
 		return BlockPos.betweenClosedStream(feet.offset(-1, 0, -1), feet.offset(1, 0, 1)).map(BlockPos::immutable)
 			.filter(pos -> this.bot.terrain().canStand(pos.getX(), pos.getY(), pos.getZ()) && !this.bot.terrain().isScaffolding(pos))
 			.min(Comparator.comparingDouble(pos -> Vec3.atBottomCenterOf(pos).distanceToSqr(this.bot.position()))).orElse(null);
+	}
+
+	private boolean isBesideLava(final BlockPos feet) {
+		return BlockPos.betweenClosedStream(feet.offset(-1, 0, -1), feet.offset(1, 1, 1)).anyMatch(this.bot.terrain()::isLava);
+	}
+
+	/** The next step to the nearest place without lava beside it, or null if there is none. */
+	@Nullable BlockPos awayFromLava() {
+		WalkMap around = new WalkMap(this.bot.terrain(), this.bot.position(), this.bot.player().getBoundingBox().inflate(LAVA_AROUND), BuildJob.DEEPEST_DROP);
+		BlockPos place = around.nearest(pos -> !this.isBesideLava(pos));
+		return place == null ? null : around.wayTo(place).stream().findFirst().orElse(place);
 	}
 
 	/** A place in the air above the build, to wait without being in the way. */

@@ -26,12 +26,12 @@ public final class InvseeCommand {
 		dispatcher.register(
 			Commands.literal("invsee")
 				.requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-				.then(words("target", server -> List.of(server.getPlayerNames())).executes(InvseeCommand::open))
+				.then(words("target", server -> List.of(server.getPlayerNames())).executes(CommandBlocks.once(InvseeCommand::open)))
 		);
 	}
 
 	private static int open(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		ServerPlayer viewer = context.getSource().getPlayerOrException();
+		ServerPlayer viewer = CommandBlocks.person(context.getSource());
 		List<Entity> targets = someone(context, "target");
 		if (targets.size() > 1) {
 			throw error("Those are " + targets.size() + " players, but only one inventory can be shown");

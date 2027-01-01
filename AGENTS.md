@@ -108,7 +108,7 @@ gradlew runGameTest
 The name of a group is that of its class with underscores. `README.md`, "Tests", has the rest. Good to know:
 
 - A test that seems to hang usually has bots that cannot reach each other. Set a time limit and look into it.
-- These fail now and then without a mistake, because fights are random. Run them again: `takesTheShortcut`, `pearlsAfterATargetThatGotAway`, `shootsMinecartsWithTheCrossbow`, `minecartFightsEndWithAWinner`, `isNotInterruptedAtTheEdge`, `usesEverythingInOneFight`, `recoversRightAfterATotem`, `climbsOnScaffolding` (about 1 in 10, see below).
+- These fail now and then without a mistake, because fights are random. Run them again: `takesTheShortcut`, `pearlsAfterATargetThatGotAway`, `shootsMinecartsWithTheCrossbow`, `minecartFightsEndWithAWinner`, `isNotInterruptedAtTheEdge`, `usesEverythingInOneFight`, `recoversRightAfterATotem`.
 - `repairsBelowTheChosenDurability` always fails if all tests run at once, because others change the difficulty of every bot. Alone, it has to pass.
 - `divesOntoItsTarget` passes with the rest of `mace_game_test`, but fails when it runs alone, in 0.1.3 as well.
 - Client tests sometimes hang at the title screen, before a test begins. That is Fabric's test tool: stop the game and run it again.
@@ -125,6 +125,10 @@ The name of a group is that of its class with underscores. `README.md`, "Tests",
 | One bot does nothing, the log says "AI of bot" | An exception in its brain. Only that bot is turned off |
 | Bots move differently from players | `/bot verify`, then `physicsTest` |
 | A build does not go on | `BuildSite`: why a cell is not in `ready`, `isTooFarAhead`, `isAboveGap`, `outOfReachFor` |
+| Builders clear up although blocks are missing | `BuildSite.tick`, where everyone gives up: `giveUpTicks`, `NOBODY_BUSY` and `holeUntil` must be longer than bots may have to climb or wait. It is rare, so let 20 or more builds go up at once in a test, and make these times shorter to force it |
+| Blocks are put in without a click | `BuildSite.postpone`, which gives a block up after some tries, and `uncover`, which digs to it. `ArenaResetGameTest` shows it: log who calls `postpone`, and what is around the block |
+| Mining begins again and again | `BuildSite.isInMinersWay`, and what the crosshair of the bot is on: a block, or somebody who walks past |
+| A command does not work in a command block | `CommandBlocks`. Use `person` instead of `getPlayerOrException`, `once` for what must not happen every tick, and `listening` if an answer comes later |
 | Lag | `/apexbot debug`, which says how long a tick and the AI take, or Minecraft's F3+L, then `UPDATE_GUIDE.md`, "Mixins": is one of them missing? |
 
 ## Unfinished, and known problems
@@ -134,7 +138,6 @@ The name of a group is that of its class with underscores. `README.md`, "Tests",
 - About 1 in 20 splash potions that a bot throws at its own feet disappears without an effect. Not understood yet; `recoversRightAfterATotem` shows it.
 - The server's cost is one thing, drawing two thousand players another. The mod only speeds up one search there (`DrawGroupMixin`) and hides the dots of crowds on the locator bar (`LocatorDots`). What is left is Minecraft building every model anew for every frame.
 - A thousand builders in survival mode take scaffolding away very slowly (about 1 block in 2 ticks, with 16,000 to go), because `BuildSite.scanForClearing` keeps every column that somebody may still need. It was the same in 0.1.3.
-- Now and then, builders in survival mode begin to clear up while a block is still missing. They notice, put it there and clear up again, so the build is right but takes longer. `climbsOnScaffolding` then says "gone too early". Seen in 4 of 44 runs of 0.1.4 and none of 39 of 0.1.3, cause unknown.
 - Saving a bot takes several milliseconds. An autosave with a thousand bots is spread over about a minute. If the server crashes in between, some bots come back with what they had at the last one. `/save-all` and stopping the server save everyone at once, and take a while with many bots.
 
 ### Other mods

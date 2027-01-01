@@ -16,11 +16,10 @@ import net.minecraft.network.chat.Component;
 final class ScrollWheel extends DrawnButton {
 	/** Instead of a value, if there is no single one. */
 	static final int NONE = -1;
-	private static final int WHITE = -1;
 	/** How much of the color is lost with each step away from the middle. */
 	private static final double FADING = 0.42;
 	private static final double SHRINKING = 0.5;
-	private static final int BOX_COLOR = 0xA0FFFFFF;
+
 
 	private final String name;
 	private final List<String> values;
@@ -143,13 +142,14 @@ final class ScrollWheel extends DrawnButton {
 	void drawBackground(final GuiGraphicsExtractor graphics) {
 		if (this.isLit() && !this.isHovered()) {
 			// Says where one is with the keyboard
-			graphics.outline(this.getX(), this.getY(), this.getWidth(), this.getHeight(), WHITE);
+			graphics.outline(this.getX(), this.getY(), this.getWidth(), this.getHeight(), Style.DARK_GOLD);
 		}
 	}
 
 	@Override
 	void draw(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
 		double now = this.position.now();
+		Style.wheelBox(graphics, this.getX() + (this.getWidth() - this.boxWidth) / 2, this.getY() + (this.getHeight() - this.boxHeight) / 2, this.boxWidth, this.boxHeight);
 		graphics.enableScissor(this.getX(), this.getY(), this.getRight(), this.getBottom());
 		for (int value = now < 0.0 ? NONE : 0; value < this.values.size(); value++) {
 			double away = value - now;
@@ -161,12 +161,11 @@ final class ScrollWheel extends DrawnButton {
 				graphics.pose().pushMatrix();
 				graphics.pose().translate(x, y);
 				graphics.pose().scale(size, size);
-				graphics.centeredText(Minecraft.getInstance().font, this.text(value), 0, -4, (int)(strength * 255.0) << 24 | 0xFFFFFF);
+				graphics.centeredText(Minecraft.getInstance().font, this.text(value), 0, -4, Style.fade(Style.mix(Style.GOLD, Style.WHITE, Math.min(Math.abs(away), 1.0)), strength));
 				graphics.pose().popMatrix();
 			}
 		}
 
 		graphics.disableScissor();
-		graphics.outline(this.getX() + (this.getWidth() - this.boxWidth) / 2, this.getY() + (this.getHeight() - this.boxHeight) / 2, this.boxWidth, this.boxHeight, BOX_COLOR);
 	}
 }

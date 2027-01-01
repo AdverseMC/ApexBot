@@ -9,22 +9,22 @@ import net.minecraft.client.gui.narration.NarratableEntry;
 
 /** Widgets of the same width next to each other in a list. */
 final class WidgetRow extends DrawnList.Row {
-	static final int GAP = 4;
+	static final int GAP = 3;
 
 	private final List<? extends AbstractWidget> widgets;
 	private final int cellWidth;
-	private final boolean isCentered;
+	private final int left;
 
-	/** @param isCentered whether a row that is not full is in the middle */
-	WidgetRow(final List<? extends AbstractWidget> widgets, final int cellWidth, final boolean isCentered) {
+	/** @param left how much is free before the first one */
+	WidgetRow(final List<? extends AbstractWidget> widgets, final int cellWidth, final int left) {
 		this.widgets = widgets;
 		this.cellWidth = cellWidth;
-		this.isCentered = isCentered;
+		this.left = left;
 	}
 
 	@Override
 	void draw(final GuiGraphicsExtractor graphics, final Consumer<AbstractWidget> drawing) {
-		int x = this.isCentered ? this.getContentXMiddle() - (this.widgets.size() * (this.cellWidth + GAP) - GAP) / 2 : this.getContentX();
+		int x = this.getContentX() + this.left;
 		for (AbstractWidget widget : this.widgets) {
 			widget.setPosition(x, this.getContentY());
 			drawing.accept(widget);

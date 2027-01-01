@@ -5,13 +5,13 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
-/** White dots along the edges of a box of blocks, which only one player sees. They fade, so they have to be drawn again and again. */
-final class Outline {
+/** White dots along the edges of a box of blocks, for a player whose game cannot draw anything better. */
+final class Dots {
 	/** Longer edges get the same number of dots, further apart. */
 	private static final int MOST_DOTS = 32;
 	private static final DustParticleOptions DOT = new DustParticleOptions(0xFFFFFF, 0.8F);
 
-	private Outline() {
+	private Dots() {
 	}
 
 	static void draw(final ServerPlayer player, final Selection box) {

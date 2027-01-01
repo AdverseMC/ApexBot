@@ -76,7 +76,7 @@ public final class ApexBot {
 	 * @param hasBrain see {@link #hasBrain}
 	 * @param mode null for {@code auto}
 	 */
-	ApexBot(final BotManager manager, final BotBody body, final boolean hasBrain, final String difficulty, final @Nullable CombatMode mode, final Gamerules rules, final Set<String> moves) {
+	ApexBot(final BotManager manager, final BotBody body, final boolean hasBrain, final String difficulty, final @Nullable CombatMode mode, final Gamerules rules, final Map<String, Integer> moves) {
 		this.manager = manager;
 		this.body = body;
 		this.hasBrain = hasBrain;

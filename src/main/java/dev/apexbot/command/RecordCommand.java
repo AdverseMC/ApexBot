@@ -51,14 +51,14 @@ public final class RecordCommand {
 
 	static LiteralArgumentBuilder<CommandSourceStack> create() {
 		return Commands.literal("record")
-			.then(Commands.argument("name", Arguments.word()).executes(context -> report(context, start(context.getSource(), text(context, "name")))))
+			.then(Commands.argument("name", Arguments.word()).executes(CommandBlocks.once(context -> report(context, start(context.getSource(), text(context, "name"))))))
 			.then(Commands.literal("stop").executes(RecordCommand::stop))
 			.then(Commands.literal("cancel").executes(RecordCommand::cancel));
 	}
 
 	/** For somebody with the mod, the key of the menu ends it too, see {@link #finish}. */
 	static Done start(final CommandSourceStack source, final String move) throws CommandSyntaxException {
-		ServerPlayer person = source.getPlayerOrException();
+		ServerPlayer person = CommandBlocks.person(source);
 		Recorders recorders = ApexBots.of(source.getServer()).recorders();
 		Recorder before = recorders.of(person);
 		if (before != null) {
@@ -98,7 +98,7 @@ public final class RecordCommand {
 		}
 
 		try {
-			BotSpawnRequest request = BotSpawnRequest.of(APPRENTICE, person.level(), ApexBotCommand.findSpot(source), person.getYRot() + 180.0F, 0.0F);
+			BotSpawnRequest request = BotSpawnRequest.of(APPRENTICE, person.level(), ApexBotCommand.findSpot(person.level(), person), person.getYRot() + 180.0F, 0.0F);
 			BotBody apprentice = mod.bodies().spawn(request.withSkin(Optional.of(ApprenticeSkin.SKIN)));
 			mod.manager().spawned(apprentice, false);
 			apprentice.player().addEffect(new MobEffectInstance(MobEffects.RESISTANCE, MobEffectInstance.INFINITE_DURATION, 255, false, false));
@@ -124,7 +124,7 @@ public final class RecordCommand {
 	}
 
 	private static int stop(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		ServerPlayer person = context.getSource().getPlayerOrException();
+		ServerPlayer person = CommandBlocks.person(context.getSource());
 		Recorder recorder = mod(context).recorders().of(person);
 		Recording recording = mod(context).recorders().stop(person);
 		if (recorder == null || recording == null) {
@@ -142,7 +142,7 @@ public final class RecordCommand {
 	}
 
 	private static int cancel(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		ServerPlayer person = context.getSource().getPlayerOrException();
+		ServerPlayer person = CommandBlocks.person(context.getSource());
 		Recorder recorder = mod(context).recorders().of(person);
 		if (recorder == null) {
 			throw error("You are not recording anything");
@@ -158,7 +158,7 @@ public final class RecordCommand {
 
 	/** Ends a recording, and keeps it until they {@link #save} or {@link #discard} it. */
 	static MovePackets.Recorded finish(final CommandSourceStack source) throws CommandSyntaxException {
-		ServerPlayer person = source.getPlayerOrException();
+		ServerPlayer person = CommandBlocks.person(source);
 		Recorders recorders = ApexBots.of(source.getServer()).recorders();
 		Recorder recorder = recorders.of(person);
 		Recording recording = recorders.stop(person);
@@ -179,18 +179,18 @@ public final class RecordCommand {
 			throw error(problem);
 		}
 
-		mod.recorders().forget(source.getPlayerOrException());
+		mod.recorders().forget(CommandBlocks.person(source));
 		return new Done(1, saved(finished.recorder().name(), finished.recording()));
 	}
 
 	static Done discard(final CommandSourceStack source) throws CommandSyntaxException {
 		String move = waiting(source).recorder().name();
-		ApexBots.of(source.getServer()).recorders().forget(source.getPlayerOrException());
+		ApexBots.of(source.getServer()).recorders().forget(CommandBlocks.person(source));
 		return new Done(1, "Discarded the recording of " + name(move));
 	}
 
 	private static Finished waiting(final CommandSourceStack source) throws CommandSyntaxException {
-		Finished finished = ApexBots.of(source.getServer()).recorders().waiting(source.getPlayerOrException());
+		Finished finished = ApexBots.of(source.getServer()).recorders().waiting(CommandBlocks.person(source));
 		if (finished == null) {
 			throw error("There is no recording to decide about");
 		}

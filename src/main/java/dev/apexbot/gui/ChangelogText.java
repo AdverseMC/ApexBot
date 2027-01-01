@@ -13,7 +13,7 @@ import net.minecraft.network.chat.MutableComponent;
 
 /** Turns the part of Markdown that changelogs use into text for a {@link TextList}: headings, lists, bold text, code, and tables as simple lines. */
 final class ChangelogText {
-	private static final int INDENT = 8;
+	private static final int INDENT = 10;
 	private static final Pattern HEADING = Pattern.compile("#{1,6}\\s+(.*)");
 	private static final Pattern POINT = Pattern.compile("(\\s*)[-*+]\\s+(.*)");
 	/** Between the heading of a table and its rows. */
@@ -28,7 +28,7 @@ final class ChangelogText {
 	/** @param title goes above it. A first heading that only names the version is left out, because the title does that too */
 	static List<Paragraph> read(final String title, final String version, final String markdown) {
 		List<Paragraph> paragraphs = new ArrayList<>();
-		paragraphs.add(new Paragraph(Component.literal(title).withStyle(ChatFormatting.BOLD, ChatFormatting.UNDERLINE), Box.WHITE, 0));
+		paragraphs.add(new Paragraph(Component.literal(title), Style.GOLD, 0));
 		for (String line : markdown.lines().toList()) {
 			Matcher heading = HEADING.matcher(line);
 			Matcher point = POINT.matcher(line);
@@ -37,15 +37,15 @@ final class ChangelogText {
 			} else if (heading.matches()) {
 				if (paragraphs.size() > 1 || !heading.group(1).endsWith(version)) {
 					paragraphs.add(Paragraph.EMPTY);
-					paragraphs.add(new Paragraph(marked(heading.group(1)).withStyle(ChatFormatting.BOLD), Box.WHITE, 0));
+					paragraphs.add(new Paragraph(marked(heading.group(1)), Style.GOLD, 0));
 				}
 			} else if (point.matches()) {
-				paragraphs.add(new Paragraph(Component.literal("- ").append(marked(point.group(2))), Box.GRAY, INDENT + point.group(1).length() * INDENT / 2));
+				paragraphs.add(new Paragraph(marked(point.group(2)), Style.PALE, INDENT + point.group(1).length() * INDENT / 2, true));
 			} else if (line.startsWith("|")) {
 				String cells = Arrays.stream(line.split("\\|")).map(String::strip).filter(cell -> !cell.isEmpty()).collect(Collectors.joining("  |  "));
-				paragraphs.add(new Paragraph(marked(cells), Box.GRAY, INDENT));
+				paragraphs.add(new Paragraph(marked(cells), Style.PALE, INDENT));
 			} else {
-				paragraphs.add(new Paragraph(marked(line.strip()), Box.GRAY, 0));
+				paragraphs.add(new Paragraph(marked(line.strip()), Style.PALE, 0));
 			}
 		}
 

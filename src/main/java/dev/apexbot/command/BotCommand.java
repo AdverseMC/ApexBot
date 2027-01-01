@@ -3,9 +3,11 @@ package dev.apexbot.command;
 import static dev.apexbot.command.CommandArguments.bots;
 import static dev.apexbot.command.CommandArguments.mod;
 import static dev.apexbot.command.CommandArguments.names;
+import static dev.apexbot.command.CommandArguments.position;
 import static dev.apexbot.command.CommandArguments.someBots;
 import static dev.apexbot.command.CommandArguments.text;
 import static dev.apexbot.command.CommandArguments.words;
+import static dev.apexbot.command.CommandBlocks.once;
 import static dev.apexbot.command.CommandText.reply;
 import static dev.apexbot.text.Paint.title;
 
@@ -42,8 +44,8 @@ public final class BotCommand {
 				Commands.literal("spawn")
 					.then(
 						Commands.argument("name", Arguments.word())
-							.executes(context -> spawn(context, context.getSource().getPosition()))
-							.then(Commands.argument("position", Vec3Argument.vec3()).executes(context -> spawn(context, Vec3Argument.getVec3(context, "position"))))
+							.executes(once(context -> spawn(context, CommandBlocks.place(context.getSource()))))
+							.then(Commands.argument("position", Vec3Argument.vec3()).executes(once(context -> spawn(context, position(context)))))
 					)
 			)
 			.then(Commands.literal("remove").then(words("bots", CommandArguments::botNames).executes(BotCommand::remove)))
@@ -51,19 +53,18 @@ public final class BotCommand {
 			.then(Commands.literal("list").executes(BotCommand::list))
 			.then(BuildCommand.create(registries))
 			.then(HelpCommand.create("/bot", HelpCommand.BOT))
-			.then(Commands.literal("verify").executes(context -> MirrorCheck.start(context.getSource())));
+			.then(Commands.literal("verify").executes(once(context -> MirrorCheck.start(context.getSource()))));
 		OrderCommands.addTo(command);
 		dispatcher.register(command);
 	}
 
-	private static int spawn(final CommandContext<CommandSourceStack> context, final Vec3 position) {
-		CommandSourceStack source = context.getSource();
+	private static int spawn(final CommandContext<CommandSourceStack> context, final Vec3 position) throws CommandSyntaxException {
+		CommandSourceStack source = CommandBlocks.listening(context.getSource());
 		BotSpawnRequest request = BotSpawnRequest.of(text(context, "name"), source.getLevel(), position, source.getRotation().y, 0.0F);
-		CommandText.reportSpawn(source, mod(context).bodies().spawnWithSkin(request).thenApply(body -> {
+		return CommandText.reportSpawn(source, mod(context).bodies().spawnWithSkin(request).thenApply(body -> {
 			bots(context).spawned(body, false);
 			return body;
 		}), "Spawned %s");
-		return 1;
 	}
 
 	private static int remove(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

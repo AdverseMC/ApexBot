@@ -86,6 +86,8 @@ public final class BlockWork {
 	/** Those of them that follow from the power. */
 	private static final Set<String> POWERED_BY = Set.of("powered", "power", "triggered", "extended", "enabled", "locked", "lit");
 
+	private static final float HARD = 10.0F;
+
 	private BlockWork() {
 	}
 
@@ -246,7 +248,7 @@ public final class BlockWork {
 	public static Step next(final Level level, final BlockPos pos, final BlockState wanted) {
 		BlockState now = level.getBlockState(pos);
 		if (wanted.isAir()) {
-			return now.canBeReplaced() ? Step.DONE : Step.DIG;
+			return isGone(level, pos) ? Step.DONE : Step.DIG;
 		}
 
 		if (wanted.getBlock() instanceof LiquidBlock || growsInWater(wanted) && !isSame(now, wanted)) {
@@ -353,6 +355,22 @@ public final class BlockWork {
 		}
 
 		return true;
+	}
+
+	/** Whether nothing is left here to break. Water, lava and fire cannot be broken, but grass and snow can. */
+	static boolean isGone(final Level level, final BlockPos pos) {
+		BlockState now = level.getBlockState(pos);
+		return now.canBeReplaced() && (now.isAir() || now.getBlock() instanceof LiquidBlock || !canBePlaced(now) || now.getDestroySpeed(level, pos) < 0.0F || !canBreak(level, pos));
+	}
+
+	/** Whether there is something to aim at with the left button. */
+	public static boolean canBreak(final Level level, final BlockPos pos) {
+		return !level.getBlockState(pos).getShape(level, pos).isEmpty();
+	}
+
+	/** Takes several seconds even with a diamond pickaxe, such as obsidian. */
+	public static boolean isHard(final Level level, final BlockPos pos) {
+		return level.getBlockState(pos).getDestroySpeed(level, pos) >= HARD;
 	}
 
 	/** Something to click on, so that a block ends up here. */

@@ -6,20 +6,23 @@ import java.util.OptionalInt;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 
-/** The categories at the top of the {@link MainScreen}, with Minecraft's pictures of tabs. The one in the middle is bigger. */
+/** The categories at the top of the {@link MainScreen}, each with an icon above its name. */
 final class CategoryBar {
-	static final int HEIGHT = 24;
-	private static final int SMALL_HEIGHT = 20;
-	private static final int MAX_PADDING = 14;
-	/** The pictures of closed tabs are empty at the top. */
-	private static final int CLOSED_TOP = 4;
-	private static final int MIDDLE_PADDING = 24;
-	private static final int WHITE = -1;
+	/** With the two lines below them. */
+	static final int HEIGHT = 36;
+	private static final int TAB_HEIGHT = HEIGHT - 2;
+	private static final int MIDDLE_WIDTH = 57;
+	/** Of a category beside the middle, without its text. In a narrow window, the one in the middle makes room for that. */
+	private static final int MIN_PADDING = 8;
+	private static final int ICON_TOP = 4;
+	private static final int TEXT_TOP = 22;
+	private static final int LINE_HEIGHT = 2;
 
 	private final List<Category> categories;
 	private final int middle;
@@ -50,8 +53,8 @@ final class CategoryBar {
 
 	void show(final Page page) {
 		this.open = this.of(page);
-		this.lineLeft.go(this.open.lineLeft());
-		this.lineWidth.go(this.open.textWidth());
+		this.lineLeft.go(this.open.getX());
+		this.lineWidth.go(this.open.getWidth());
 	}
 
 	List<Category> categories() {
@@ -59,31 +62,28 @@ final class CategoryBar {
 	}
 
 	/** Both sides are equally wide, so that the middle is in the middle. */
-	void arrange(final int width) {
-		Category big = this.categories.get(this.middle);
-		List<Category> left = this.categories.subList(0, this.middle);
-		List<Category> right = this.categories.subList(this.middle + 1, this.categories.size());
-		big.setWidth(big.textWidth() + MIDDLE_PADDING);
-		big.setPosition((width - big.getWidth()) / 2, 0);
-		int side = Math.min(big.getX(), Math.max(textWidth(left), textWidth(right)) + this.middle * MAX_PADDING);
-		place(left, big.getX() - side, side);
-		place(right, big.getRight(), side);
-		this.lineLeft.jump(this.open.lineLeft());
-		this.lineWidth.jump(this.open.textWidth());
+	void arrange(final ScreenRectangle window) {
+		int needed = this.middle * MIN_PADDING + Math.max(textWidth(this.categories.subList(0, this.middle)), textWidth(this.categories.subList(this.middle + 1, this.categories.size())));
+		int side = Math.max((window.width() - MIDDLE_WIDTH) / 2, Math.min(needed, (window.width() - this.categories.get(this.middle).textWidth() - MIN_PADDING) / 2));
+		place(this.categories.subList(0, this.middle), window.left(), window.top(), side);
+		place(this.categories.subList(this.middle, this.middle + 1), window.left() + side, window.top(), window.width() - 2 * side);
+		place(this.categories.subList(this.middle + 1, this.categories.size()), window.right() - side, window.top(), side);
+		this.lineLeft.jump(this.open.getX());
+		this.lineWidth.jump(this.open.getWidth());
 	}
 
 	private static int textWidth(final List<Category> some) {
 		return some.stream().mapToInt(Category::textWidth).sum();
 	}
 
-	private static void place(final List<Category> some, final int left, final int width) {
+	private static void place(final List<Category> some, final int left, final int top, final int width) {
 		int free = width - textWidth(some);
 		int x = left;
 		for (int i = 0; i < some.size(); i++) {
 			// What cannot be divided evenly goes to the first ones
 			int padding = (free + some.size() - 1 - i) / some.size();
 			some.get(i).setWidth(some.get(i).textWidth() + padding);
-			some.get(i).setPosition(x, HEIGHT - SMALL_HEIGHT);
+			some.get(i).setPosition(x, top);
 			x += some.get(i).getWidth();
 		}
 	}
@@ -95,13 +95,8 @@ final class CategoryBar {
 	}
 
 	/** After the categories themselves. */
-	void drawLines(final GuiGraphicsExtractor graphics, final int width) {
-		int left = this.categories.getFirst().getX();
-		int right = this.categories.getLast().getRight();
-		GuiParts.drawHeaderLine(graphics, 0, HEIGHT - 2, left);
-		GuiParts.drawHeaderLine(graphics, right, HEIGHT - 2, width - right);
-		int lineX = (int)Math.round(this.lineLeft.now());
-		graphics.fill(lineX, HEIGHT - 2, lineX + (int)Math.round(this.lineWidth.now()), HEIGHT - 1, WHITE);
+	void drawLine(final GuiGraphicsExtractor graphics) {
+		Style.mark(graphics, (int)Math.round(this.lineLeft.now()), this.open.getY() + HEIGHT - 3, (int)Math.round(this.lineWidth.now()), LINE_HEIGHT);
 	}
 
 	/** As with Minecraft's own tabs: Ctrl and Tab for the next one, with Shift for the one before, and Ctrl and a number for that one. */
@@ -124,39 +119,17 @@ final class CategoryBar {
 	}
 
 	final class Category extends DrawnButton {
-		private static final Identifier CLOSED = Identifier.withDefaultNamespace("widget/tab");
-		private static final Identifier CLOSED_LIT = Identifier.withDefaultNamespace("widget/tab_highlighted");
-		private static final Identifier OPEN = Identifier.withDefaultNamespace("widget/tab_selected");
-		private static final Identifier OPEN_LIT = Identifier.withDefaultNamespace("widget/tab_selected_highlighted");
-
 		private final Page page;
+		private final ItemStack icon;
 
 		private Category(final Page page) {
-			super(0, SMALL_HEIGHT, Component.literal(page.title));
+			super(0, TAB_HEIGHT, Component.literal(page.title));
 			this.page = page;
-		}
-
-		private boolean isBig() {
-			return CategoryBar.this.categories.indexOf(this) == CategoryBar.this.middle;
-		}
-
-		/** One step of the GUI scale bigger, because anything in between would look uneven. */
-		private float scale() {
-			int scale = Minecraft.getInstance().getWindow().getGuiScale();
-			return this.isBig() ? (scale + 1.0F) / scale : 1.0F;
+			this.icon = MenuItems.of(page.icon);
 		}
 
 		private int textWidth() {
-			return Math.round(Minecraft.getInstance().font.width(this.getMessage()) * this.scale());
-		}
-
-		private int lineLeft() {
-			return this.getX() + (this.getWidth() - this.textWidth()) / 2;
-		}
-
-		@Override
-		public int getHeight() {
-			return this.isBig() ? HEIGHT : SMALL_HEIGHT;
+			return Minecraft.getInstance().font.width(this.getMessage());
 		}
 
 		@Override
@@ -166,19 +139,14 @@ final class CategoryBar {
 
 		@Override
 		void drawBackground(final GuiGraphicsExtractor graphics) {
-			boolean isOpen = CategoryBar.this.open == this;
-			Identifier picture = this.isLit() ? isOpen ? OPEN_LIT : CLOSED_LIT : isOpen ? OPEN : CLOSED;
-			GuiParts.drawPicture(graphics, picture, this.getX(), this.getY(), this.getWidth(), this.getHeight());
+			Style.choice(graphics, this.getX(), this.getY(), this.getWidth(), TAB_HEIGHT, CategoryBar.this.open == this, this.isLit(), 0);
 		}
 
 		@Override
 		void draw(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-			graphics.pose().pushMatrix();
-			int top = this.getY() + (CategoryBar.this.open == this ? 0 : CLOSED_TOP);
-			graphics.pose().translate(this.getX() + this.getWidth() / 2.0F, (top + this.getBottom()) / 2.0F);
-			graphics.pose().scale(this.scale(), this.scale());
-			graphics.centeredText(Minecraft.getInstance().font, this.getMessage(), 0, -4, WHITE);
-			graphics.pose().popMatrix();
+			int middle = this.getX() + this.getWidth() / 2;
+			graphics.item(this.icon, middle - 8, this.getY() + ICON_TOP);
+			graphics.centeredText(Minecraft.getInstance().font, this.getMessage(), middle, this.getY() + TEXT_TOP, CategoryBar.this.open == this ? Style.GOLD : Style.WHITE);
 		}
 	}
 }

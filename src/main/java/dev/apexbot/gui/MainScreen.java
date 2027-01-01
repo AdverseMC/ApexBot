@@ -1,24 +1,24 @@
 package dev.apexbot.gui;
 
+import dev.apexbot.network.Answer;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
-/** The menu of the mod: a bar with categories at the top, and the {@link Page} of one of them below. */
+/** The menu of the mod: a window with a bar of categories at the top, and the {@link Page} of one of them below. */
 public final class MainScreen extends SlidingScreen {
-	static final int FOOTER_HEIGHT = 33;
 	/** Narrow, so that a page can have buttons of its own beside it. */
-	static final int DONE_WIDTH = 100;
+	static final int DONE_WIDTH = 64;
+	/** Below the bar. */
+	private static final int TOP_PADDING = 6;
 
 	private final HomePage home = new HomePage(this);
 	private final KitsPage kits = new KitsPage(this);
@@ -38,7 +38,8 @@ public final class MainScreen extends SlidingScreen {
 		this.builds
 	);
 	private final CategoryBar bar = new CategoryBar(this.pages, newPage -> Edits.leave(this, this.page, () -> this.open(newPage)));
-	private final Button doneButton = Button.builder(CommonComponents.GUI_DONE, button -> this.onClose()).width(DONE_WIDTH).build();
+	private final MenuButton doneButton = new MenuButton("Done", DONE_WIDTH, this::onClose).main(() -> this.page.edits().isEmpty());
+	private ScreenRectangle window = ScreenRectangle.empty();
 	private Page page = this.home;
 	/** The one before, while it slides out of the way. */
 	private @Nullable Page oldPage;
@@ -80,6 +81,13 @@ public final class MainScreen extends SlidingScreen {
 		return this.builds;
 	}
 
+	/** To a question of one of the pages with boxes. */
+	void answered(final Answer answer) {
+		if (this.page instanceof BoxesPage boxes) {
+			boxes.answered(answer);
+		}
+	}
+
 	@Override
 	@Nullable Screen parent() {
 		return null;
@@ -110,6 +118,11 @@ public final class MainScreen extends SlidingScreen {
 		this.page = newPage;
 		this.addPage();
 		this.page.doLayout(this.area());
+		if (newPage instanceof BoxesPage boxes) {
+			// A command may have changed something meanwhile
+			boxes.refresh();
+		}
+
 		this.distance.start(this.pages.indexOf(newPage) > this.pages.indexOf(this.oldPage) ? 1.0 : -1.0, 0.0);
 	}
 
@@ -132,34 +145,48 @@ public final class MainScreen extends SlidingScreen {
 		this.page.tick();
 	}
 
+
+	/** What the page has for itself. */
 	private ScreenRectangle area() {
-		return new ScreenRectangle(0, CategoryBar.HEIGHT, this.width, this.height - FOOTER_HEIGHT - CategoryBar.HEIGHT);
+		return this.areaBelow(this.window, this.window.top() + CategoryBar.HEIGHT + TOP_PADDING);
 	}
 
 	@Override
 	protected void repositionElements() {
-		this.bar.arrange(this.width);
-		Page.placeInFooter(this.doneButton, this.area(), -DONE_WIDTH / 2);
+		this.window = this.largeWindow();
+		this.bar.arrange(this.window);
+		Page.placeInFooter(this.doneButton, this.area(), this.area().width() - DONE_WIDTH);
 		this.page.doLayout(this.area());
 	}
 
 	@Override
 	void drawContents(final GuiGraphicsExtractor graphics, final Runnable widgets, final Consumer<AbstractWidget> drawing) {
+		Style.window(graphics, this.window, CategoryBar.HEIGHT);
 		widgets.run();
-		this.bar.drawLines(graphics, this.width);
+		this.bar.drawLine(graphics);
+		Style.corners(graphics, this.window);
 		double now = this.distance.now();
+		if (now != 0.0) {
+			// Otherwise the pages would slide over the edges of the window
+			graphics.enableScissor(this.window.left(), this.window.top() + CategoryBar.HEIGHT, this.window.right(), this.window.bottom());
+		}
+
 		this.drawPage(graphics, drawing, this.page, now);
 		if (now == 0.0) {
 			this.oldPage = null;
 		} else if (this.oldPage != null) {
 			this.drawPage(graphics, drawing, this.oldPage, now - Math.signum(now));
 		}
+
+		if (now != 0.0) {
+			graphics.disableScissor();
+		}
 	}
 
 	private void drawPage(final GuiGraphicsExtractor graphics, final Consumer<AbstractWidget> drawing, final Page which, final double away) {
 		graphics.pose().pushMatrix();
-		graphics.pose().translate((float)(away * this.width), 0.0F);
-		which.visitWidgets(drawing);
+		graphics.pose().translate((float)(away * this.window.width()), 0.0F);
+		which.draw(graphics, drawing);
 		graphics.pose().popMatrix();
 	}
 

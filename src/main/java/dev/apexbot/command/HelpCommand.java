@@ -48,6 +48,7 @@ public final class HelpCommand {
 			line("/bot build tool_item set <item>", "Selects with another item"),
 			line("/bot build save <name>", "Saves what you selected"),
 			line("/bot build start <build> <x y z> <creative|survival> <number_of_bots> [north|east|south|west]", "Builds it, with its north side facing there"),
+			line("/bot build mass_remove <number_of_bots> <build>", "Removes some of its builders"),
 			line("/bot build stop <build>", "Sends its builders away"),
 			line("/bot build list", "Lists saved builds"),
 			line("/bot build info <build>", "Shows size and materials"),
@@ -105,9 +106,11 @@ public final class HelpCommand {
 	/** Those of {@code /apexbot}, and the mod's other commands. */
 	public static final List<Topic> APEXBOT = List.of(
 		topic("/apexbot spawn", "Spawns a bot that fights",
-			line("/apexbot spawn <name>", "Spawns it where you look")),
+			line("/apexbot spawn <name>", "Spawns it where you look"),
+				line("/apexbot spawn <name> <x y z>", "Spawns it at a position")),
 		topic("/apexbot mass_spawn", "Spawns many bots",
-			line("/apexbot mass_spawn <number_of_bots>", "Spawns up to 1000")),
+			line("/apexbot mass_spawn <number_of_bots>", "Spawns up to 1000"),
+				line("/apexbot mass_spawn <number_of_bots> <x y z>", "Around a position")),
 		topic("/apexbot start", "Starts a fight",
 			line("/apexbot start <bot> <targets>", "Fights them"),
 			line("/apexbot start Bot1 @a !Steve", "Everyone but Steve")),
@@ -145,7 +148,8 @@ public final class HelpCommand {
 			line("/apexbot team add <team> <who>", "Adds players or bots"),
 			line("/apexbot team remove <team> <who>", "Takes them out"),
 			line("/apexbot team list", "Lists teams and members"),
-			line("/apexbot team mass_spawn <number_of_bots> <team>", "Spawns bots in it"),
+			line("/apexbot team mass_spawn <number_of_bots> <team> [x y z]", "Spawns bots in it"),
+			line("/apexbot team mass_remove <number_of_bots> <team>", "Removes bots of it"),
 			line("/apexbot team kit <kit> <team>", "Gives everyone a kit"),
 			line("/apexbot team difficulty <level> [team]", "Sets its difficulty"),
 			line("/apexbot team difficulty list [team]", "Shows it"),
@@ -195,6 +199,10 @@ public final class HelpCommand {
 		topic("/healthdisplay", "Health below names",
 			line("/healthdisplay", "Says if it is on"),
 			line("/healthdisplay <true|false>", "Turns it on or off")),
+		// The client answers this one, see NameTags
+		topic("/nametag", "Hides names, only for you",
+			line("/nametag <on|off>", "Needs the mod in your own game"),
+			line("/nametag", "Says if they are on")),
 		topic("/invsee", "Opens someone's inventory",
 			line("/invsee <target>", "See and change their items"))
 	);

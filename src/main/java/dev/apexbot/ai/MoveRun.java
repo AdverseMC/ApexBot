@@ -105,6 +105,8 @@ final class MoveRun {
 	/** A pearl that ended up this much higher, lower, closer or further away than in the recording has missed, or by half of what it was, if that is more. */
 	private static final double TELEPORT_MISS = 4.0;
 	private static final int LONGEST_REST = 60;
+	/** After something went wrong, a moment to stand still and look, before the next try. */
+	private static final int SHORTEST_REST = 20;
 
 	private final ApexBot bot;
 	private final MovePlan plan;
@@ -143,8 +145,10 @@ final class MoveRun {
 	/** The step that the retries are for. */
 	private int retriedStep = -1;
 	private String retried = "";
-	/** Waits for the cooldown of an item before it does something again. */
+	/** Waits for the cooldown of an item, or for a pearl to land, before it does something again. */
 	private boolean resting;
+	/** For how many ticks it has done that. They do not count for how long the move takes. */
+	private int rested;
 	/** Where it has put things during this move. */
 	private final Map<Block, BlockPos> placed = new HashMap<>();
 	/** The same by step, for what is placed on top of it. */
@@ -407,7 +411,7 @@ final class MoveRun {
 	/** Flights, pearls and minecarts take as long as they take. */
 	private long longest() {
 		boolean isOpen = this.plan.flies || !this.plan.teleports.isEmpty() || this.plan.steps.stream().anyMatch(step -> step.kind() == Kind.CART);
-		return isOpen ? 3L * this.plan.beats.size() + 3L * PATIENCE_IN_AIR : this.plan.beats.size() + SPARE_TICKS;
+		return this.rested + (isOpen ? 3L * this.plan.beats.size() + 3L * PATIENCE_IN_AIR : this.plan.beats.size() + SPARE_TICKS);
 	}
 
 	/** Leaves the rest to the brain. High up, a bot with nothing but wind charges softens its landing first. A pearl is the brain's business. */
@@ -487,8 +491,7 @@ final class MoveRun {
 		}
 
 		this.goBackTo(this.plan.throwOf(pearl));
-		this.restingSince = this.bot.now();
-		this.resting = true;
+		this.beginRest();
 		return true;
 	}
 
@@ -562,6 +565,14 @@ final class MoveRun {
 		this.next = this.plan.stepAfter(beat);
 		this.teleport = this.plan.teleportAfter(this.next);
 		this.startStep();
+		if (!this.plan.flies && Pearls.isAnyInTheAir(this.bot)) {
+			this.beginRest();
+		}
+	}
+
+	private void beginRest() {
+		this.restingSince = this.bot.now();
+		this.resting = true;
 	}
 
 	/** A step went wrong. @return false if there is nothing to be done about it */
@@ -589,8 +600,7 @@ final class MoveRun {
 				return true;
 			} else if (step.falling() || step.launches()) {
 				this.goBackTo(this.plan.takeOffBefore(step));
-				this.restingSince = this.bot.now();
-				this.resting = true;
+				this.beginRest();
 				return true;
 			}
 		}
@@ -611,11 +621,13 @@ final class MoveRun {
 		double gap = way.horizontalDistance() - this.beat().distance();
 		// After a pearl that missed, it may stand right next to them
 		boolean tooClose = !this.plan.teleports.isEmpty() && gap < -CLOSE && this.bot.now() - this.restingSince < LONGEST_REST;
-		if (onGround && !tooClose && this.plan.items.stream().noneMatch(this.bot.player().getCooldowns()::isOnCooldown)) {
+		boolean isCalm = this.bot.now() - this.restingSince >= SHORTEST_REST && !Pearls.isAnyInTheAir(this.bot);
+		if (onGround && isCalm && !tooClose && this.plan.items.stream().noneMatch(this.bot.player().getCooldowns()::isOnCooldown)) {
 			this.resting = false;
 			return false;
 		}
 
+		this.rested++;
 		this.look();
 		Vec3 direction = gap > TOO_FAR ? way : tooClose ? way.scale(-1.0) : Vec3.ZERO;
 		Vec3 heading = direction.multiply(1.0, 0.0, 1.0).normalize();

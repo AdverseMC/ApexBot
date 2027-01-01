@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 
-/** The words on the config screen. */
+/** The words in the {@link ConfigPart}. */
 final class SettingText {
 	private SettingText() {
 	}

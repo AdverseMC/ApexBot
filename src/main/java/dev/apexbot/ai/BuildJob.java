@@ -22,6 +22,7 @@ import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -55,6 +56,8 @@ final class BuildJob {
 	private static final double ARRIVED = 0.3;
 	/** Ticks at a spot, to get to the middle of it, or until somebody has gone out of the way. */
 	private static final int PATIENCE = 20;
+	/** So long after the last moment of mining it still counts as mining. */
+	private static final int MINING_TICKS = 2;
 	private static final int TRAVEL_TICKS = 100;
 	/** Not getting anywhere for this long means that there is no way on foot. */
 	private static final int STUCK_TICKS = 30;
@@ -94,6 +97,10 @@ final class BuildJob {
 	private static final double NEXT_STEP = 0.15;
 	private static final double SLIDING = 2.0;
 	private static final double SLIDING_IN_THE_AIR = 5.0;
+	/** This close to lava, nobody stands still. */
+	private static final double LAVA_CLOSE = 0.3;
+	/** So far from where it mines, it walks back against the water. */
+	private static final double DRIFTED = 0.15;
 	/** This close to a deep drop, it sneaks. */
 	private static final double CLOSE = 0.45;
 	/** How far others could push it before it can do anything about it. */
@@ -152,6 +159,10 @@ final class BuildJob {
 	private long lastMovedAt;
 	/** When it got there, or -1. */
 	private long arrivedAt = -1L;
+	/** When it last broke something that takes more than a click. */
+	private long minedAt = -1000L;
+	/** Where it stood when it began. */
+	private Vec3 minesAt = Vec3.ZERO;
 	/** What was there at the last click. */
 	private @Nullable BlockState before;
 	/** How many have changed nothing. */
@@ -217,8 +228,8 @@ final class BuildJob {
 
 		// It only walks and climbs, so there must be no gaps on its way
 		this.bot.navigator().setJumps(false);
-		// Many of them share narrow scaffolding, high up. Anywhere else, whoever is in the way can be pushed aside
-		this.bot.controls().setPushable(this.flies() || !this.isBesideDrop(PUSHED));
+		// Many of them share narrow scaffolding, high up, and a push makes whoever is mining begin again. Anywhere else, whoever is in the way can be pushed aside
+		this.bot.controls().setPushable(this.flies() || !this.isBesideDrop(PUSHED) && !this.isLavaIn(this.bot.player().getBoundingBox().inflate(PUSHED, 0.0, PUSHED)) && this.now() - this.minedAt > MINING_TICKS);
 		// It looks out for edges by itself, because it must not sneak on scaffolding
 		this.bot.leap();
 		this.checkScaffolding();
@@ -230,12 +241,17 @@ final class BuildJob {
 			this.site.keepGoing(this.now());
 		}
 
+		if (!this.flies() && this.leaveLava()) {
+			return true;
+		}
+
 		if (this.tunnel.isActive() && !this.leaves) {
 			this.site.keepBusy(this.now());
 			this.tunnel.tick();
 			this.site.digsAt(this.id, this.tunnel.isActive() ? this.bot.player().blockPosition() : null);
 			this.climb.endTick();
 			this.stayOnTop(DigPath.DEEPEST_DROP, true);
+			this.stopBeforeLava();
 			return true;
 		}
 
@@ -245,6 +261,10 @@ final class BuildJob {
 
 		if (this.now() < this.restUntil) {
 			this.stayOnTop(DEEPEST_DROP, true);
+			return true;
+		}
+
+		if (!this.flies() && this.breakWeb()) {
 			return true;
 		}
 
@@ -259,12 +279,98 @@ final class BuildJob {
 			if (!clicks) {
 				this.travel(step);
 			}
+
+			this.keepWayFree(step);
 		}
 
 		this.climb.endTick();
 		// Some clicks do something else while it sneaks
 		this.stayOnTop(DEEPEST_DROP, !clicks);
+		this.stopBeforeLava();
 		return true;
+	}
+
+	private boolean isLavaIn(final AABB box) {
+		return BlockPos.betweenClosedStream(box.deflate(1.0E-4)).anyMatch(this.bot.terrain()::isLava);
+	}
+
+	/** Lava may flow to where it stands and mines. @return false if there is none, or no way out of it */
+	private boolean leaveLava() {
+		ServerPlayer player = this.bot.player();
+		AABB body = player.getBoundingBox();
+		boolean standsStill = player.getKnownMovement().horizontalDistance() < STANDING_STILL;
+		if (!this.isLavaIn(standsStill ? body.inflate(LAVA_CLOSE, 0.0, LAVA_CLOSE) : body)) {
+			return false;
+		}
+
+		BlockPos away = this.spots.awayFromLava();
+		if (away == null) {
+			return false;
+		}
+
+		this.leaveSpot();
+		this.site.keepBusy(this.now());
+		Vec3 way = Vec3.atBottomCenterOf(away).subtract(player.position());
+		this.footwork.walk(way, way.y > STEP || this.bot.terrain().isLiquid(player.position()));
+		return true;
+	}
+
+	/** It may have flowed across the way since that was planned. */
+	private void stopBeforeLava() {
+		ServerPlayer player = this.bot.player();
+		Input keys = this.bot.keys();
+		int forward = (keys.forward() ? 1 : 0) - (keys.backward() ? 1 : 0);
+		int left = (keys.left() ? 1 : 0) - (keys.right() ? 1 : 0);
+		if (this.flies() || forward == 0 && left == 0 || this.isLavaIn(player.getBoundingBox())) {
+			return;
+		}
+
+		Vec3 facing = Vec3.directionFromRotation(0.0F, player.getYRot());
+		Vec3 way = facing.scale(forward).add(Footwork.leftOf(facing).scale(left)).normalize();
+		Vec3 speed = player.getKnownMovement().multiply(1.0, 0.0, 1.0);
+		AABB next = player.getBoundingBox().move(way.scale(NEXT_STEP).add(speed.scale(SLIDING)));
+		for (int down = 0; down <= DEEPEST_DROP; down++) {
+			AABB there = next.move(0.0, -down, 0.0);
+			if (this.isLavaIn(there)) {
+				this.footwork.walk(speed.reverse(), false);
+				this.bot.navigator().reset();
+				this.leaveSpot();
+				return;
+			} else if (!this.site.level().noCollision(player, there.move(0.0, -0.1, 0.0))) {
+				return;
+			}
+		}
+	}
+
+	/** A cobweb holds it in place, so that comes before everything else. @return false if it is in none */
+	private boolean breakWeb() {
+		BlockPos web = BlockPos.betweenClosedStream(this.bot.player().getBoundingBox()).filter(pos -> this.site.level().getBlockState(pos).is(Blocks.COBWEB)).map(BlockPos::immutable).findFirst().orElse(null);
+		if (web == null) {
+			return false;
+		}
+
+		this.site.keepBusy(this.now());
+		this.supply(Items.SHEARS);
+		this.holdToolFor(this.site.level().getBlockState(web));
+		this.bot.lookAt(Vec3.atCenterOf(web));
+		if (this.bot.controls().crosshair() instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(web)) {
+			this.opened = web;
+			this.bot.holdAttack();
+			this.site.keepGoing(this.now());
+		}
+
+		return true;
+	}
+
+	/** While it mines, nobody may build between it and the block, or around it. In creative mode that is over at once. */
+	private void keepWayFree(final Step step) {
+		if (this.cell == null || step.kind() != Kind.DIG || this.flies() || this.arrivedAt < 0L && !BlockWork.isHard(this.site.level(), this.cell.pos())) {
+			return;
+		}
+
+		BlockPos feet = this.spot == null ? this.bot.player().blockPosition() : this.spot.feet();
+		Vec3 eye = this.spot == null ? this.bot.player().getEyePosition() : this.spots.eyeAt(Vec3.atBottomCenterOf(feet), false, false);
+		this.site.mines(this.id, feet, eye, this.cell.pos());
 	}
 
 	/** Lets go of everything. */
@@ -369,7 +475,13 @@ final class BuildJob {
 
 	private void hold(final Step step) {
 		if (step.kind() == Kind.DIG) {
-			this.holdToolFor(this.site.level().getBlockState(this.cell.pos()));
+			BlockState block = this.site.level().getBlockState(this.cell.pos());
+			if (block.is(Blocks.COBWEB)) {
+				// Anything else takes 20 seconds
+				this.supply(Items.SHEARS);
+			}
+
+			this.holdToolFor(block);
 		} else if (step.kind() == Kind.USE && step.item() == Items.AIR) {
 			int free = this.bot.find(ItemStack::isEmpty, 0, Hotbar.MAIN_START);
 			if (free >= 0) {
@@ -464,6 +576,11 @@ final class BuildJob {
 
 		boolean isScaffolding = this.site.isScaffolding(this.cell.pos());
 		BlockPos here = this.bot.player().blockPosition();
+		if (this.spot == null && !this.flies() && step.kind() == Kind.DIG && BlockWork.isHard(this.site.level(), this.cell.pos()) && !here.below().equals(this.cell.pos())) {
+			// It takes so long that going to the best place first is worth it, where nobody walks in between
+			return false;
+		}
+
 		if (isScaffolding && this.spots.hangsInTheAir(here)) {
 			// This may be what holds it
 			return false;
@@ -503,9 +620,14 @@ final class BuildJob {
 			return true;
 		}
 
-		if ((step.kind() == Kind.PLACE || step.kind() == Kind.USE) && this.isOccupied()) {
+		if ((step.kind() == Kind.PLACE || step.kind() == Kind.USE) && this.isOccupied() || step.onNeighbour() && this.site.isInMinersWay(this.cell.pos(), this.id)) {
 			this.waitForOthers();
 			return true;
+		}
+
+		if (step.kind() == Kind.DIG && this.bot.controls().crosshair().getType() == HitResult.Type.ENTITY) {
+			Vec3 free = this.aim.findPastOthers(this.eye(step), this.cell, step);
+			this.bot.lookAt(free == null ? point : free);
 		}
 
 		if (!(this.bot.controls().crosshair() instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
@@ -545,8 +667,24 @@ final class BuildJob {
 			return;
 		}
 
+		if (this.now() - this.minedAt > MINING_TICKS) {
+			this.minesAt = this.spot == null ? this.bot.position() : Vec3.atBottomCenterOf(this.spot.feet());
+		}
+
+		Vec3 back = this.minesAt.subtract(this.bot.position());
+		if (!this.flies() && this.bot.terrain().isLiquid(this.bot.position()) && back.horizontalDistance() > DRIFTED) {
+			// Or the water would carry it away, and it would have to begin again
+			Footwork.Step keys = this.footwork.keysFor(back);
+			this.bot.press(keys.forward(), keys.left(), false, false);
+		}
+
 		this.bot.holdAttack();
 		this.site.keepGoing(this.now());
+		this.minedAt = this.now();
+		if (this.arrivedAt >= 0L) {
+			// Somebody may walk past. The patience for that begins anew
+			this.arrivedAt = this.now();
+		}
 	}
 
 	// ---- Getting there ----
@@ -931,6 +1069,9 @@ final class BuildJob {
 		if (!this.site.level().getBlockState(top).canBeReplaced()) {
 			this.badSpots.add(target.feet());
 			this.leaveSpot();
+			return;
+		} else if (this.site.isInMinersWay(top, this.id)) {
+			// If that takes long, it looks for another place
 			return;
 		}
 

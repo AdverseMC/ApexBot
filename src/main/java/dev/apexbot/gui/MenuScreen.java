@@ -1,19 +1,10 @@
 package dev.apexbot.gui;
 
 import dev.apexbot.network.Answer;
-import java.util.function.Consumer;
-import net.minecraft.client.gui.components.Checkbox;
-import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.AlertScreen;
-import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.CommonComponents;
-import net.minecraft.network.chat.Component;
 
-/** A screen about one kit, team, move or build, opened from its {@link BoxesPage}. Goes back there once the server has done what was asked. */
+/** A screen that asks the server to do something, opened from a {@link BoxesPage}. Goes back there once it is done. */
 abstract class MenuScreen extends LayoutScreen {
-	private static final int TICK_BOX_GAP = 8;
-
 	final BoxesPage page;
 
 	MenuScreen(final BoxesPage page, final Screen lastScreen, final String title) {
@@ -21,26 +12,9 @@ abstract class MenuScreen extends LayoutScreen {
 		this.page = page;
 	}
 
-	/**
-	 * A box to tick, with one line of text.
-	 *
-	 * @param width with the text. If that does not fit, it is only there completely when the mouse is over it
-	 */
-	Checkbox tickBox(final String text, final int width, final boolean isTicked, final Consumer<Boolean> ticking) {
-		String shown = Box.shorten(text, width - Checkbox.getBoxSize(this.font) - TICK_BOX_GAP);
-		Checkbox.Builder box = Checkbox.builder(Component.literal(shown), this.font).selected(isTicked).maxWidth(width).onValueChange((clicked, isTickedNow) -> ticking.accept(isTickedNow));
-		return (shown.equals(text) ? box : box.tooltip(Tooltip.create(Component.literal(text)))).build();
-	}
-
 	/** For what cannot be undone. */
-	void askFirst(final String question, final String warning, final Component yesText, final Runnable action) {
-		this.minecraft.gui.setScreen(new ConfirmScreen(yes -> {
-			// Back here first, because this is what gets the answer
-			this.minecraft.gui.setScreen(this);
-			if (yes) {
-				action.run();
-			}
-		}, Component.literal(question), SettingText.warning(warning), yesText, CommonComponents.GUI_CANCEL));
+	final void askFirst(final String question, final String warning, final String yesText, final Runnable action) {
+		QuestionScreen.ask(this, question, warning, yesText, action);
 	}
 
 	/** Where to go after the message that something did not work. */
@@ -53,7 +27,7 @@ abstract class MenuScreen extends LayoutScreen {
 			this.page.tell(answer.text());
 			this.minecraft.gui.setScreen(this.page.screen);
 		} else {
-			this.minecraft.gui.setScreen(new AlertScreen(() -> this.minecraft.gui.setScreen(this.afterProblem()), Component.literal("That did not work"), SettingText.warning(answer.text())));
+			QuestionScreen.tell(this.afterProblem(), "That did not work", SettingText.warning(answer.text()));
 		}
 	}
 }

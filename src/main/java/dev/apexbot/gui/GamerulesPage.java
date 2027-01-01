@@ -6,44 +6,47 @@ import dev.apexbot.network.GamerulePackets.Ask;
 import dev.apexbot.network.GamerulePackets.RuleState;
 import dev.apexbot.network.GamerulePackets.Rules;
 import dev.apexbot.network.Whose;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.network.chat.CommonComponents;
-import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
 /** What bots may do: all of them, those of a team, or a single one. The server only hears of a change once it is applied. */
 final class GamerulesPage extends Page {
-	private static final int TOOLBAR_HEIGHT = 28;
-	private static final int BAR_WIDTH = 206;
-	private static final int RESET_WIDTH = 70;
+	/** Above the groups, for whose rules these are. */
+	private static final int BAR_HEIGHT = 35;
+	private static final int DIVIDER_LEFT = SideList.WIDTH + 4;
+	/** A list leaves this free above its first row. */
+	private static final int LIST_PADDING = 4;
 
 	private final MainScreen screen;
 	private final WhoseBar bar;
-	private final Button resetButton;
-	private final Button applyButton = Edits.applyButton(this);
+	private final MenuButton resetButton;
 	private final GameruleList list = new GameruleList(Gamerule::byId, this::change);
+	private final SideList groups = new SideList(Arrays.stream(Gamerule.values()).map(Gamerule::group).distinct().toList(), this.list::open);
+	private final Shape divider = new Shape(Style::divider);
 	/** What was changed for whom. */
 	private final Map<Whose, RuleEdits> edits = new LinkedHashMap<>();
+	private final MenuButton applyButton = this.applyButton();
 	/** What the server says. Null until it has answered. */
 	private @Nullable Rules known;
 
 	GamerulesPage(final MainScreen screen) {
-		super("Gamerules");
+		super("Gamerules", Items.COMPARATOR);
 		this.screen = screen;
 		this.bar = new WhoseBar(screen, this::chosen, this::opened);
-		this.resetButton = Button.builder(Component.literal("Reset all"), button -> this.askToReset()).tooltip(Tooltip.create(Component.literal("Resets every rule that was changed here"))).width(RESET_WIDTH).build();
+		this.resetButton = new MenuButton("Reset all", SideList.WIDTH, this::askToReset).explain("Resets every rule that was changed here, in all groups");
 		this.resetButton.active = false;
+		this.list.open(this.groups.open());
 		this.bar.addTo(this.layout, () -> {
+			this.layout.addChild(this.divider);
+			this.groups.addTo(this.layout);
 			this.layout.addChild(this.applyButton);
 			this.layout.addChild(this.resetButton);
 			this.layout.addChild(this.list);
@@ -87,10 +90,20 @@ final class GamerulesPage extends Page {
 			RuleEdits own = this.edits.getOrDefault(this.bar.whose(), new RuleEdits());
 			List<RuleState> rules = this.known.rules().stream().map(own::edit).toList();
 			this.list.show(rules, own.values().keySet(), this.known.problem().map(SettingText::warning));
+			this.showGroups();
 			this.resetButton.active = rules.stream().anyMatch(RuleState::isOwn);
 		}
 
-		Edits.update(this.applyButton, this);
+		this.updateApplyButton(this.applyButton);
+	}
+
+	/** A single bot has no rules for teams. */
+	private void showGroups() {
+		List<String> there = this.list.groups();
+		this.groups.show(there);
+		if (!there.isEmpty()) {
+			this.list.open(this.groups.open());
+		}
 	}
 
 	private RuleEdits ownEdits() {
@@ -126,7 +139,7 @@ final class GamerulesPage extends Page {
 			changed.values().forEach((rule, value) -> this.ask(Action.SET, whose, rule, value));
 		});
 		this.edits.clear();
-		Edits.update(this.applyButton, this);
+		this.updateApplyButton(this.applyButton);
 		// Until the last answer comes, it is not known what a click would change. The ones above may be about others
 		this.known = null;
 		this.ask(Action.SHOW, this.bar.whose(), "", Optional.empty());
@@ -141,6 +154,7 @@ final class GamerulesPage extends Page {
 	private void opened(final boolean isOpen) {
 		// Otherwise it would get the clicks on what covers it
 		this.list.active = !isOpen;
+		this.groups.setUsable(!isOpen);
 		if (isOpen) {
 			// There may be new teams
 			this.refresh();
@@ -159,12 +173,8 @@ final class GamerulesPage extends Page {
 			case TEAM -> "The team will have the same rules as all bots again. Bots with rules of their own keep those.";
 			case BOT -> "The bot will have the same rules as its team or all bots again.";
 		} + "\n\nThis only counts once you apply it.";
-		Minecraft.getInstance().gui.setScreen(new ConfirmScreen(yes -> {
-			Minecraft.getInstance().gui.setScreen(this.screen);
-			if (yes) {
-				this.resetAll();
-			}
-		}, Component.literal("Reset the gamerules for " + who + "?"), SettingText.warning(effect), Component.translatable("controls.reset"), CommonComponents.GUI_CANCEL));
+		QuestionScreen.ask(this.screen, "Reset the gamerules for " + who + "?", effect, "Reset", this::resetAll);
+
 	}
 
 	@Override
@@ -179,9 +189,11 @@ final class GamerulesPage extends Page {
 
 	@Override
 	void doLayout(final ScreenRectangle area) {
-		this.list.place(area.width(), area.height() - TOOLBAR_HEIGHT, area.top() + TOOLBAR_HEIGHT);
-		this.bar.place(area.left() + (area.width() - BAR_WIDTH) / 2, area.top() + GAP, BAR_WIDTH, area.bottom());
-		placeInFooter(this.applyButton, area, -MainScreen.DONE_WIDTH / 2 - GAP - BUTTON_WIDTH);
-		placeInFooter(this.resetButton, area, MainScreen.DONE_WIDTH / 2 + GAP);
+		this.bar.placeBelow(area.left(), area.top(), SideList.WIDTH);
+		this.groups.place(area.left(), area.top() + BAR_HEIGHT);
+		this.divider.place(area.left() + DIVIDER_LEFT, area.top(), 2, area.height());
+		this.list.place(new ScreenRectangle(area.left() + SIDE_WIDTH, area.top() - LIST_PADDING, area.width() - SIDE_WIDTH, area.height() + LIST_PADDING));
+		placeInFooter(this.resetButton, area, 0);
+		placeApplyButton(this.applyButton, area);
 	}
 }

@@ -1,17 +1,21 @@
 package dev.apexbot.command;
 
 import static dev.apexbot.command.CommandArguments.mod;
+import static dev.apexbot.command.CommandText.error;
 import static dev.apexbot.command.CommandText.reply;
 import static dev.apexbot.text.Paint.name;
 import static dev.apexbot.text.Paint.note;
 
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.apexbot.ApexBots;
 import dev.apexbot.spawn.MassSpawner;
 import dev.apexbot.team.BotTeams;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 import org.jspecify.annotations.Nullable;
 
@@ -24,20 +28,27 @@ final class MassSpawnCommand {
 		return Commands.argument("number_of_bots", Arguments.wholeNumber(1, MassSpawner.MAX_COUNT));
 	}
 
-	static int spawn(final CommandContext<CommandSourceStack> context, final @Nullable PlayerTeam team) {
+	static int spawn(final CommandContext<CommandSourceStack> context, final Vec3 middle, final @Nullable PlayerTeam team) throws CommandSyntaxException {
 		int count = context.getArgument("number_of_bots", Integer.class);
-		spawn(context.getSource(), count, team);
+		if (!context.getSource().getLevel().isLoaded(BlockPos.containing(middle))) {
+			throw error("That position is not loaded. Go closer, or use /forceload there first");
+		}
+
+		spawn(CommandBlocks.listening(context.getSource()), count, middle, team);
 		return count;
 	}
 
-	/** @return what it has told the player already */
-	static String spawn(final CommandSourceStack source, final int count, final @Nullable PlayerTeam team) {
+	/**
+	 * @param middle where the one in the middle stands, or the ground below it
+	 * @return what it has told the player already
+	 */
+	static String spawn(final CommandSourceStack source, final int count, final Vec3 middle, final @Nullable PlayerTeam team) {
 		ApexBots mod = ApexBots.of(source.getServer());
 		String where = team == null ? "" : " in team " + name(BotTeams.displayName(team));
 		String text = "Spawning " + bots(count) + where;
 		reply(source, text);
 		mod.massSpawner().spawn(
-			count, source.getLevel(), source.getPosition(), source.getRotation().y, accounts(mod),
+			team, count, source.getLevel(), middle, source.getRotation().y, accounts(mod),
 			bot -> {
 				// It may have been renamed or deleted since
 				if (team != null && mod.teams().current(team) instanceof PlayerTeam now) {

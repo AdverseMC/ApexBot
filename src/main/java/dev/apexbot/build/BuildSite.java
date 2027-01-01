@@ -32,6 +32,7 @@ import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
@@ -71,10 +72,39 @@ public final class BuildSite {
 	private static final int NO_WAY_TICKS = 50;
 	/** Without any progress for this long, everyone lets go of what they are doing and starts again with what is missing. */
 	private static final int GIVE_UP = 15 * 20;
+	/** In survival mode longer, for every block of height: so long it takes to climb down and up again somewhere else, while the others can only wait. */
+	private static final int CLIMBING_TICKS = 20;
 	/** The same if nobody has had anything to do for this long. */
 	private static final int NOBODY_BUSY = 3 * 20;
 	/** How often to try again what is missing after everything was done. */
-	private static final int REPAIRS = 2;
+	private static final int REPAIRS = 3;
+	/** So long, nobody builds in front of somebody who was mining. That one says so in every tick. */
+	private static final int MINING_TICKS = 3;
+	/** How far away what somebody mines can be, rounded up. */
+	private static final int MINING_REACH = 6;
+	/** Seen from that far beside it, a block is still in the way. */
+	private static final double MINING_MARGIN = 0.1;
+	/** A way that was opened to a block deep inside stays open this long at most. Two of them could wait for each other. */
+	private static final int SHAFT_TICKS = 1200;
+	/** So often, a block is taken away to get to the same one. */
+	private static final int MOST_COVERS = 24;
+	/** How many places to look at for a way to a block that is buried, and what breaking a block counts there, compared to a step through the open. */
+	private static final int SHAFT_CELLS = 6000;
+	/** So far, fire jumps from one block to another. */
+	private static final int FIRE_AROUND = 4;
+	/** Fewer free blocks than this, with something all around them, are not worth getting into. */
+	private static final int LARGEST_POCKET = 60;
+	/** The deepest stairs to a buried block, and how much room it takes to jump up a step. */
+	private static final int DEEPEST_STAIRS = 16;
+	private static final int STAIRS_HEIGHT = 3;
+	private static final double COVER_COST = 6.0;
+	private static final double HARD_COVER_COST = 2.0;
+	/** So often, the same water or lava is filled up. It may come back from somewhere else. */
+	private static final int MOST_DAMS = 6;
+	/** How often to look for more of them while there are any. Two springs of water make a third one. */
+	private static final int SPRING_TICKS = 100;
+	/** Longer, for every so many blocks of the box. */
+	private static final int SPRING_BLOCKS = 2000;
 	/** Pistons and sand need a moment before one can see whether everything is right. */
 	private static final int SETTLE_TICKS = 10;
 	/** How many layers may be ahead of the lowest one nearby. More could leave a hole that nobody gets into. */
@@ -130,7 +160,7 @@ public final class BuildSite {
 	/** Below the block first, then beside it. */
 	private static final Direction[] HELP_FROM = {Direction.DOWN, Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
 	private static final Direction[] HELP_BELOW = {Direction.DOWN};
-	private static final Direction[] UNCOVER_FROM = {Direction.UP, Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.DOWN};
+
 	/** About so long, bots may look for a place to stand in one tick, on average. The others have to wait for the next one. */
 	private static final long PLANNING_NANOS = 10_000_000L;
 	/** The average is over about so many. */
@@ -210,10 +240,31 @@ public final class BuildSite {
 		private boolean isLockedIn;
 		/** The columns that it builds, at height 0. */
 		private final List<BlockPos> part = new ArrayList<>();
+		/** Where it stands while it mines, or will stand, or null if it never has. */
+		private @Nullable BlockPos minesFrom;
+		private Vec3 minesWithEyeAt = Vec3.ZERO;
+		private BlockPos mined = BlockPos.ZERO;
+		private long minesUntil = -1L;
 
 		private Worker(final UUID who) {
 			this.who = who;
 		}
+
+		/** Whether a block there would be between it and what it mines, or wall it in. */
+		private boolean needsFree(final BlockPos pos) {
+			int up = pos.getY() - this.minesFrom.getY();
+			int beside = Math.abs(pos.getX() - this.minesFrom.getX()) + Math.abs(pos.getZ() - this.minesFrom.getZ());
+			return up == 1 && beside <= 1 || up == 2 && beside == 0
+				|| new AABB(pos).inflate(MINING_MARGIN).clip(this.minesWithEyeAt, Vec3.atCenterOf(this.mined)).isPresent();
+		}
+	}
+
+	/**
+	 * A block of the build that was taken away to get to others.
+	 *
+	 * @param behind where those are. It is not put back before they are done
+	 */
+	private record Shaft(Set<BlockPos> behind, long until) {
 	}
 
 	private enum Stage {
@@ -270,6 +321,22 @@ public final class BuildSite {
 	/** The same by where they are, and by where they go. */
 	private final Nearby<Worker> workersAt = new Nearby<>();
 	private final Nearby<Worker> workersTo = new Nearby<>();
+	/** The same by where they mine, or last did. */
+	private final Nearby<Worker> miners = new Nearby<>();
+	/** Until when any of them does. */
+	private long minedUntil = -1L;
+	private final Map<BlockPos, Shaft> shafts = new HashMap<>();
+	/** The stairs that lead down to buried blocks: what has to go for each of them, from the top to the bottom. */
+	private final Map<BlockPos, List<BlockPos>> stairs = new HashMap<>();
+	/** How many blocks were taken away to get to each of these. */
+	private final Map<BlockPos, Integer> covers = new HashMap<>();
+	/** How often each spring was filled up. */
+	private final Map<BlockPos, Integer> dams = new HashMap<>();
+	private long springsAt;
+	/** Somebody's fireplace next to the build, for example. */
+	private final Set<BlockPos> firesBefore;
+	/** What comes first because a dam in the air needs something to click on. */
+	private final Set<BlockPos> underSprings = new HashSet<>();
 	/** When somebody last checked whether all of them are still here. */
 	private long workersCheckedAt = -1L;
 	/** Who builds what is in each column, at height 0. More than one if there are more bots than columns. */
@@ -291,10 +358,16 @@ public final class BuildSite {
 	private int mostDone;
 	private Stage stage;
 	private int repairs;
+	/** The fewest blocks that were wrong when they looked at the end. As long as there are fewer each time, they go on. */
+	private int fewestWrong = Integer.MAX_VALUE;
+	/** How many blocks were missing when everything on the list was last done or given up. */
+	private int missingBefore = Integer.MAX_VALUE;
 	private long tickedAt = -1L;
 	private long progressAt;
 	/** When somebody last had a block to do. */
 	private long busyAt;
+	/** Until when the last hole that somebody has dug stays open. Everyone may have to wait for that. */
+	private long holeUntil;
 	/** How long it takes a bot to look for a place to stand, on average. */
 	private double nanosPerPlan;
 	/** Who wants to look for one, and when they last said so. Whoever has waited longest comes first. */
@@ -340,6 +413,7 @@ public final class BuildSite {
 		}
 
 		this.bounds = box;
+		this.firesBefore = this.fires();
 		this.obstacles = new HashSet<>(this.inTheWay());
 		for (BlockPos pos : this.obstacles) {
 			box = box.minmax(new AABB(pos));
@@ -347,8 +421,7 @@ public final class BuildSite {
 
 		this.workArea = box;
 		if (this.obstacles.isEmpty()) {
-			this.stage = Stage.BUILDING;
-			this.undone().forEach(this::add);
+			this.beginBuilding();
 		} else {
 			this.makeRoom(this.obstacles);
 		}
@@ -484,6 +557,10 @@ public final class BuildSite {
 			return 2 * CLEARED_LAST + cell.pos.getY();
 		}
 
+		if (cell.isHelper && this.dams.containsKey(cell.pos) || this.underSprings.contains(cell.pos)) {
+			return -POWER_LAST - cell.pos.getY();
+		}
+
 		boolean wet = cell.wanted.getBlock() instanceof LiquidBlock;
 		boolean loose = cell.wanted.getCollisionShape(this.level, cell.pos).isEmpty();
 		return (this.hasPistons && BlockWork.isPowerSource(cell.wanted) ? POWER_LAST : 0) + 3 * cell.pos.getY() + (wet ? 2 : loose ? 1 : 0);
@@ -543,7 +620,7 @@ public final class BuildSite {
 		this.isAnyoneWaiting = !this.waiting.isEmpty();
 		this.planners.clear();
 		this.waiting.keySet().stream().limit(SPARE_PLANNERS + (long)(SPARE_PLANNERS * PLANNING_NANOS / Math.max(1.0, this.nanosPerPlan))).forEach(this.planners::add);
-		if (now - this.progressAt > GIVE_UP || !this.workers.isEmpty() && now - Math.max(this.busyAt, this.progressAt) > NOBODY_BUSY) {
+		if (now - this.progressAt > this.giveUpTicks() || !this.workers.isEmpty() && now - Math.max(this.holeUntil, Math.max(this.busyAt, this.progressAt)) > NOBODY_BUSY) {
 			this.open.clear();
 			this.openAt.clear();
 			this.columns.clear();
@@ -558,10 +635,14 @@ public final class BuildSite {
 			}
 		}
 
+		if (!this.dams.isEmpty() && now >= this.springsAt && (this.stage == Stage.MAKING_ROOM || this.stage == Stage.BUILDING)) {
+			this.springsAt = now + SPRING_TICKS + this.build.size().getX() * this.build.size().getY() * this.build.size().getZ() / SPRING_BLOCKS;
+			this.fillSprings();
+		}
+
 		if (this.stage == Stage.MAKING_ROOM && this.openAt.size() < this.workers.size()) {
 			// Not enough for everyone. The rest of it goes while the others begin to build
-			this.stage = Stage.BUILDING;
-			this.undone().forEach(this::add);
+			this.beginBuilding();
 		}
 
 		if (this.open.isEmpty() && now - this.progressAt >= SETTLE_TICKS) {
@@ -569,9 +650,100 @@ public final class BuildSite {
 		}
 	}
 
+	private long giveUpTicks() {
+		return GIVE_UP + (this.mode == GameType.SURVIVAL ? CLIMBING_TICKS * (long)this.workArea.getYsize() : 0L);
+	}
+
+	private void beginBuilding() {
+		this.stage = Stage.BUILDING;
+		this.undone().forEach(this::add);
+		this.fillSprings();
+	}
+
+	/** They come before everything else: mining takes five times as long in water, and nobody walks into lava then. */
+	private void fillSprings() {
+		this.springs().stream().filter(pos -> !this.openAt.containsKey(pos) && this.dams.merge(pos, 1, Integer::sum) <= MOST_DAMS).forEach(pos -> {
+			this.helpers.add(pos);
+			this.add(new Cell(pos, Blocks.DIRT.defaultBlockState(), true));
+			this.buildUpTo(pos);
+		});
+	}
+
+	/** One over a hole has nothing next to it to click on. So what is missing below it comes first. */
+	private void buildUpTo(final BlockPos spring) {
+		List<BlockPos> column = new ArrayList<>();
+		for (BlockPos pos = spring; !BlockWork.hasNeighbour(this.level, pos); ) {
+			pos = pos.below();
+			if (column.size() == LONGEST_COLUMN || !this.level.getBlockState(pos).canBeReplaced()) {
+				return;
+			}
+
+			column.add(pos);
+		}
+
+		for (BlockPos pos : column) {
+			BlockState block = this.wanted.get(pos);
+			this.remove(this.openAt.getOrDefault(pos, new Cell(pos, Blocks.AIR.defaultBlockState(), false)));
+			this.underSprings.add(pos);
+			if (block == null) {
+				this.helpers.add(pos);
+			}
+
+			this.add(new Cell(pos, block == null ? Blocks.DIRT.defaultBlockState() : block, block == null));
+		}
+	}
+
+	/**
+	 * Water and lava that nobody has saved. A helper block in each spring ends it, as players do. Not if it belongs to a lake or the sea that goes on outside of the build, because
+	 * it would come back.
+	 */
+	private List<BlockPos> springs() {
+		Selection box = this.build.at(this.level, this.center);
+		List<BlockPos> found = new ArrayList<>();
+		Set<BlockPos> seen = new HashSet<>();
+		for (BlockPos start : BlockPos.betweenClosed(box.low(), box.high())) {
+			if (!this.isSpring(start) || seen.contains(start)) {
+				continue;
+			}
+
+			boolean isInside = true;
+			List<BlockPos> water = new ArrayList<>(List.of(start.immutable()));
+			seen.add(water.getFirst());
+			for (int i = 0; i < water.size(); i++) {
+				for (Direction side : Direction.values()) {
+					BlockPos next = water.get(i).relative(side);
+					if (!this.isSpring(next)) {
+						continue;
+					} else if (!isIn(box, next)) {
+						isInside = false;
+					} else if (seen.add(next)) {
+						water.add(next);
+					}
+				}
+			}
+
+			if (isInside) {
+				found.addAll(water);
+			}
+		}
+
+		return found;
+	}
+
+	private static boolean isIn(final Selection box, final BlockPos pos) {
+		return pos.getX() >= box.low().getX() && pos.getX() <= box.high().getX() && pos.getY() >= box.low().getY() && pos.getY() <= box.high().getY()
+			&& pos.getZ() >= box.low().getZ() && pos.getZ() <= box.high().getZ();
+	}
+
+	private boolean isSpring(final BlockPos pos) {
+		BlockState now = this.level.getBlockState(pos);
+		return now.getBlock() instanceof LiquidBlock && now.getFluidState().isSource() && !this.wanted.containsKey(pos);
+	}
+
 	/** Has all of these taken away before anything else is built. */
 	private void makeRoom(final Collection<BlockPos> blocks) {
 		this.stage = Stage.MAKING_ROOM;
+		this.fillSprings();
 		blocks.forEach(pos -> this.add(new Cell(pos, Blocks.AIR.defaultBlockState(), false)));
 	}
 
@@ -597,7 +769,7 @@ public final class BuildSite {
 	/** Not what belongs to another block, such as the upper half of a door, nor what nobody could put back or break, such as a portal or bedrock. */
 	private boolean isInTheWay(final BlockPos pos) {
 		BlockState now = this.level.getBlockState(pos);
-		if (now.canBeReplaced() || BlockWork.comesByItself(now) || !BlockWork.canBePlaced(now) || now.getDestroySpeed(this.level, pos) < 0.0F) {
+		if (BlockWork.isGone(this.level, pos) || BlockWork.comesByItself(now) || !BlockWork.canBePlaced(now) || now.getDestroySpeed(this.level, pos) < 0.0F) {
 			return false;
 		}
 
@@ -620,8 +792,7 @@ public final class BuildSite {
 	private void nextStage(final long now) {
 		this.progressAt = now;
 		if (this.stage == Stage.MAKING_ROOM) {
-			this.stage = Stage.BUILDING;
-			this.undone().forEach(this::add);
+			this.beginBuilding();
 			return;
 		}
 
@@ -632,23 +803,39 @@ public final class BuildSite {
 			this.scaffolding.add(pos);
 		});
 		if (this.stage == Stage.BUILDING && !this.helpers.isEmpty()) {
-			this.clearUp();
+			// What was given up is easier to get to while the scaffolding still stands. If trying again has not helped, it has to wait until after that
+			List<Cell> missing = this.undone();
+			if (!missing.isEmpty() && missing.size() < this.missingBefore) {
+				this.missingBefore = missing.size();
+				missing.forEach(this::add);
+			} else {
+				this.clearUp();
+			}
+
 			return;
 		}
 
 		// Water may have washed something away, or a block has lost its support
 		List<Cell> undone = this.undone();
 		List<BlockPos> inTheWay = this.stillInTheWay();
-		if (!(undone.isEmpty() && inTheWay.isEmpty() && this.helpers.isEmpty()) && this.repairs++ < REPAIRS) {
+		List<BlockPos> springs = this.springs();
+		int wrong = undone.size() + inTheWay.size() + springs.size() + this.helpers.size();
+		if (wrong < this.fewestWrong) {
+			// It is worth going on
+			this.fewestWrong = wrong;
+			this.repairs = 0;
+			this.covers.clear();
+		}
+
+		if (wrong > 0 && this.repairs++ < REPAIRS) {
 			if (!inTheWay.isEmpty()) {
 				// What is undone comes after that
 				this.makeRoom(inTheWay);
-			} else if (undone.isEmpty()) {
+			} else if (undone.isEmpty() && springs.isEmpty()) {
 				// Only helper blocks are left that nobody could get to
 				this.clearUp();
 			} else {
-				this.stage = Stage.BUILDING;
-				undone.forEach(this::add);
+				this.beginBuilding();
 			}
 
 			return;
@@ -658,6 +845,7 @@ public final class BuildSite {
 			// Only now, because nobody gets in any more
 			this.stage = Stage.BUILDING;
 			this.repairs = Math.min(this.repairs, REPAIRS - 1);
+			this.fewestWrong = Integer.MAX_VALUE;
 			this.doors.forEach(this::add);
 			this.doors.clear();
 			return;
@@ -669,13 +857,14 @@ public final class BuildSite {
 			this.level.getEntitiesOfClass(ItemEntity.class, this.bounds.inflate(DROPS_AROUND), drop -> drop.getItem().is(Items.SCAFFOLDING)).forEach(ItemEntity::discard);
 		}
 
+		springs.forEach(pos -> this.level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL));
 		if (!inTheWay.isEmpty()) {
 			inTheWay.forEach(pos -> this.level.destroyBlock(pos, false));
 			// Something may have hung on them
 			undone = this.undone();
 		}
 
-		this.putInDirectly = undone.size() + inTheWay.size();
+		this.putInDirectly = undone.size() + inTheWay.size() + springs.size();
 		// What holds others up comes first, and nothing may react before all of it is there
 		undone.stream().sorted(Comparator.comparingInt(this::order)).forEach(cell -> BlockWork.put(this.level, cell.pos, cell.wanted));
 		if (this.hasPistons) {
@@ -687,7 +876,7 @@ public final class BuildSite {
 		this.finish();
 		this.stage = Stage.OVER;
 		this.whenOver.forEach(Runnable::run);
-		this.report.accept(this.outcome(undone, inTheWay.size()));
+		this.report.accept(this.outcome(undone, inTheWay.size() + springs.size()));
 	}
 
 	/** Pistons may have moved something while others were still building. Everything goes back to where it was saved, and nothing notices, or they would move again. */
@@ -708,8 +897,18 @@ public final class BuildSite {
 		}
 	}
 
+	/** Every fire in and around the box of the build. */
+	private Set<BlockPos> fires() {
+		Selection box = this.build.at(this.level, this.center);
+		return BlockPos.betweenClosedStream(box.low().offset(-FIRE_AROUND, -FIRE_AROUND, -FIRE_AROUND), box.high().offset(FIRE_AROUND, FIRE_AROUND, FIRE_AROUND))
+			.filter(pos -> this.level.getBlockState(pos).is(BlockTags.FIRE)).map(BlockPos::immutable).collect(Collectors.toSet());
+	}
+
 	/** What no click decides, such as how a wire bends or the note of a note block. */
 	private void finish() {
+		// Lava may have set something on fire. From just outside, it would come back
+		Selection box = this.build.at(this.level, this.center);
+		this.fires().stream().filter(pos -> !this.wanted.containsKey(pos) && (isIn(box, pos) || !this.firesBefore.contains(pos))).forEach(pos -> this.level.removeBlock(pos, false));
 		this.wanted.forEach((pos, block) -> {
 			BlockState now = this.level.getBlockState(pos);
 			BlockState exact = now.is(block.getBlock()) ? BlockWork.exactly(now, block) : now;
@@ -813,6 +1012,7 @@ public final class BuildSite {
 			if (hasLeft) {
 				this.workersAt.move(worker, BlockPos.containing(worker.place), null);
 				this.workersTo.move(worker, worker.spot, null);
+				this.miners.move(worker, worker.minesFrom, null);
 			}
 
 			return hasLeft;
@@ -1023,7 +1223,38 @@ public final class BuildSite {
 	/** Whether nobody else does it, or is about to, and this bot has not failed to get there. */
 	private boolean isFor(final UUID who, final Cell cell, final long now) {
 		boolean taken = cell.claimedUntil > now && !who.equals(cell.claimant) || cell.keptUntil > now && !who.equals(cell.keptFor);
-		return !taken && cell.notBefore <= now && !cell.outOfReachFor.contains(who) && !cell.leftBy.contains(who);
+		return !taken && cell.notBefore <= now && !cell.outOfReachFor.contains(who) && !cell.leftBy.contains(who)
+			&& (cell.wanted.isAir() || !this.isHeldOpen(cell) && !this.isInMinersWay(cell.pos, who));
+	}
+
+	/** Whether somebody still needs the hole here to get to something behind it. */
+	private boolean isHeldOpen(final Cell cell) {
+		Shaft shaft = this.shafts.isEmpty() ? null : this.shafts.get(cell.pos);
+		return shaft != null && this.tickedAt < shaft.until && shaft.behind.stream().map(this.openAt::get).anyMatch(other -> other != null && !other.waits);
+	}
+
+	/**
+	 * A bot is about to mine a block, or does it already. Call this in every tick.
+	 *
+	 * @param feet where it stands then
+	 * @param eye where its eyes are then
+	 */
+	public void mines(final UUID who, final BlockPos feet, final Vec3 eye, final BlockPos block) {
+		Worker worker = this.workers.get(who);
+		if (worker != null) {
+			this.miners.move(worker, worker.minesFrom, feet);
+			worker.minesFrom = feet.immutable();
+			worker.minesWithEyeAt = eye;
+			worker.mined = block;
+			worker.minesUntil = this.tickedAt + MINING_TICKS;
+			this.minedUntil = worker.minesUntil;
+		}
+	}
+
+	/** Whether a block there would keep somebody else from mining. It can wait until that one has finished. */
+	public boolean isInMinersWay(final BlockPos pos, final UUID who) {
+		return this.tickedAt <= this.minedUntil
+			&& this.miners.isAny(pos, MINING_REACH, miner -> miner.minesUntil >= this.tickedAt && !miner.who.equals(who) && miner.needsFree(pos));
 	}
 
 	/** Whether something just below still has to be built. It could not be reached any more with this on top. */
@@ -1035,7 +1266,7 @@ public final class BuildSite {
 		for (BlockPos pos : BlockPos.betweenClosed(cell.pos.offset(-1, -1, -1), cell.pos.offset(1, -1, 1))) {
 			Cell below = this.openAt.get(pos);
 			boolean blocks = below != null && !below.isHelper && !below.waits && (below.order < POWER_LAST / 2 || below.isUncovered)
-				&& (below.triedAt < 0L || this.tickedAt - below.triedAt <= HARD_TICKS);
+				&& (below.triedAt < 0L || this.tickedAt - below.triedAt <= HARD_TICKS || below.wanted.isAir() && below.claimedUntil > this.tickedAt);
 			if (blocks && (pos.equals(cell.pos.below()) || !this.hasFreeSide(below))) {
 				return true;
 			}
@@ -1362,6 +1593,11 @@ public final class BuildSite {
 			this.reopen(cell.pos);
 		}
 
+		Shaft shaft = cell.wanted.isAir() ? this.shafts.get(cell.pos) : null;
+		if (shaft != null) {
+			List.copyOf(shaft.behind).stream().filter(this.stairs::containsKey).forEach(this::digStairs);
+		}
+
 		// Whatever did not work next to it may be possible now
 		for (Direction direction : Direction.values()) {
 			Cell neighbour = this.openAt.get(cell.pos.relative(direction));
@@ -1383,10 +1619,14 @@ public final class BuildSite {
 
 	/** A bot may break this to get through, because it will be put back. Not what does something, such as a chest or a piston, nor what others climb on. */
 	public boolean canDig(final BlockPos pos) {
+		return this.dug.getOrDefault(pos, 0) < MOST_DUG && this.mayGoForAWhile(pos);
+	}
+
+	private boolean mayGoForAWhile(final BlockPos pos) {
 		BlockState block = this.level.getBlockState(pos);
 		return (this.wanted.containsKey(pos) || this.helpers.contains(pos)) && block.getDestroySpeed(this.level, pos) >= 0.0F && !BlockWork.reactsToClick(this.level, pos)
 			&& !(block.getBlock() instanceof PistonBaseBlock) && !BlockWork.comesByItself(block) && !BlockWork.isPowerSource(block)
-			&& !this.scaffolding.contains(pos) && !this.scaffolding.contains(pos.above()) && this.dug.getOrDefault(pos, 0) < MOST_DUG;
+			&& !this.scaffolding.contains(pos) && !this.scaffolding.contains(pos.above());
 	}
 
 	/** A bot with nothing to do has looked for a way out. If there is none, no scaffolding has to stay for it. */
@@ -1442,6 +1682,9 @@ public final class BuildSite {
 	/** A bot has broken this to get through. */
 	public void reopen(final BlockPos pos, final long now) {
 		this.dug.merge(pos.immutable(), 1, Integer::sum);
+		this.holeUntil = now + HOLE_TICKS;
+		// That one was not given up
+		this.missingBefore = Integer.MAX_VALUE;
 		this.reopen(pos);
 		if (this.openAt.containsKey(pos)) {
 			this.openAt.get(pos).notBefore = now + HOLE_TICKS;
@@ -1495,7 +1738,7 @@ public final class BuildSite {
 		}
 
 		cell.outOfReachFor.clear();
-		if (!cell.isUncovered && (this.stage == Stage.MAKING_ROOM || !cell.wanted.isAir()) && this.uncover(cell)) {
+		if (this.stage != Stage.CLEARING_UP && this.uncover(cell)) {
 			cell.claimant = null;
 			cell.claimedUntil = 0L;
 			return;
@@ -1585,21 +1828,185 @@ public final class BuildSite {
 		return bottom;
 	}
 
-	/** If there are blocks on all sides, one of them has to go for a while. @return false if that is not so, or if it would not help */
+	/** One place on the way from a buried block to the open. */
+	private record Dug(BlockPos pos, @Nullable Dug before, double cost) {
+	}
+
+	/**
+	 * If a block is buried, those that cover it have to go for a while, one after the other and the outermost first. All of them are put back once it is done.
+	 *
+	 * @return false if nothing covers it, or if what does must not be broken
+	 */
 	private boolean uncover(final Cell cell) {
-		if (Arrays.stream(Direction.values()).anyMatch(side -> this.level.getBlockState(cell.pos.relative(side)).canBeReplaced())) {
+		if (this.covers.getOrDefault(cell.pos, 0) >= MOST_COVERS) {
 			return false;
 		}
 
-		for (Direction side : UNCOVER_FROM) {
-			BlockPos cover = cell.pos.relative(side);
-			if (this.wanted.containsKey(cover) && !this.isOpen(cover) && this.level.getBlockState(cover.relative(side)).canBeReplaced()) {
-				cell.isUncovered = true;
-				this.add(new Cell(cover, Blocks.AIR.defaultBlockState(), false));
+		List<BlockPos> covering = this.covering(cell.pos);
+		if (covering.isEmpty()) {
+			return false;
+		}
+
+		cell.isUncovered = true;
+		cell.notBefore = this.tickedAt + RETRY_TICKS;
+		this.covers.merge(cell.pos, 1, Integer::sum);
+		List<BlockPos> down = covering.getLast().getY() > cell.pos.getY() ? this.stairsTo(cell.pos) : List.of();
+		if (down.isEmpty()) {
+			this.openShaft(covering.getLast(), covering.subList(0, covering.size() - 1), cell.pos);
+		} else {
+			// A hole straight down would be a trap
+			this.stairs.put(cell.pos, down);
+			this.digStairs(cell.pos);
+		}
+
+		return true;
+	}
+
+	/** @param others what is between that and the buried block, and has to go after it */
+	private void openShaft(final BlockPos pos, final List<BlockPos> others, final BlockPos buried) {
+		Set<BlockPos> behind = new HashSet<>(others);
+		behind.add(buried);
+		this.shafts.merge(pos, new Shaft(behind, this.tickedAt + SHAFT_TICKS), (before, now) -> {
+			now.behind.addAll(before.behind);
+			return now;
+		});
+		// If it is there already, it goes anyway
+		this.add(new Cell(pos, Blocks.AIR.defaultBlockState(), false));
+	}
+
+	/** Goes on with the stairs to a buried block. What is not in the open yet has to wait, because nobody could get to it. */
+	private void digStairs(final BlockPos buried) {
+		List<BlockPos> left = this.stairs.getOrDefault(buried, List.of()).stream().filter(pos -> !this.isFree(pos)).toList();
+		Cell cell = this.openAt.get(buried);
+		if (left.isEmpty() || cell == null) {
+			this.stairs.remove(buried);
+			if (cell != null) {
+				cell.notBefore = 0L;
+				cell.outOfReachFor.clear();
+			}
+
+			return;
+		}
+
+		cell.notBefore = this.tickedAt + GIVE_UP;
+		for (BlockPos pos : left) {
+			if (this.isFree(pos.above()) || Direction.Plane.HORIZONTAL.stream().anyMatch(side -> this.isFree(pos.relative(side)))) {
+				this.openShaft(pos, List.of(), buried);
+			}
+		}
+	}
+
+	/**
+	 * What has to go for stairs down to a place beside a buried block, and right above it. They lead away from it in the direction that takes the least work.
+	 *
+	 * @return from the top to the bottom, or nothing if there is something in every direction that must not be broken
+	 */
+	private List<BlockPos> stairsTo(final BlockPos buried) {
+		List<BlockPos> best = List.of();
+		double least = Double.POSITIVE_INFINITY;
+		Set<BlockPos> pockets = new HashSet<>();
+		for (Direction side : Direction.Plane.HORIZONTAL) {
+			List<BlockPos> digs = new ArrayList<>();
+			double cost = this.digInto(digs, buried.above());
+			boolean isOut = false;
+			for (int step = 0; step < DEEPEST_STAIRS && !isOut && cost < least; step++) {
+				BlockPos feet = buried.relative(side, step + 1).above(step + 1);
+				isOut = this.isFree(feet) && this.isFree(feet.above()) && this.isInTheOpen(feet, pockets);
+				int free = 0;
+				for (BlockPos pos = feet; !isOut && free < STAIRS_HEIGHT && cost < least; pos = pos.above()) {
+					free = this.isFree(pos) ? free + 1 : 0;
+					cost += this.digInto(digs, pos);
+				}
+			}
+
+			if (isOut && cost < least) {
+				least = cost;
+				digs.sort(Comparator.comparingInt(pos -> -pos.getY()));
+				best = digs;
+			}
+		}
+
+		return best;
+	}
+
+	/** @return what it costs to have this place free */
+	private double digInto(final List<BlockPos> digs, final BlockPos pos) {
+		if (this.isFree(pos)) {
+			return 0.0;
+		}
+
+		digs.add(pos);
+		Cell known = this.openAt.get(pos);
+		return known != null && known.wanted.isAir() ? 1.0 : this.mayGoForAWhile(pos) ? COVER_COST + HARD_COVER_COST * this.level.getBlockState(pos).getDestroySpeed(this.level, pos) : Double.POSITIVE_INFINITY;
+	}
+	/** The fewest blocks between this one and the next place with room to stand, from the inside to the outside. Empty if there are none, or if there is no way. */
+	private List<BlockPos> covering(final BlockPos start) {
+		PriorityQueue<Dug> next = new PriorityQueue<>(Comparator.comparingDouble(Dug::cost));
+		Set<BlockPos> seen = new HashSet<>();
+		Set<BlockPos> pockets = new HashSet<>();
+		next.add(new Dug(start, null, 0.0));
+		while (!next.isEmpty() && seen.size() < SHAFT_CELLS) {
+			Dug here = next.poll();
+			if (!seen.add(here.pos)) {
+				continue;
+			}
+
+			if (here.before != null && this.isFree(here.pos) && (this.isFree(here.pos.above()) || this.isFree(here.pos.below())) && this.isInTheOpen(here.pos, pockets)) {
+				List<BlockPos> covering = new ArrayList<>();
+				for (Dug step = here; step.before != null; step = step.before) {
+					if (!this.isFree(step.pos)) {
+						covering.addFirst(step.pos);
+					}
+				}
+
+				return covering;
+			}
+
+			for (Direction side : Direction.values()) {
+				BlockPos pos = here.pos.relative(side);
+				Cell known = this.openAt.get(pos);
+				double cost = this.isFree(pos) || known != null && known.wanted.isAir() ? 1.0
+					: this.mayGoForAWhile(pos) ? COVER_COST + HARD_COVER_COST * this.level.getBlockState(pos).getDestroySpeed(this.level, pos) : Double.POSITIVE_INFINITY;
+				if (cost < Double.POSITIVE_INFINITY && !seen.contains(pos)) {
+					next.add(new Dug(pos, here, here.cost + cost));
+				}
+			}
+		}
+
+		return List.of();
+	}
+
+	private boolean isFree(final BlockPos pos) {
+		return this.level.getBlockState(pos).canBeReplaced();
+	}
+
+	/**
+	 * Whether free places go on from here. A few blocks that are missing in the middle of the ground have room for somebody, but nobody gets in.
+	 *
+	 * @param pockets every place that was found to be closed
+	 */
+	private boolean isInTheOpen(final BlockPos start, final Set<BlockPos> pockets) {
+		if (pockets.contains(start)) {
+			return false;
+		}
+
+		Set<BlockPos> seen = new HashSet<>(Set.of(start));
+		Deque<BlockPos> next = new ArrayDeque<>(seen);
+		while (!next.isEmpty()) {
+			BlockPos pos = next.remove();
+			for (Direction side : Direction.values()) {
+				BlockPos beside = pos.relative(side);
+				if (this.isFree(beside) && seen.add(beside)) {
+					next.add(beside);
+				}
+			}
+
+			if (seen.size() > LARGEST_POCKET) {
 				return true;
 			}
 		}
 
+		pockets.addAll(seen);
 		return false;
 	}
 

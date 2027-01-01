@@ -13,71 +13,70 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 /** Text to read, which scrolls if it is long. */
-final class TextList extends DrawnList {
+final class TextList extends PageList {
 	private static final int LINE_HEIGHT = 12;
-	private static final int MAX_WIDTH = 340;
-	private static final int MARGIN = 30;
+	private static final int DOT_SIZE = 4;
+	/** From a dot to its text. */
+	private static final int DOT_LEFT = 10;
 
 	private List<Paragraph> paragraphs = List.of();
 
-	/** @param indent how far it is from the left side */
-	record Paragraph(Component text, int color, int indent) {
-		static final Paragraph EMPTY = new Paragraph(CommonComponents.EMPTY, Box.WHITE, 0);
+	/**
+	 * @param indent how far it is from the left side
+	 * @param isPoint whether it has a golden dot in front of it
+	 */
+	record Paragraph(Component text, int color, int indent, boolean isPoint) {
+		static final Paragraph EMPTY = new Paragraph(CommonComponents.EMPTY, Style.PALE, 0);
+
+		Paragraph(final Component text, final int color, final int indent) {
+			this(text, color, indent, false);
+		}
 	}
 
 	TextList() {
-		super(Minecraft.getInstance(), 0, 0, 0, LINE_HEIGHT);
+		super(LINE_HEIGHT);
 	}
 
-	/** Stays where it is scrolled to, as far as that is still possible. */
 	void show(final List<Paragraph> newParagraphs) {
 		this.paragraphs = newParagraphs;
 		this.arrange();
 	}
 
-	void place(final int width, final int height, final int y) {
-		this.updateSizeAndPosition(width, height, y);
-		this.arrange();
-	}
-
 	/** Breaks what is too long into lines. */
-	private void arrange() {
-		double scroll = this.scrollAmount();
+	@Override
+	void fill() {
 		Font font = Minecraft.getInstance().font;
-		this.clearEntries();
 		for (Paragraph paragraph : this.paragraphs) {
 			if (paragraph.text.getString().isEmpty()) {
-				this.addEntry(new Line(FormattedCharSequence.EMPTY, paragraph));
+				this.addEntry(new Line(FormattedCharSequence.EMPTY, paragraph, false));
 			}
 
-			font.split(paragraph.text, Math.max(this.getRowWidth() - paragraph.indent - 8, 1)).forEach(line -> this.addEntry(new Line(line, paragraph)));
+			boolean isFirst = true;
+			for (FormattedCharSequence line : font.split(paragraph.text, Math.max(this.rowWidth() - paragraph.indent, 1))) {
+				this.addEntry(new Line(line, paragraph, isFirst && paragraph.isPoint));
+				isFirst = false;
+			}
 		}
-
-		this.setScrollAmount(scroll);
-	}
-
-	@Override
-	public int getRowWidth() {
-		return Math.min(MAX_WIDTH, this.width - 2 * MARGIN);
-	}
-
-	@Override
-	void drawTooltip(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-		// There is nothing more to say
 	}
 
 	private static final class Line extends DrawnList.Row {
 		private final FormattedCharSequence text;
 		private final Paragraph paragraph;
+		private final boolean hasDot;
 
-		private Line(final FormattedCharSequence text, final Paragraph paragraph) {
+		private Line(final FormattedCharSequence text, final Paragraph paragraph, final boolean hasDot) {
 			this.text = text;
 			this.paragraph = paragraph;
+			this.hasDot = hasDot;
 		}
 
 		@Override
 		void draw(final GuiGraphicsExtractor graphics, final Consumer<AbstractWidget> widgets) {
-			graphics.text(Minecraft.getInstance().font, this.text, this.getContentX() + this.paragraph.indent, this.getContentY(), this.paragraph.color);
+			int x = this.getContentX() + this.paragraph.indent;
+			graphics.text(Minecraft.getInstance().font, this.text, x, this.getContentY(), this.paragraph.color);
+			if (this.hasDot) {
+				Style.mark(graphics, x - DOT_LEFT, this.getContentY() + 2, DOT_SIZE, DOT_SIZE);
+			}
 		}
 
 		@Override

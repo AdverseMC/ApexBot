@@ -8,6 +8,7 @@ import dev.apexbot.api.BotBodies;
 import dev.apexbot.api.BotBody;
 import dev.apexbot.build.BuildSites;
 import dev.apexbot.build.Builds;
+import dev.apexbot.build.Outlines;
 import dev.apexbot.build.Placements;
 import dev.apexbot.build.Selections;
 import dev.apexbot.command.RecordCommand;
@@ -56,6 +57,9 @@ public final class ApexBots {
 	private final Selections selections = new Selections(FOLDER.resolve("build_tool.json"));
 	private final ApprenticeRules apprentice = new ApprenticeRules(FOLDER.resolve("apprentice.json"));
 	private final Placements placements = new Placements(player -> ServerPlayNetworking.send(player, new BuildPackets.Placing("")));
+	private final Outlines outlines = new Outlines(
+		player -> ServerPlayNetworking.canSend(player, BuildPackets.Boxes.TYPE), (player, boxes) -> ServerPlayNetworking.send(player, new BuildPackets.Boxes(boxes))
+	);
 	private final BuildSites buildSites;
 	private final Recorders recorders;
 	private final BotManager manager;
@@ -171,8 +175,9 @@ public final class ApexBots {
 		this.manager.tick();
 		this.bodies.tick();
 		this.massSpawner.tick();
-		this.selections.tick(this.server.getTickCount());
-		this.placements.tick(this.server.getTickCount());
+		this.selections.tick(this.outlines);
+		this.placements.tick(this.server.getTickCount(), this.outlines);
+		this.outlines.tick(this.server.getTickCount(), this.server.getPlayerList());
 		this.buildSites.tick(this.server.getTickCount());
 		this.builds.tick(this.server);
 		// Bots can die by the dozen, and one save is enough for all of them

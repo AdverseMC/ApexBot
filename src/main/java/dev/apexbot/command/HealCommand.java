@@ -28,7 +28,7 @@ public final class HealCommand {
 		dispatcher.register(
 			Commands.literal("heal")
 				.requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-				.executes(context -> heal(context.getSource(), List.of(context.getSource().getPlayerOrException())))
+				.executes(context -> heal(context.getSource(), List.of(CommandBlocks.person(context.getSource()))))
 				.then(words("targets", CommandArguments::anyone).executes(context -> heal(context.getSource(), someone(context, "targets"))))
 		);
 	}

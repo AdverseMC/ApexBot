@@ -12,10 +12,6 @@ public final class Options {
 		effect = "Higher: shorter pauses between styles.")
 	@Dial("modeDelay")
 	public int styleSpeed;
-	@Setting(label = "Taught move frequency", value = "How soon it uses a move you have taught it again. This is not a chance", max = 100, unit = Unit.PERCENT,
-		effect = "Higher: shorter pauses between two moves, about 15 seconds at 25 and 4 at 100. In between, it fights normally.")
-	@Dial("taughtMoveCd")
-	public int taughtMoveFrequency;
 
 	@Group("Hitting")
 	@Setting(label = "Attack speed", value = "How fast it hits with its sword and axe", max = 100, unit = Unit.PERCENT,

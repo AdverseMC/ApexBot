@@ -52,13 +52,13 @@ public final class NickCommand {
 		dispatcher.register(
 			Commands.literal("unnick")
 				.requires(Commands.hasPermission(operators))
-				.executes(context -> unnick(context, List.of(context.getSource().getPlayerOrException())))
+				.executes(context -> unnick(context, List.of(CommandBlocks.person(context.getSource()))))
 				.then(Commands.argument("targets", EntityArgument.players()).executes(context -> unnick(context, players(context, "targets"))))
 		);
 	}
 
 	private static int nick(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		CommandSourceStack source = context.getSource();
+		CommandSourceStack source = CommandBlocks.listening(context.getSource());
 		String name = text(context, "nickname").trim();
 		if (name.isEmpty() || name.length() > MAX_LENGTH || !StringUtil.filterText(name).equals(name)) {
 			throw error("Nicknames have 1 to " + MAX_LENGTH + " characters");
@@ -75,6 +75,13 @@ public final class NickCommand {
 		String problem = mod.nicknames().problem(players, account.name());
 		if (problem != null) {
 			source.sendFailure(Component.literal(problem));
+			return;
+		}
+
+		// A repeating command block does this every tick, and everybody would be told about it each time
+		if (players.stream().allMatch(player -> mod.nicknames().isShownAs(player, account))) {
+			String still = answer.account() == null && answer.exists() ? ". Mojang still does not answer, so the skin stays a default one" : "";
+			source.sendFailure(Component.literal((players.size() == 1 ? account.name() + " already has" : "All of those already have") + " that name and skin" + still));
 			return;
 		}
 

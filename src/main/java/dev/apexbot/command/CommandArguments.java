@@ -21,9 +21,13 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.coordinates.Vec3Argument;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /** Names, lists of names and bots: the arguments that all parts of {@code /apexbot} share. */
@@ -68,6 +72,16 @@ final class CommandArguments {
 
 	static String text(final CommandContext<CommandSourceStack> context, final String argument) {
 		return StringArgumentType.getString(context, argument);
+	}
+
+	/** The argument "position". */
+	static Vec3 position(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		Vec3 position = Vec3Argument.getVec3(context, "position");
+		if (!Level.isInSpawnableBounds(BlockPos.containing(position))) {
+			throw error("That position is outside of the world");
+		}
+
+		return position;
 	}
 
 	static ApexBots mod(final CommandContext<CommandSourceStack> context) {

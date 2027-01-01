@@ -38,6 +38,7 @@ import net.minecraft.world.phys.Vec3;
 /** What can be done with a saved build, for {@link BuildCommand} and for the menu. */
 final class BuildActions {
 	private static final Component FINISHED = Component.literal("Finished building");
+	private static final Component SENT_AWAY = Component.literal("Sent away");
 
 	private BuildActions() {
 	}
@@ -89,7 +90,7 @@ final class BuildActions {
 	static Done save(final CommandSourceStack source, final String name) throws CommandSyntaxException {
 		checkValidName(name);
 		Selections selections = ApexBots.of(source.getServer()).selections();
-		Selection selection = selections.of(source.getPlayerOrException());
+		Selection selection = selections.of(CommandBlocks.person(source));
 		if (selection == null) {
 			throw error("Nothing is selected. Hold " + selections.toolName() + ", left-click one corner of what you have built, and right-click the opposite one");
 		}
@@ -200,6 +201,24 @@ final class BuildActions {
 		return new Done(bots, "Helping to build " + with(site, mode, bots));
 	}
 
+	/** Sends some of the builders away, the last ones first. Those still on their way count too. If nobody is left, it stops. @param sites of one build */
+	static Done sendAway(final CommandSourceStack source, final String name, final List<BuildSite> sites, final int count) throws CommandSyntaxException {
+		checkCount(count);
+		if (sites.isEmpty()) {
+			throw error("Nobody is building " + name);
+		}
+
+		ApexBots mod = ApexBots.of(source.getServer());
+		int coming = mod.massSpawner().sendFewer(sites::contains, count);
+		List<ApexBot> builders = mod.manager().all().stream().filter(bot -> bot.orders().site() instanceof BuildSite site && sites.contains(site)).toList();
+		List<ApexBot> leaving = builders.reversed().stream().limit(count - coming).toList();
+		leaving.forEach(bot -> bot.body().despawn(SENT_AWAY));
+		sites.stream().filter(site -> mod.buildSites().builders(site) == 0 && !site.isExpectingBuilders()).forEach(BuildSite::stop);
+		boolean goesOn = sites.stream().anyMatch(site -> !site.isOver());
+		int removed = coming + leaving.size();
+		return new Done(removed, "Removed " + MassSpawnCommand.bots(removed) + " from build " + name(name) + (goesOn ? "" : ". Nobody is building it now. Building it again in the same place carries on"));
+	}
+
 	/** @param sites of one build. The bots there leave, and what they have built stays */
 	static Done stop(final CommandSourceStack source, final String name, final List<BuildSite> sites) throws CommandSyntaxException {
 		if (sites.isEmpty()) {
@@ -244,7 +263,7 @@ final class BuildActions {
 		ApexBots mod = ApexBots.of(source.getServer());
 		Map<Item, Integer> materials = mode.isCreative() ? Map.of() : site.build().materials(site.level(), site.center());
 		MassSpawner.Arrival arrival = mod.massSpawner().spawn(
-			count, site.level(), beside(site.bounds(), source, count), source.getRotation().y, MassSpawnCommand.accounts(mod),
+			site, count, site.level(), beside(site.bounds(), source, count), source.getRotation().y, MassSpawnCommand.accounts(mod),
 			body -> {
 				ApexBot bot = mod.manager().spawned(body, false);
 				bot.body().player().setGameMode(mode);

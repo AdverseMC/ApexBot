@@ -4,16 +4,31 @@ import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A screen of the menu. What is opened slides in from below, and what was there before makes room at the top. The way back is the other way round.
+ * A screen of the menu: a window with the game around it. What is opened slides in from below, and what was there before makes room at the top. The way back is the other way round. The menu itself only comes from a little below its place.
  * Only the categories of the {@link MainScreen} slide sideways.
  * Only the picture moves: everything can be clicked at once, where it will be.
  */
 abstract class SlidingScreen extends DrawnScreen {
+	/** How far below its place the menu starts when it opens, and ends when it closes, as a part of the screen. All the way would look hasty in such a short time. */
+	private static final double OPENING_DISTANCE = 0.1;
+
+	/** On a large screen, texts would otherwise be far away from what they belong to. */
+	private static final int MAX_WIDTH = 480;
+	private static final int MAX_HEIGHT = 300;
+	private static final int WIDE_SCREEN = 400;
+	/** Around the window. */
+	private static final int WIDE_MARGIN = 14;
+	static final int SMALL_MARGIN = 6;
+	/** In the window, on both sides. */
+	private static final int SIDE_PADDING = 10;
+	private static final int SMALL_SIDE_PADDING = 5;
+
 	/** The last one that was shown, until the menu is closed. */
 	private static @Nullable SlidingScreen last;
 	/** Already closed, but still on its way out. */
@@ -33,6 +48,21 @@ abstract class SlidingScreen extends DrawnScreen {
 	/** The screen that the way back leads to. */
 	abstract @Nullable Screen parent();
 
+	/** As big as makes sense. */
+	final ScreenRectangle largeWindow() {
+		int windowWidth = Math.min(this.width - 2 * (this.width < WIDE_SCREEN ? SMALL_MARGIN : WIDE_MARGIN), MAX_WIDTH);
+		int windowHeight = Math.min(this.height - 2 * SMALL_MARGIN, MAX_HEIGHT);
+		return new ScreenRectangle((this.width - windowWidth) / 2, (this.height - windowHeight) / 2, windowWidth, windowHeight);
+	}
+
+	/** What a large window has room for above a line of buttons. @param top where it starts */
+	final ScreenRectangle areaBelow(final ScreenRectangle window, final int top) {
+		int bottom = window.bottom() - SMALL_MARGIN - MenuButton.HEIGHT - Page.FOOTER_GAP;
+		int padding = this.width < WIDE_SCREEN ? SMALL_SIDE_PADDING : SIDE_PADDING;
+		return new ScreenRectangle(window.left() + padding, top, window.width() - 2 * padding, bottom - top);
+	}
+
+	/** The window and everything on it. */
 	abstract void drawContents(GuiGraphicsExtractor graphics, Runnable widgets, Consumer<AbstractWidget> drawing);
 
 	/** For {@link MenuSize}, once the menu is closed. */
@@ -52,7 +82,7 @@ abstract class SlidingScreen extends DrawnScreen {
 				last.stop();
 			}
 
-			this.distance.start(last == null || this.parent() == last ? 1.0 : -1.0, 0.0);
+			this.distance.start(last == null ? OPENING_DISTANCE : this.parent() == last ? 1.0 : -1.0, 0.0);
 			last = this;
 		}
 	}
@@ -101,22 +131,21 @@ abstract class SlidingScreen extends DrawnScreen {
 		// The menu can have another size than the game
 		float scale = (float)closingScale / screen.minecraft.getWindow().getGuiScale();
 		graphics.pose().scale(scale, scale);
-		graphics.pose().translate(0.0F, (float)(now * screen.height));
-		screen.extractMenuBackground(graphics);
+		Style.dim(graphics, screen.width, screen.height, 1.0 - now);
+
+		graphics.pose().translate(0.0F, (float)(now * OPENING_DISTANCE * screen.height));
 		screen.drawAgain(graphics);
 		graphics.pose().popMatrix();
 	}
 
 	@Override
 	final void drawBackground(final GuiGraphicsExtractor graphics, final Runnable background) {
-		graphics.pose().pushMatrix();
-		// Without a world, there is nothing behind it
-		if (this.previous == null && this.minecraft.level != null) {
-			graphics.pose().translate(0.0F, (float)(this.distance.now() * this.height));
+		if (this.minecraft.level != null) {
+			Style.dim(graphics, this.width, this.height, this.previous == null ? 1.0 - this.distance.now() / OPENING_DISTANCE : 1.0);
+		} else {
+			// The picture behind the title screen
+			background.run();
 		}
-
-		background.run();
-		graphics.pose().popMatrix();
 	}
 
 	@Override

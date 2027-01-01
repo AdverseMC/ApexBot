@@ -59,17 +59,28 @@ final class CommandText {
 		return suggest(options, builder.createOffset(Math.max(builder.getStart(), builder.getInput().lastIndexOf(' ') + 1)));
 	}
 
-	/** Reports how a spawn went, now or once the skin has been looked up. */
-	static void reportSpawn(final CommandSourceStack source, final CompletableFuture<BotBody> spawn, final String success) {
+	/**
+	 * Reports how a spawn went, now or once the skin has been looked up.
+	 *
+	 * @return what the command returns. An error if it is clear already that there will be no bot
+	 */
+	static int reportSpawn(final CommandSourceStack source, final CompletableFuture<BotBody> spawn, final String success) throws CommandSyntaxException {
+		if (spawn.isCompletedExceptionally()) {
+			throw error(describe(spawn.exceptionNow()));
+		}
+
 		spawn.whenComplete((bot, problem) -> {
-			Throwable cause = problem instanceof CompletionException && problem.getCause() != null ? problem.getCause() : problem;
-			if (cause == null) {
+			if (problem == null) {
 				reply(source, success.formatted(Paint.name(bot.name())));
-			} else if (cause instanceof BotSpawnException) {
-				source.sendFailure(Component.literal(cause.getMessage()));
 			} else {
-				source.sendFailure(Component.literal("Could not spawn the bot: " + cause));
+				source.sendFailure(Component.literal(describe(problem)));
 			}
 		});
+		return 1;
+	}
+
+	private static String describe(final Throwable problem) {
+		Throwable cause = problem instanceof CompletionException && problem.getCause() != null ? problem.getCause() : problem;
+		return cause instanceof BotSpawnException ? cause.getMessage() : "Could not spawn the bot: " + cause;
 	}
 }

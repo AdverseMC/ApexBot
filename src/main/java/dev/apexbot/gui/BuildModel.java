@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockModelRenderState;
 import net.minecraft.client.renderer.block.BlockModelResolver;
@@ -19,11 +20,15 @@ import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.model.BlockDisplayContext;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.ColorResolver;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
@@ -137,12 +142,27 @@ final class BuildModel implements BlockAndTintGetter {
 		return true;
 	}
 
-	BlockFaces faces(final ChunkSectionLayer layer) {
-		return this.faces.get(layer);
+	/** All blocks where they are, seen from block 0 0 0. */
+	void draw(final PoseStack pose, final SubmitNodeCollector out) {
+		this.faces.forEach((layer, some) -> {
+			if (some.count() > 0) {
+				out.submitCustomGeometry(pose, type(layer), some::draw);
+			}
+		});
+		this.special.forEach((pos, block) -> {
+			pose.pushPose();
+			pose.translate(pos.getX(), pos.getY(), pos.getZ());
+			block.submit(pose, out, LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
+			pose.popPose();
+		});
 	}
 
-	Map<BlockPos, BlockModelRenderState> special() {
-		return this.special;
+	private static RenderType type(final ChunkSectionLayer layer) {
+		return switch (layer) {
+			case SOLID -> RenderTypes.solidMovingBlock();
+			case CUTOUT -> RenderTypes.cutoutMovingBlock();
+			case TRANSLUCENT -> RenderTypes.translucentMovingBlock();
+		};
 	}
 
 	// ---- What Minecraft asks about the blocks around ----

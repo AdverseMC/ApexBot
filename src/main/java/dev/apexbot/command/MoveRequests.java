@@ -4,6 +4,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.apexbot.ApexBots;
 import dev.apexbot.ai.ApexBot;
 import dev.apexbot.ai.MoveBook;
+import dev.apexbot.ai.TaughtMoves;
 import dev.apexbot.network.Answer;
 import dev.apexbot.network.MovePackets.Action;
 import dev.apexbot.network.MovePackets.Ask;
@@ -11,6 +12,8 @@ import dev.apexbot.network.MovePackets.Bot;
 import dev.apexbot.network.MovePackets.Details;
 import dev.apexbot.network.MovePackets.Entry;
 import dev.apexbot.network.MovePackets.MoveList;
+import dev.apexbot.network.MovePackets.Preview;
+import dev.apexbot.network.MovePackets.Pupil;
 import dev.apexbot.network.MovePackets.Pupils;
 import dev.apexbot.network.MovePackets.Recording;
 import dev.apexbot.team.BotTeams;
@@ -21,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
@@ -43,6 +47,10 @@ public final class MoveRequests {
 		try {
 			return switch (ask.action()) {
 				case LIST -> list(source);
+				case PREVIEW -> {
+					MoveActions.checkUsable(source, ask.move());
+					yield new Preview(ask.move(), ApexBots.of(source.getServer()).moves().get(ask.move()));
+				}
 				case DETAILS -> details(source, ask.move());
 				case PUPILS -> {
 					MoveActions.checkUsable(source, ask.move());
@@ -50,6 +58,10 @@ public final class MoveRequests {
 				}
 				case TEACH, FORGET -> {
 					changePupils(player, source, ask);
+					yield pupils(source.getServer(), ask.move());
+				}
+				case FREQUENCY -> {
+					changeFrequency(player, source, ask);
 					yield pupils(source.getServer(), ask.move());
 				}
 				case RECORD, RECORD_AGAIN -> {
@@ -110,7 +122,13 @@ public final class MoveRequests {
 	}
 
 	private static Pupils pupils(final MinecraftServer server, final String move) {
-		return new Pupils(move, bots(ApexBots.of(server)), MoveActions.pupils(server, move).stream().map(ApexBot::name).toList());
+		return new Pupils(move, bots(ApexBots.of(server)), MoveActions.pupils(server, move).stream().map(bot -> pupil(bot.name(), bot.moves(), move)).toList());
+	}
+
+	private static Pupil pupil(final String name, final TaughtMoves moves, final String move) {
+		int seconds = moves.frequency(move);
+		boolean isAutomatic = seconds == TaughtMoves.AUTOMATIC;
+		return new Pupil(name, isAutomatic ? moves.automaticSeconds() : seconds, isAutomatic);
 	}
 
 	private static Details details(final CommandSourceStack source, final String move) throws CommandSyntaxException {
@@ -119,7 +137,7 @@ public final class MoveRequests {
 			move,
 			ApexBots.of(source.getServer()).manager().moveBook().describe(move),
 			MoveActions.items(source, move),
-			MoveActions.pupils(source.getServer(), move).stream().map(bot -> bot.label() + " (" + bot.moves().success(move) + ")").toList()
+			MoveActions.pupils(source.getServer(), move).stream().map(bot -> bot.label() + " (" + MoveActions.describe(bot, move) + ")").toList()
 		);
 	}
 
@@ -132,6 +150,18 @@ public final class MoveRequests {
 		List<ApexBot> bots = Difficulties.bots(ApexBots.of(source.getServer()), null).stream().filter(bot -> names.contains(bot.name()) && pupils.contains(bot) != isTeaching).toList();
 		if (!bots.isEmpty()) {
 			MenuRequests.tellOthers(player, (isTeaching ? MoveActions.teach(source, ask.move(), bots) : MoveActions.forget(source, ask.move(), bots)).text());
+		}
+	}
+
+	/** Whoever has left or forgotten it in the meantime is skipped. */
+	private static void changeFrequency(final ServerPlayer player, final CommandSourceStack source, final Ask ask) throws CommandSyntaxException {
+		MoveActions.checkUsable(source, ask.move());
+		List<String> lines = ask.detail().lines().toList();
+		Set<String> names = lines.stream().skip(1).collect(Collectors.toSet());
+		List<ApexBot> bots = MoveActions.pupils(source.getServer(), ask.move()).stream().filter(bot -> names.contains(bot.name())).toList();
+		if (!bots.isEmpty()) {
+			String seconds = lines.getFirst().equals("0") ? MoveActions.AUTOMATIC : lines.getFirst();
+			MenuRequests.tellOthers(player, MoveActions.setFrequency(source, ask.move(), seconds, bots).text());
 		}
 	}
 }

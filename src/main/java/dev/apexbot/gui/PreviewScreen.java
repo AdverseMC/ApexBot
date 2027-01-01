@@ -1,22 +1,20 @@
 package dev.apexbot.gui;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import dev.apexbot.build.Build;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.layouts.LinearLayout;
-import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
 /** What a build looks like. */
-final class PreviewScreen extends MenuScreen {
+final class PreviewScreen extends LayoutScreen {
 	private final BuildView view;
 	private final LayerSlider slider;
 
-	PreviewScreen(final MenuScreen lastScreen, final String name, final Build build) {
-		super(lastScreen.page, lastScreen, "Build " + name);
+	PreviewScreen(final Screen lastScreen, final String name, final Build build) {
+		super(lastScreen, "Build " + name);
 		Minecraft minecraft = Minecraft.getInstance();
 		this.view = new BuildView(name, build, minecraft.level.getBiome(minecraft.player.blockPosition()).value());
 		this.slider = new LayerSlider(this.view, build.size().getY());
@@ -24,32 +22,27 @@ final class PreviewScreen extends MenuScreen {
 
 	@Override
 	void fill() {
-		this.layout.addTitleHeader(this.title, this.font);
-		this.layout.addToContents(this.view);
-		LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
-		footer.addChild(this.slider);
-		footer.addChild(this.backButton(CommonComponents.GUI_BACK));
-	}
-
-	@Override
-	protected void repositionElements() {
-		this.view.setSize(this.width, this.layout.getContentHeight());
-		super.repositionElements();
-	}
-
-	/** Minecraft only passes this on for the left mouse button. */
-	@Override
-	public boolean mouseDragged(final MouseButtonEvent event, final double x, final double y) {
-		return event.button() == InputConstants.MOUSE_BUTTON_RIGHT && this.getFocused() == this.view ? this.view.mouseDragged(event, x, y) : super.mouseDragged(event, x, y);
+		this.contents.addChild(this.view);
+		this.fillWith(area -> {
+			this.view.setSize(area.width(), area.height());
+			this.view.setPosition(area.left(), area.top());
+		});
+		this.footer.addChild(this.slider.text);
+		this.footer.addChild(this.slider);
+		this.footer.addChild(this.backButton("Back"));
 	}
 
 	/** How much of the build is shown, from the lowest layer up. */
-	private static final class LayerSlider extends AbstractSliderButton {
+	private static final class LayerSlider extends DrawnSlider {
+		private static final int WIDTH = 106;
+
+		/** Beside it, and not a part of it: a click there should not move the slider. */
+		private final LayerText text = new LayerText();
 		private final BuildView view;
 		private final int max;
 
 		private LayerSlider(final BuildView view, final int max) {
-			super(0, 0, BUTTON_WIDTH, 20, CommonComponents.EMPTY, 1.0);
+			super(WIDTH, MenuButton.HEIGHT, CommonComponents.EMPTY, 1.0);
 			this.view = view;
 			this.max = max;
 			this.active = max > 1;
@@ -62,13 +55,33 @@ final class PreviewScreen extends MenuScreen {
 		}
 
 		@Override
+		void draw(final GuiGraphicsExtractor graphics) {
+			Style.slider(graphics, this.getX(), this.getY(), this.getWidth(), this.getHeight(), this.value, this.isLit());
+		}
+
+		@Override
 		protected void updateMessage() {
 			this.setMessage(Component.literal(this.layers() == this.max ? "Layers: all" : "Layers: " + this.layers() + " of " + this.max));
+			this.text.setMessage(this.getMessage());
 		}
 
 		@Override
 		protected void applyValue() {
 			this.view.setLayers(this.layers());
+		}
+	}
+
+	/** How many layers are shown. */
+	private static final class LayerText extends DrawnWidget {
+		private static final int WIDTH = 78;
+
+		private LayerText() {
+			super(WIDTH, MenuButton.HEIGHT, CommonComponents.EMPTY);
+		}
+
+		@Override
+		void draw(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+			graphics.text(Minecraft.getInstance().font, this.getMessage(), this.getX(), this.getY() + 5, Style.WHITE);
 		}
 	}
 }

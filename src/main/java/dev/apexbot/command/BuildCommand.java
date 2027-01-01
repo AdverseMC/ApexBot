@@ -61,6 +61,12 @@ final class BuildCommand {
 				Commands.literal("start")
 					.then(build().then(Commands.argument("position", BlockPosArgument.blockPos()).then(startIn(GameType.CREATIVE)).then(startIn(GameType.SURVIVAL))))
 			)
+			.then(
+				Commands.literal("mass_remove")
+					.then(MassSpawnCommand.count().then(build().executes(CommandBlocks.once(context -> report(context, BuildActions.sendAway(
+						context.getSource(), text(context, "build"), mod(context).buildSites().of(text(context, "build")), context.getArgument("number_of_bots", Integer.class)
+					))))))
+			)
 			.then(Commands.literal("stop").then(build().executes(
 				context -> report(context, BuildActions.stop(context.getSource(), text(context, "build"), mod(context).buildSites().of(text(context, "build"))))
 			)));
@@ -71,16 +77,16 @@ final class BuildCommand {
 	}
 
 	private static LiteralArgumentBuilder<CommandSourceStack> startIn(final GameType mode) {
-		RequiredArgumentBuilder<CommandSourceStack, Integer> count = MassSpawnCommand.count().executes(context -> start(context, mode, Rotation.NONE));
+		RequiredArgumentBuilder<CommandSourceStack, Integer> count = MassSpawnCommand.count().executes(CommandBlocks.once(context -> start(context, mode, Rotation.NONE)));
 		for (Rotation turn : Rotation.values()) {
-			count.then(Commands.literal(BuildActions.northSide(turn)).executes(context -> start(context, mode, turn)));
+			count.then(Commands.literal(BuildActions.northSide(turn)).executes(CommandBlocks.once(context -> start(context, mode, turn))));
 		}
 
 		return Commands.literal(mode.getName()).then(count);
 	}
 
 	private static int start(final CommandContext<CommandSourceStack> context, final GameType mode, final Rotation turn) throws CommandSyntaxException {
-		CommandSourceStack source = context.getSource();
+		CommandSourceStack source = CommandBlocks.listening(context.getSource());
 		return report(context, BuildActions.start(
 			source, text(context, "build"), source.getLevel(), BlockPosArgument.getLoadedBlockPos(context, "position"), turn, mode, context.getArgument("number_of_bots", Integer.class)
 		));

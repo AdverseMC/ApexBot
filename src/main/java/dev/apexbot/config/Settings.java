@@ -10,9 +10,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** Moves values between JSON and the public fields of an object. In JSON, their names are in snake_case. */
 final class Settings {
+	/** From older versions. Files that still have them are fine, but they do nothing. */
+	private static final Set<String> REMOVED = Set.of("taught_move_frequency");
+
 	private Settings() {
 	}
 
@@ -48,7 +52,7 @@ final class Settings {
 		json.asMap().forEach((name, value) -> {
 			Field field = fields.get(name);
 			if (field == null) {
-				if (!Config.isComment(name)) {
+				if (!Config.isComment(name) && !REMOVED.contains(name)) {
 					problems.add(where + ": there is no setting " + name);
 				}
 

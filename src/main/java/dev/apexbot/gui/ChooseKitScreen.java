@@ -8,31 +8,24 @@ import net.minecraft.network.chat.Component;
 
 /** Chooses the kit that a team gets. */
 final class ChooseKitScreen extends MenuScreen {
-	private static final int MAX_COLUMNS = 7;
-
 	private final String team;
 	private final List<Entry> kits;
-	private final WidgetGrid grid = new WidgetGrid(KitBox.WIDTH, KitBox.HEIGHT, MAX_COLUMNS);
+	private final WidgetGrid grid = new WidgetGrid(IconBox.WIDTH, IconBox.HEIGHT, true);
 
-	ChooseKitScreen(final TeamScreen lastScreen, final String team, final List<Entry> kits) {
-		super(lastScreen.page, lastScreen, "Give team " + team + " a kit");
+	ChooseKitScreen(final TeamsPage page, final String team, final List<Entry> kits) {
+		super(page, page.screen, "Give team " + team + " a kit");
 		this.team = team;
 		this.kits = kits;
 	}
 
 	@Override
 	void fill() {
-		this.addFrame();
-		this.layout.addToContents(this.grid);
+		this.contents.addChild(this.grid);
+		this.footer.addChild(this.backButton("Back"));
+		this.fillWith(this.grid::place);
 		this.grid.show(
-			this.kits.stream().map(kit -> new KitBox(kit, () -> MainMenu.ask(new Ask(Action.GIVE_KIT, this.team, kit.name())), null)).toList(),
+			this.kits.stream().map(kit -> new KitBox(kit, () -> false, () -> MainMenu.ask(new Ask(Action.GIVE_KIT, this.team, kit.name())))).toList(),
 			Component.literal("There are no kits yet. Create one on the Kits page.")
 		);
-	}
-
-	@Override
-	protected void repositionElements() {
-		this.grid.place(this.width, this.layout.getContentHeight(), this.layout.getHeaderHeight());
-		super.repositionElements();
 	}
 }

@@ -1,10 +1,12 @@
 package dev.apexbot.network;
 
+import dev.apexbot.teach.RecordingCodec;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
 import java.util.Optional;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -23,13 +25,17 @@ public final class MovePackets {
 	public enum Action {
 		/** Answered with {@link MoveList}. */
 		LIST,
+		/** Answered with {@link Preview}. */
+		PREVIEW,
 		/** Answered with {@link Details}. */
 		DETAILS,
-		/** Answered with {@link Pupils}, as are the next two. */
+		/** Answered with {@link Pupils}, as are the next three. */
 		PUPILS,
 		/** The detail is the names of bots, each on a line of its own. */
 		TEACH,
 		FORGET,
+		/** The detail starts with a line for the seconds, or 0 if the difficulty decides. Then names as above. */
+		FREQUENCY,
 		/** A move with a new name. Answered with {@link Recording}, as is the next one. */
 		RECORD,
 		/** In place of one that may exist. */
@@ -106,15 +112,36 @@ public final class MovePackets {
 		}
 	}
 
-	/** From the server: all bots, and the names of those that know a move. */
-	public record Pupils(String move, List<Bot> bots, List<String> knowing) implements CustomPacketPayload {
+	/**
+	 * One that knows a move.
+	 *
+	 * @param seconds from one time it uses the move to the next, about
+	 * @param isAutomatic whether that comes from its difficulty
+	 */
+	public record Pupil(String name, int seconds, boolean isAutomatic) {
+		private static final StreamCodec<ByteBuf, Pupil> CODEC = StreamCodec.composite(ByteBufCodecs.STRING_UTF8, Pupil::name, ByteBufCodecs.VAR_INT, Pupil::seconds, ByteBufCodecs.BOOL, Pupil::isAutomatic, Pupil::new);
+	}
+
+	/** From the server: all bots, and those that know a move. */
+	public record Pupils(String move, List<Bot> bots, List<Pupil> knowing) implements CustomPacketPayload {
 		public static final Type<Pupils> TYPE = new Type<>(Identifier.fromNamespaceAndPath("apexbot", "move_pupils"));
 		public static final StreamCodec<ByteBuf, Pupils> CODEC = StreamCodec.composite(
-			ByteBufCodecs.STRING_UTF8, Pupils::move, Bot.CODEC.apply(ByteBufCodecs.list()), Pupils::bots, ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Pupils::knowing, Pupils::new
+			ByteBufCodecs.STRING_UTF8, Pupils::move, Bot.CODEC.apply(ByteBufCodecs.list()), Pupils::bots, Pupil.CODEC.apply(ByteBufCodecs.list()), Pupils::knowing, Pupils::new
 		);
 
 		@Override
 		public Type<Pupils> type() {
+			return TYPE;
+		}
+	}
+
+	/** From the server: everything that happens in a move, to watch it. */
+	public record Preview(String move, dev.apexbot.teach.Recording recording) implements CustomPacketPayload {
+		public static final Type<Preview> TYPE = new Type<>(Identifier.fromNamespaceAndPath("apexbot", "move_preview"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, Preview> CODEC = StreamCodec.composite(ByteBufCodecs.STRING_UTF8, Preview::move, new RecordingCodec(), Preview::recording, Preview::new);
+
+		@Override
+		public Type<Preview> type() {
 			return TYPE;
 		}
 	}
@@ -170,6 +197,7 @@ public final class MovePackets {
 		PayloadTypeRegistry.serverboundPlay().register(Ask.TYPE, Ask.CODEC);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(MoveList.TYPE, MoveList.CODEC, MAX_SIZE);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(Pupils.TYPE, Pupils.CODEC, MAX_SIZE);
+		PayloadTypeRegistry.clientboundPlay().registerLarge(Preview.TYPE, Preview.CODEC, MAX_SIZE);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(Details.TYPE, Details.CODEC, MAX_SIZE);
 		PayloadTypeRegistry.clientboundPlay().register(Recording.TYPE, Recording.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Recorded.TYPE, Recorded.CODEC);

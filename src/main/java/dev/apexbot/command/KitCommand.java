@@ -81,8 +81,9 @@ public final class KitCommand {
 	static String create(final CommandSourceStack source, final String name) throws CommandSyntaxException {
 		Kits kits = ApexBots.of(source.getServer()).kits();
 		boolean replaced = kits.contains(name);
-		boolean saved = kits.put(name, Kit.copyOf(source.getPlayerOrException()));
-		return (replaced ? "Replaced kit " : "Created kit ") + name(name) + " with what you are carrying" + (saved ? "" : Paint.warning(NOT_SAVED));
+		ServerPlayer person = CommandBlocks.person(source);
+		boolean saved = kits.put(name, Kit.copyOf(person));
+		return (replaced ? "Replaced kit " : "Created kit ") + name(name) + " with what " + (person == source.getEntity() ? "you are" : name(person.getGameProfile().name()) + " is") + " carrying" + (saved ? "" : Paint.warning(NOT_SAVED));
 	}
 
 	private static int deleteKit(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -191,7 +192,7 @@ public final class KitCommand {
 	}
 
 	static String equip(final CommandSourceStack source, final String name) throws CommandSyntaxException {
-		kit(source, name).giveTo(source.getPlayerOrException());
+		kit(source, name).giveTo(CommandBlocks.person(source));
 		return "Equipped kit " + name(name);
 	}
 }

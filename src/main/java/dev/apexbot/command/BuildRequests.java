@@ -84,6 +84,12 @@ public final class BuildRequests {
 					CommandText.reply(source, BuildActions.help(source, site, site.mode(), numbers[1]).text());
 					yield sites(source, ask.build());
 				}
+				case FEWER -> {
+					int[] numbers = numbers(ask.detail(), 2);
+					BuildSite site = site(source, numbers[0]);
+					CommandText.reply(source, BuildActions.sendAway(source, site.name(), List.of(site), numbers[1]).text());
+					yield sites(source, ask.build());
+				}
 				case STOP -> {
 					BuildSite site = site(source, numbers(ask.detail(), 1)[0]);
 					CommandText.reply(source, BuildActions.stop(source, site.name(), List.of(site)).text());

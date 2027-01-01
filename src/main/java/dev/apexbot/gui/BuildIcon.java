@@ -37,28 +37,28 @@ final class BuildIcon extends DrawnWidget {
 
 	@Override
 	void draw(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-		draw(graphics, this.build, this.getX(), this.getY());
+		draw(graphics, this.build, this.getX(), this.getY(), WIDTH, HEIGHT);
 	}
 
-	static void draw(final GuiGraphicsExtractor graphics, final Entry build, final int x, final int y) {
+	static void draw(final GuiGraphicsExtractor graphics, final Entry build, final int x, final int y, final int width, final int height) {
 		BuildModel model = build.small() == 0 ? null : model(build);
 		if (model == null) {
-			BigIcon.draw(graphics, BuildBox.icon(build), x + (WIDTH - BigIcon.SIZE) / 2, y + (HEIGHT - BigIcon.SIZE) / 2);
+			BigIcon.draw(graphics, BuildBox.icon(build), x + (width - BigIcon.SIZE) / 2, y + (height - BigIcon.SIZE) / 2);
 		} else {
-			Look look = new Look(model, BuildView.FIRST_TURN, BuildView.FIRST_TILT, scale(model.build.size()), 0.0F, 0.0F, false);
-			BuildPicture.draw(graphics, look, x, y, x + WIDTH, y + HEIGHT);
+			Look look = new Look(model, BuildView.FIRST_TURN, BuildView.FIRST_TILT, scale(model.build.size(), width, height), 0.0F, 0.0F, false);
+			BuildPicture.draw(graphics, look, x, y, x + width, y + height);
 		}
 	}
 
 	/** So that it just fits. */
-	private static float scale(final Vec3i size) {
+	private static float scale(final Vec3i size, final int roomWidth, final int roomHeight) {
 		double turn = Math.toRadians(BuildView.FIRST_TURN);
 		double tilt = Math.toRadians(BuildView.FIRST_TILT);
 		double sin = Math.abs(Math.sin(turn));
 		double cos = Math.abs(Math.cos(turn));
 		double width = size.getX() * cos + size.getZ() * sin;
 		double height = (size.getX() * sin + size.getZ() * cos) * Math.sin(tilt) + size.getY() * Math.cos(tilt);
-		return (float)Math.min(MAX_BLOCK_SIZE, Math.min(WIDTH / width, HEIGHT / height));
+		return (float)Math.min(MAX_BLOCK_SIZE, Math.min(roomWidth / width, roomHeight / height));
 	}
 
 	/** Null until it is there. Asks the server for it the first time. */

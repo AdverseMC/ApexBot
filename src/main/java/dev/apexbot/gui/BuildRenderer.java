@@ -7,12 +7,7 @@ import dev.apexbot.gui.BuildPicture.Look;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Vec3i;
-import net.minecraft.util.LightCoordsUtil;
 import org.jspecify.annotations.Nullable;
 
 /** Draws a build in 3D. Minecraft keeps the picture and puts it into the menu, as it does with the player in the inventory. */
@@ -65,25 +60,6 @@ final class BuildRenderer extends PictureInPictureRenderer<BuildPicture> {
 
 		// Blocks are measured from the center, see Build
 		pose.translate(-size.getX() / 2.0F + (size.getX() - 1) / 2, -size.getY() / 2.0F, -size.getZ() / 2.0F + (size.getZ() - 1) / 2);
-		for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {
-			if (model.faces(layer).count() > 0) {
-				out.submitCustomGeometry(pose, type(layer), model.faces(layer)::draw);
-			}
-		}
-
-		model.special().forEach((pos, block) -> {
-			pose.pushPose();
-			pose.translate(pos.getX(), pos.getY(), pos.getZ());
-			block.submit(pose, out, LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
-			pose.popPose();
-		});
-	}
-
-	private static RenderType type(final ChunkSectionLayer layer) {
-		return switch (layer) {
-			case SOLID -> RenderTypes.solidMovingBlock();
-			case CUTOUT -> RenderTypes.cutoutMovingBlock();
-			case TRANSLUCENT -> RenderTypes.translucentMovingBlock();
-		};
+		model.draw(pose, out);
 	}
 }

@@ -21,6 +21,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -104,9 +105,36 @@ public final class MassSpawner {
 		final int count, final ServerLevel level, final Vec3 middle, final float yaw, final @Nullable Accounts accounts, final Consumer<BotBody> onSpawn,
 		final Consumer<Result> onDone
 	) {
-		Crowd crowd = new Crowd(count, new SpawnGrid(level, middle, count), level, yaw, accounts, onSpawn, onDone);
+		return this.spawn(null, count, level, middle, yaw, accounts, onSpawn, onDone);
+	}
+
+	/** @param purpose what they come for, such as a team, so that {@link #sendFewer} finds them */
+	public Arrival spawn(
+		final @Nullable Object purpose, final int count, final ServerLevel level, final Vec3 middle, final float yaw, final @Nullable Accounts accounts,
+		final Consumer<BotBody> onSpawn, final Consumer<Result> onDone
+	) {
+		Crowd crowd = new Crowd(purpose, count, new SpawnGrid(level, middle, count), level, yaw, accounts, onSpawn, onDone);
 		this.crowds.add(crowd);
 		return crowd;
+	}
+
+	/**
+	 * Some of those who are still on their way do not come, the last ones first.
+	 *
+	 * @param isMeant gets the purpose they were sent for
+	 * @return how many
+	 */
+	public int sendFewer(final Predicate<Object> isMeant, final int most) {
+		int fewer = 0;
+		for (Crowd crowd : this.crowds.reversed()) {
+			if (crowd.purpose != null && isMeant.test(crowd.purpose)) {
+				int now = Math.min(most - fewer, Math.max(0, crowd.count - crowd.spawned));
+				crowd.count -= now;
+				fewer += now;
+			}
+		}
+
+		return fewer;
 	}
 
 	public void tick() {
@@ -192,7 +220,8 @@ public final class MassSpawner {
 	}
 
 	private final class Crowd implements Arrival {
-		private final int count;
+		private final @Nullable Object purpose;
+		private int count;
 		private final SpawnGrid places;
 		private final ServerLevel level;
 		private final float yaw;
@@ -211,9 +240,10 @@ public final class MassSpawner {
 		private final List<String> plain = new ArrayList<>();
 
 		private Crowd(
-			final int count, final SpawnGrid places, final ServerLevel level, final float yaw, final @Nullable Accounts accounts, final Consumer<BotBody> onSpawn,
+			final @Nullable Object purpose, final int count, final SpawnGrid places, final ServerLevel level, final float yaw, final @Nullable Accounts accounts, final Consumer<BotBody> onSpawn,
 			final Consumer<Result> onDone
 		) {
+			this.purpose = purpose;
 			this.count = count;
 			this.places = places;
 			this.level = level;
@@ -246,6 +276,11 @@ public final class MassSpawner {
 		private void tick(final long end) {
 			this.findNames();
 			do {
+				if (this.spawned >= this.count) {
+					// Some of them are no longer wanted
+					return;
+				}
+
 				Candidate candidate = this.ready.poll();
 				if (candidate == null) {
 					return;

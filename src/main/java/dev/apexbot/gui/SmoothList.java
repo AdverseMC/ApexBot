@@ -1,7 +1,11 @@
 package dev.apexbot.gui;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.ComponentPath;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
+import net.minecraft.client.gui.navigation.FocusNavigationEvent;
+import org.jspecify.annotations.Nullable;
 
 /** A list that glides when the mouse wheel is turned. Everything else, such as dragging the scrollbar, moves it at once. */
 abstract class SmoothList<E extends ContainerObjectSelectionList.Entry<E>> extends ContainerObjectSelectionList<E> {
@@ -10,6 +14,29 @@ abstract class SmoothList<E extends ContainerObjectSelectionList.Entry<E>> exten
 
 	SmoothList(final Minecraft minecraft, final int width, final int height, final int y, final int rowHeight) {
 		super(minecraft, width, height, y, rowHeight);
+	}
+
+	/** Otherwise the keyboard could get into a list that something else covers. */
+	@Override
+	public @Nullable ComponentPath nextFocusPath(final FocusNavigationEvent event) {
+		return this.active ? super.nextFocusPath(event) : null;
+	}
+
+	@Override
+	protected void extractListBackground(final GuiGraphicsExtractor graphics) {
+		// It is on a window already
+	}
+
+	@Override
+	protected void extractListSeparators(final GuiGraphicsExtractor graphics) {
+		// The window has lines of its own
+	}
+
+	final void drawScrollbar(final GuiGraphicsExtractor graphics) {
+		if (this.scrollable()) {
+			// It is thinner than the part that can be clicked
+			Style.scrollbar(graphics, this.scrollBarX() + 1, this.getY(), this.getHeight(), this.scrollBarY(), this.scrollerHeight());
+		}
 	}
 
 	@Override

@@ -18,7 +18,8 @@
 			"dev.apexbot.gui.MainMenu",
 			"dev.apexbot.gui.ServerConfig",
 			"dev.apexbot.gui.TitleSplash",
-			"dev.apexbot.gui.Extras"
+			"dev.apexbot.gui.Extras",
+			"dev.apexbot.gui.NameTags"
 		],
 		"modmenu": [
 			"dev.apexbot.gui.ModMenuIntegration"

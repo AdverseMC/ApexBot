@@ -46,6 +46,17 @@ final class MoveCommand {
 			)
 			.then(lesson("teach", words("bots", MoveCommand::botsAndTeams), MoveActions::teach))
 			.then(lesson("forget", words("bots", MoveCommand::pupilNames), MoveActions::forget))
+			.then(
+				Commands.literal("frequency").then(
+					word("move", MoveCommand::moveNames).then(
+						word("seconds", server -> List.of(MoveActions.AUTOMATIC, "5", "10", "20", "30", "60")).then(
+							words("bots", MoveCommand::botsAndTeams).executes(context -> report(
+								context, MoveActions.setFrequency(context.getSource(), text(context, "move"), text(context, "seconds"), MoveActions.bots(context.getSource(), text(context, "bots")))
+							))
+						)
+					)
+				)
+			)
 			.then(lesson("use", words("bots", MoveCommand::botsAndTeams), MoveActions::use))
 			.then(lesson("give", words("bots", MoveCommand::botsAndTeams), MoveActions::give));
 	}
@@ -82,7 +93,7 @@ final class MoveCommand {
 		List<ApexBot> pupils = MoveActions.pupils(context.getSource().getServer(), move);
 		String success = pupils.size() > 5
 			? pupils.size() + " bots"
-			: pupils.isEmpty() ? "nobody" : pupils.stream().map(bot -> name(bot.label()) + note(" (" + bot.moves().success(move) + ")")).collect(Collectors.joining(", "));
+			: pupils.isEmpty() ? "nobody" : pupils.stream().map(bot -> name(bot.label()) + note(" (" + MoveActions.describe(bot, move) + ")")).collect(Collectors.joining(", "));
 		show(
 			context.getSource(),
 			title("Move " + move + ": ") + String.join(", ", mod(context).manager().moveBook().describe(move)) + title("\nNeeds: ") + MoveActions.items(context.getSource(), move) + title("\nKnown by: ") + success

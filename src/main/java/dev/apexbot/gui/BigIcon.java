@@ -8,7 +8,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-/** The icon of a kit or move, half as large again as in an inventory. As a widget, it is above the buttons of a screen about that kit or move. */
+/** The icon of a kit or move, half as large again as in an inventory. As a widget, it is above the buttons of a screen that changes that kit or move. */
 final class BigIcon extends DrawnWidget {
 	private static final float SCALE = 1.5F;
 	static final int SIZE = 24;
@@ -23,7 +23,7 @@ final class BigIcon extends DrawnWidget {
 	/** A barrier if there is a problem, or this game does not know the item. */
 	static ItemStack item(final String icon, final Optional<String> problem) {
 		Identifier id = problem.isPresent() ? null : Identifier.tryParse(icon);
-		return new ItemStack(id == null ? Items.BARRIER : BuiltInRegistries.ITEM.getOptional(id).orElse(Items.BARRIER));
+		return MenuItems.of(id == null ? Items.BARRIER : BuiltInRegistries.ITEM.getOptional(id).orElse(Items.BARRIER));
 	}
 
 	static void draw(final GuiGraphicsExtractor graphics, final ItemStack icon, final int x, final int y) {

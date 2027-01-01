@@ -48,7 +48,7 @@ public final class MirrorCheck {
 	}
 
 	static int start(final CommandSourceStack source) throws CommandSyntaxException {
-		ServerPlayer player = source.getPlayerOrException();
+		ServerPlayer player = CommandBlocks.person(source);
 		Vec3 side = Vec3.directionFromRotation(0.0F, player.getYRot() + 90.0F).scale(3.0);
 		try {
 			BotBody bot = FakePlayersMod.bodies(source.getServer())

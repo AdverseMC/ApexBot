@@ -2,10 +2,12 @@ package dev.apexbot.command;
 
 import static dev.apexbot.command.CommandArguments.anyone;
 import static dev.apexbot.command.CommandArguments.mod;
+import static dev.apexbot.command.CommandArguments.position;
 import static dev.apexbot.command.CommandArguments.someone;
 import static dev.apexbot.command.CommandArguments.text;
 import static dev.apexbot.command.CommandArguments.word;
 import static dev.apexbot.command.CommandArguments.words;
+import static dev.apexbot.command.CommandBlocks.once;
 import static dev.apexbot.command.CommandText.error;
 import static dev.apexbot.command.CommandText.reply;
 import static dev.apexbot.command.CommandText.report;
@@ -29,6 +31,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -61,7 +64,20 @@ final class TeamCommand {
 			)
 			.then(
 				Commands.literal("mass_spawn")
-					.then(MassSpawnCommand.count().then(word("team", TeamCommand::teamNames).executes(context -> MassSpawnCommand.spawn(context, team(context)))))
+					.then(
+						MassSpawnCommand.count()
+							.then(
+								word("team", TeamCommand::teamNames)
+									.executes(once(context -> MassSpawnCommand.spawn(context, context.getSource().getPosition(), team(context))))
+									.then(Commands.argument("position", Vec3Argument.vec3()).executes(once(context -> MassSpawnCommand.spawn(context, position(context), team(context)))))
+							)
+					)
+			)
+			.then(
+				Commands.literal("mass_remove")
+					.then(MassSpawnCommand.count().then(word("team", TeamCommand::teamNames).executes(once(
+						context -> report(context, TeamActions.removeBots(context.getSource(), team(context), context.getArgument("number_of_bots", Integer.class)))
+					))))
 			)
 			.then(
 				Commands.literal("kit").then(word("kit", KitCommand::kitNames).then(word("team", TeamCommand::teamNames).executes(context -> report(context, TeamActions.giveKit(context.getSource(), team(context), text(context, "kit"))))))

@@ -4,21 +4,16 @@ import dev.apexbot.network.MovePackets.Action;
 import dev.apexbot.network.MovePackets.Ask;
 import dev.apexbot.network.MovePackets.Recorded;
 import java.util.Locale;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
-import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 /** Opened by the key of the menu while the player is recorded. That ends the recording, and here they decide what happens with it. */
 final class RecordingScreen extends MenuScreen {
-	private static final int TEXT_WIDTH = 280;
-
 	private final String move;
 	private @Nullable MultiLineTextWidget text;
-	private @Nullable Button saveButton;
+	private @Nullable MenuButton saveButton;
 	/** Whether the server has one that the player has not discarded. */
 	private boolean hasRecording;
 	/** Whether the server has been told what to do with it. */
@@ -32,23 +27,20 @@ final class RecordingScreen extends MenuScreen {
 
 	@Override
 	void fill() {
-		this.layout.addTitleHeader(this.title, this.font);
-		LinearLayout buttons = this.layout.addToContents(LinearLayout.vertical().spacing(4));
-		buttons.defaultCellSetting().alignHorizontallyCenter();
-		this.text = buttons.addChild(new MultiLineTextWidget(Component.literal(" "), this.font).setMaxWidth(TEXT_WIDTH).setCentered(true));
-		this.saveButton = buttons.addChild(this.button("Save", "Keeps this recording. A move of the same name is replaced", Action.SAVE));
+		this.text = this.addText(Component.literal(" "));
+		this.saveButton = this.button("Save", "Keeps this recording. A move of the same name is replaced", Action.SAVE).main(() -> true);
 		this.saveButton.active = false;
-		buttons.addChild(this.button("Try again", "Forgets this recording and starts another", Action.RECORD_AGAIN));
-		buttons.addChild(this.button("Discard", "Forgets this recording", Action.DISCARD));
+		this.button("Try again", "Forgets this recording and starts another", Action.RECORD_AGAIN);
+		this.button("Discard", "Forgets this recording", Action.DISCARD);
 		MainMenu.ask(new Ask(Action.FINISH, "", ""));
 	}
 
-	private Button button(final String text, final String explanation, final Action action) {
-		return Button.builder(Component.literal(text), button -> {
+	private MenuButton button(final String text, final String explanation, final Action action) {
+		return this.addButton(text, explanation, () -> {
 			this.isDecided = true;
 			this.hasRecording &= action != Action.DISCARD;
 			MainMenu.ask(new Ask(action, this.move, ""));
-		}).tooltip(Tooltip.create(Component.literal(explanation))).width(BUTTON_WIDTH).build();
+		});
 	}
 
 	void show(final Recorded recorded) {

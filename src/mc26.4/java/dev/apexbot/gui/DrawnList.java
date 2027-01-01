@@ -22,6 +22,24 @@ abstract class DrawnList extends SmoothList<DrawnList.Row> {
 		this.drawTooltip(graphics, graphics.mouseX(), graphics.mouseY());
 	}
 
+	@Override
+	protected void extractScrollbar(final GuiGraphicsExtractor graphics) {
+		this.drawScrollbar(graphics);
+	}
+
+	@Override
+	protected void extractListItems(final GuiGraphicsExtractor graphics) {
+		this.drawRows(graphics, () -> super.extractListItems(graphics), row -> row.extractContent(graphics, false));
+	}
+
+	/**
+	 * @param rows draws all those in the list
+	 * @param drawing draws any other row
+	 */
+	void drawRows(final GuiGraphicsExtractor graphics, final Runnable rows, final Consumer<Row> drawing) {
+		rows.run();
+	}
+
 	abstract static class Row extends ContainerObjectSelectionList.Entry<Row> {
 		/** @param widgets draws a widget that belongs to this row */
 		abstract void draw(GuiGraphicsExtractor graphics, Consumer<AbstractWidget> widgets);

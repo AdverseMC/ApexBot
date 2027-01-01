@@ -220,25 +220,42 @@ public final class BotManager {
 
 	/** @return false if the bot knew that already */
 	public boolean teach(final ApexBot bot, final String move) {
-		boolean isNew = this.settingsOf(bot.name()).moves.add(move);
+		boolean isNew = this.settingsOf(bot.name()).moves.putIfAbsent(move, TaughtMoves.AUTOMATIC) == null;
 		this.onChange.run();
 		return isNew;
 	}
 
 	/** @return false if the bot did not know it anyway */
 	public boolean unteach(final ApexBot bot, final String move) {
-		boolean known = this.settingsOf(bot.name()).moves.remove(move);
+		boolean known = this.settingsOf(bot.name()).moves.remove(move) != null;
 		this.onChange.run();
+		return known;
+	}
+
+	/**
+	 * How often a bot uses one of its moves.
+	 *
+	 * @param seconds from one time to the next, or {@link TaughtMoves#AUTOMATIC}
+	 * @return false if the bot does not know the move
+	 */
+	public boolean setFrequency(final ApexBot bot, final String move, final int seconds) {
+		boolean known = this.settingsOf(bot.name()).moves.replace(move, seconds) != null;
+		if (known) {
+			bot.moves().onFrequencyChanged(move);
+			this.onChange.run();
+		}
+
 		return known;
 	}
 
 	/** Call this after the recording has another name. Bots that are not in the world right now know it by the new one too. */
 	public void renameMove(final String name, final String newName) {
 		for (BotSettings known : this.settings.values()) {
-			if (known.moves.remove(name)) {
+			Integer seconds = known.moves.remove(name);
+			if (seconds != null) {
 				// It may still know a deleted one with other capital letters
 				known.moves.remove(newName);
-				known.moves.add(newName);
+				known.moves.put(newName, seconds);
 			}
 		}
 

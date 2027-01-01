@@ -8,6 +8,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.apexbot.ApexBots;
 import dev.apexbot.ai.ApexBot;
 import dev.apexbot.ai.BotManager;
+import dev.apexbot.ai.TaughtMoves;
 import dev.apexbot.teach.Recordings;
 import dev.apexbot.text.Paint;
 import java.util.ArrayList;
@@ -24,6 +25,8 @@ import net.minecraft.world.scores.PlayerTeam;
 
 /** What can be done with a recorded move, for {@link MoveCommand} and for the menu. */
 final class MoveActions {
+	static final String AUTOMATIC = "auto";
+
 	private MoveActions() {
 	}
 
@@ -144,6 +147,42 @@ final class MoveActions {
 		}
 
 		return new Done(pupils.size(), "Forgot " + name(move) + ": " + names(pupils));
+	}
+
+	/** @param howOften seconds from one time to the next, or "auto" */
+	static Done setFrequency(final CommandSourceStack source, final String move, final String howOften, final List<ApexBot> bots) throws CommandSyntaxException {
+		checkExists(source, move);
+		int seconds = seconds(howOften);
+		List<ApexBot> pupils = bots.stream().filter(bot -> manager(source).setFrequency(bot, move, seconds)).toList();
+		if (pupils.isEmpty()) {
+			throw error("None of those knows " + move + ". Teach it first, with /apexbot move teach " + move + " <bots>");
+		}
+
+		String text = seconds == TaughtMoves.AUTOMATIC ? " as often as their difficulty says: " : " about every " + Paint.value(seconds + (seconds == 1 ? " second" : " seconds")) + " in a fight: ";
+		return new Done(pupils.size(), "Using " + name(move) + text + names(pupils));
+	}
+
+	private static int seconds(final String text) throws CommandSyntaxException {
+		if (text.equalsIgnoreCase(AUTOMATIC)) {
+			return TaughtMoves.AUTOMATIC;
+		}
+
+		try {
+			int seconds = Integer.parseInt(text);
+			if (seconds >= 1 && seconds <= TaughtMoves.MAX_SECONDS) {
+				return seconds;
+			}
+		} catch (NumberFormatException e) {
+			// As if it were too large
+		}
+
+		throw error("How often has to be a number of seconds from 1 to " + TaughtMoves.MAX_SECONDS + ", or " + AUTOMATIC + ", not " + text);
+	}
+
+	/** How well a move works for a bot that knows it, and how often it uses it. */
+	static String describe(final ApexBot bot, final String move) {
+		int seconds = bot.moves().frequency(move);
+		return bot.moves().success(move) + (seconds == TaughtMoves.AUTOMATIC ? "" : ", every " + seconds + " s");
 	}
 
 	/** Not only when they feel like it. */

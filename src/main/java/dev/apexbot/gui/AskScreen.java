@@ -8,13 +8,9 @@ import dev.apexbot.team.BotTeams;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.StringWidget;
-import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
@@ -31,7 +27,7 @@ class AskScreen extends MenuScreen {
 	private final String doneText;
 	private final Consumer<String> done;
 	private @Nullable EditBox answer;
-	private @Nullable Button doneButton;
+	private @Nullable MenuButton doneButton;
 
 	/**
 	 * @param canType which characters it takes. The others are left out
@@ -54,22 +50,18 @@ class AskScreen extends MenuScreen {
 	}
 
 	/** For anything above the question. */
-	void fillTop(final LinearLayout contents) {
+	void fillTop() {
 	}
 
 	@Override
 	void fill() {
-		this.layout.addTitleHeader(this.title, this.font);
-		LinearLayout contents = this.layout.addToContents(LinearLayout.vertical().spacing(5));
-		contents.defaultCellSetting().alignHorizontallyCenter();
-		this.fillTop(contents);
-		contents.addChild(new StringWidget(Component.literal(this.question.text), this.font));
-		this.answer = contents.addChild(new EditBox(this.font, BUTTON_WIDTH, 20, Component.literal(this.question.text)));
+		this.fillTop();
+		this.addLabel(this.contents, this.question.text);
+		this.answer = this.contents.addChild(new DrawnTextBox(BUTTON_WIDTH, Component.literal(this.question.text)));
 		this.answer.setMaxLength(this.question.maxLength);
-		LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
-		this.doneButton = footer.addChild(Button.builder(Component.literal(this.doneText), button -> this.finish()).width(BUTTON_WIDTH / 2).build());
+		this.doneButton = this.footer.addChild(new MenuButton(this.doneText, BUTTON_WIDTH / 2, this::finish).main(() -> true));
 		this.doneButton.active = false;
-		footer.addChild(this.backButton(CommonComponents.GUI_CANCEL));
+		this.footer.addChild(this.backButton("Cancel"));
 		this.answer.setResponder(this::typed);
 		this.answer.setValue(this.suggestion);
 	}

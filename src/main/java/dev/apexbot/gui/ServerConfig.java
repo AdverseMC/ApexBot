@@ -8,9 +8,6 @@ import java.util.Map;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.AlertScreen;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 /** The operator's side of {@code /apexbot config}: shows the server's settings on the {@link SettingsScreen}, and sends back what was changed. */
@@ -35,11 +32,10 @@ public final class ServerConfig implements ClientModInitializer {
 			// They went on to something else in the meantime
 			return;
 		} else if (open.fingerprint() != Config.fingerprint()) {
-			client.gui.setScreen(new AlertScreen(
-				() -> client.gui.setScreen(asking == null ? null : asking.parent()),
-				Component.literal("Different versions of ApexBot"),
+			QuestionScreen.tell(
+				asking == null ? null : asking.parent(), "Different versions of ApexBot",
 				SettingText.warning("The server has other settings or defaults than your game. Install the same version of ApexBot as on the server.")
-			));
+			);
 			return;
 		}
 
@@ -54,6 +50,7 @@ public final class ServerConfig implements ClientModInitializer {
 			client.gui.setScreen(screen);
 		}
 	}
+
 	private void answered(final Minecraft client, final ConfigPackets.Answer answer) {
 		Sent answered = this.sent;
 		if (answered == null) {
@@ -63,10 +60,8 @@ public final class ServerConfig implements ClientModInitializer {
 		this.sent = null;
 		if (answer.problem().isPresent()) {
 			// Back on the config screen, everything that was changed is still there
-			Screen screen = client.gui.screen();
-			client.gui.setScreen(new AlertScreen(
-				() -> client.gui.setScreen(screen), Component.literal("The settings were not saved"), SettingText.warning(answer.problem().get())
-			));
+			QuestionScreen.tell(client.gui.screen(), "The settings were not saved", SettingText.warning(answer.problem().get()));
+
 		} else {
 			answered.editor().wasSaved(answered.values());
 			this.revision = answered.editor().revision();

@@ -34,7 +34,11 @@ final class RecordingFormat {
 	private final DynamicOps<JsonElement> ops;
 
 	RecordingFormat(final HolderLookup.Provider registries) {
-		this.ops = registries.createSerializationContext(JsonOps.INSTANCE);
+		this(registries.createSerializationContext(JsonOps.INSTANCE));
+	}
+
+	RecordingFormat(final DynamicOps<JsonElement> ops) {
+		this.ops = ops;
 	}
 
 	// ---- Writing ----

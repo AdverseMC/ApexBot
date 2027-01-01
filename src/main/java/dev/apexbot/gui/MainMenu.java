@@ -75,8 +75,8 @@ public final class MainMenu implements ClientModInitializer {
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(ApprenticePackets.Rules.TYPE, (rules, context) -> {
-			if (context.client().gui.screen() instanceof ApprenticeScreen screen) {
-				screen.show(rules);
+			if (context.client().gui.screen() instanceof SettingsScreen screen) {
+				screen.apprentice().show(rules);
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(TeamPackets.TeamList.TYPE, (list, context) -> {
@@ -97,10 +97,17 @@ public final class MainMenu implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(MovePackets.Pupils.TYPE, (pupils, context) -> {
 			if (context.client().gui.screen() instanceof TeachScreen screen) {
 				screen.show(pupils);
+			} else if (context.client().gui.screen() instanceof FrequencyScreen screen) {
+				screen.show(pupils);
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(MovePackets.Preview.TYPE, (preview, context) -> {
+			if (context.client().gui.screen() instanceof MainScreen menu) {
+				context.client().gui.setScreen(new MovePreviewScreen(menu, preview.move(), preview.recording()));
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(MovePackets.Details.TYPE, (details, context) -> {
-			if (context.client().gui.screen() instanceof MenuScreen menu) {
+			if (context.client().gui.screen() instanceof MovePreviewScreen menu) {
 				List<String> steps = IntStream.range(0, details.steps().size()).mapToObj(i -> i + 1 + ". " + details.steps().get(i)).toList();
 				context.client().gui.setScreen(new TextScreen(menu, "Move " + details.move(), List.of(
 					new Section("Steps", steps), new Section("Needs", List.of(details.items())), new Section("Known by", details.pupils().isEmpty() ? List.of("nobody") : details.pupils())
@@ -110,7 +117,7 @@ public final class MainMenu implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(MovePackets.Recording.TYPE, (now, context) -> {
 			recording = now.move();
 			// They have to fight now
-			if (!recording.isEmpty() && context.client().gui.screen() instanceof MenuScreen menu) {
+			if (!recording.isEmpty() && context.client().gui.screen() instanceof SlidingScreen menu) {
 				menu.slideOut();
 				context.client().gui.setScreen(null);
 			}
@@ -126,27 +133,27 @@ public final class MainMenu implements ClientModInitializer {
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(BuildPackets.Materials.TYPE, (materials, context) -> {
-			if (context.client().gui.screen() instanceof MenuScreen menu) {
+			if (context.client().gui.screen() instanceof MainScreen menu) {
 				Section needs = new Section("In survival mode, it takes", materials.items());
 				List<Section> sections = materials.warning().isEmpty() ? List.of(needs) : List.of(new Section("Careful", List.of(materials.warning())), needs);
 				context.client().gui.setScreen(new TextScreen(menu, "Materials for " + materials.build(), sections));
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(BuildPackets.Preview.TYPE, (preview, context) -> {
-			if (context.client().gui.screen() instanceof MenuScreen menu) {
+			if (context.client().gui.screen() instanceof MainScreen menu) {
 				context.client().gui.setScreen(new PreviewScreen(menu, preview.name(), preview.build()));
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(BuildPackets.Small.TYPE, (small, context) -> BuildIcon.show(small));
 		ClientPlayNetworking.registerGlobalReceiver(BuildPackets.Sites.TYPE, (sites, context) -> {
-			if (context.client().gui.screen() instanceof BuildSitesScreen screen) {
-				screen.show(sites);
+			if (context.client().gui.screen() instanceof MainScreen screen) {
+				screen.builds().show(sites);
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(BuildPackets.Placing.TYPE, (now, context) -> {
 			isPlacing = !now.build().isEmpty();
 			// They have to look for a place now
-			if (isPlacing && context.client().gui.screen() instanceof MenuScreen menu) {
+			if (isPlacing && context.client().gui.screen() instanceof SlidingScreen menu) {
 				menu.slideOut();
 				context.client().gui.setScreen(null);
 			}
@@ -155,16 +162,16 @@ public final class MainMenu implements ClientModInitializer {
 			isPlacing = false;
 			MainScreen screen = new MainScreen();
 			screen.startWith(screen.builds());
-			context.client().gui.setScreen(new StartBuildScreen(screen.builds(), screen, placed.build(), placed.center()));
+			context.client().gui.setScreen(new StartBuildScreen(screen.builds(), placed.build(), placed.center()));
 		});
 		ClientPlayNetworking.registerGlobalReceiver(BuildPackets.Tool.TYPE, (tool, context) -> {
-			if (context.client().gui.screen() instanceof CustomizeScreen screen) {
-				screen.show(tool);
+			if (context.client().gui.screen() instanceof SettingsScreen screen) {
+				screen.customize().show(tool);
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(KitPackets.Contents.TYPE, (contents, context) -> {
-			if (context.client().gui.screen() instanceof MenuScreen menu) {
-				context.client().gui.setScreen(new KitPreviewScreen(menu, contents));
+			if (context.client().gui.screen() instanceof MainScreen screen) {
+				screen.kits().show(contents);
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(Answer.TYPE, (answer, context) -> {
@@ -172,6 +179,8 @@ public final class MainMenu implements ClientModInitializer {
 			Screen screen = context.client().gui.screen() instanceof IconScreen icons ? icons.parent() : context.client().gui.screen();
 			if (screen instanceof MenuScreen menu) {
 				menu.answered(answer);
+			} else if (screen instanceof MainScreen main) {
+				main.answered(answer);
 			}
 		});
 	}

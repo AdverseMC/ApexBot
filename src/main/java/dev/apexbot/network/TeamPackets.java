@@ -40,7 +40,9 @@ public final class TeamPackets {
 		/** The detail is how many. */
 		SPAWN,
 		/** The detail is the kit. */
-		GIVE_KIT
+		GIVE_KIT,
+		/** The detail is how many bots leave the game. */
+		REMOVE_BOTS
 	}
 
 	/** To the server. The team and the detail are empty where they mean nothing. */

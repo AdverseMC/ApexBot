@@ -12,8 +12,8 @@ import net.minecraft.util.FormattedCharSequence;
 
 /** Text in the middle of a list, such as a heading. */
 final class TextRow extends DrawnList.Row {
-	private static final int LINE_HEIGHT = 10;
-	private static final int WHITE = -1;
+	/** Minecraft leaves this free above and below what is in a row, together. */
+	private static final int PADDING = 4;
 
 	private final Font font;
 	private final List<FormattedCharSequence> lines;
@@ -29,10 +29,15 @@ final class TextRow extends DrawnList.Row {
 		this.top = top;
 	}
 
+	/** What the row needs. */
+	int height() {
+		return this.top + this.lines.size() * Style.LINE_HEIGHT + PADDING;
+	}
+
 	@Override
 	void draw(final GuiGraphicsExtractor graphics, final Consumer<AbstractWidget> widgets) {
 		for (int i = 0; i < this.lines.size(); i++) {
-			graphics.centeredText(this.font, this.lines.get(i), this.getContentXMiddle(), this.getContentY() + this.top + i * LINE_HEIGHT, WHITE);
+			graphics.centeredText(this.font, this.lines.get(i), this.getContentXMiddle(), this.getContentY() + this.top + i * Style.LINE_HEIGHT, Style.PALE);
 		}
 	}
 

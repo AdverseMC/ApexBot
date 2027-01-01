@@ -1,7 +1,6 @@
 package dev.apexbot.gui;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.apexbot.gui.BuildPicture.Look;
 import java.util.Locale;
@@ -40,28 +39,11 @@ final class BuildCompass {
 		for (Direction side : Direction.Plane.HORIZONTAL) {
 			float edge = side.getAxis().choose(size.getX(), size.getY(), size.getZ()) / 2.0F;
 			Vector3f way = side.step();
-			out.submitCustomGeometry(pose, RenderTypes.debugQuads(), (now, corners) -> line(now, corners, new Vector3f(way).mul(edge + LINE_PART * reach), width));
+			out.submitCustomGeometry(pose, RenderTypes.debugQuads(), (now, corners) -> Lines.draw(now, corners, new Vector3f(), new Vector3f(way).mul(edge + LINE_PART * reach), width, LINE_COLOR));
 			letter(side, new Vector3f(way).mul(edge + reach), look, pose, out);
 		}
 
 		pose.popPose();
-	}
-
-	/** From the middle. As wide from every side, and no matter how close. @param width in pixels */
-	private static void line(final PoseStack.Pose pose, final VertexConsumer corners, final Vector3f end, final float width) {
-		Vector3f from = pose.pose().transformPosition(new Vector3f());
-		Vector3f to = pose.pose().transformPosition(end);
-		Vector3f across = new Vector3f(from.y - to.y, to.x - from.x, 0.0F);
-		if (across.length() < 0.01F) {
-			// It points right at the player
-			return;
-		}
-
-		across.normalize(width / 2.0F);
-		corners.addVertex(from.x - across.x, from.y - across.y, from.z).setColor(LINE_COLOR);
-		corners.addVertex(from.x + across.x, from.y + across.y, from.z).setColor(LINE_COLOR);
-		corners.addVertex(to.x + across.x, to.y + across.y, to.z).setColor(LINE_COLOR);
-		corners.addVertex(to.x - across.x, to.y - across.y, to.z).setColor(LINE_COLOR);
 	}
 
 	/** It always faces the player, in the size of other text. */

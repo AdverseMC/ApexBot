@@ -4,8 +4,6 @@ import com.mojang.blaze3d.platform.Window;
 import java.util.Arrays;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.AlertScreen;
-import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 
 /**
@@ -106,7 +104,7 @@ enum MenuSize {
 		}
 
 		Screen screen = Minecraft.getInstance().gui.screen();
-		if (!(screen instanceof SlidingScreen || screen instanceof ConfirmScreen || screen instanceof AlertScreen)) {
+		if (!(screen instanceof SlidingScreen)) {
 			end();
 		} else if (Minecraft.getInstance().getWindow().getGuiScale() != chosen.scale()) {
 			resizeScreen();

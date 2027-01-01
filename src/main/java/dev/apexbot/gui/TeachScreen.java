@@ -1,5 +1,6 @@
 package dev.apexbot.gui;
 
+import dev.apexbot.network.MovePackets;
 import dev.apexbot.network.MovePackets.Action;
 import dev.apexbot.network.MovePackets.Ask;
 import dev.apexbot.network.MovePackets.Bot;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /** Which bots know a move: teams first, then every bot. */
 final class TeachScreen extends TickListScreen<TeachScreen.Pupil> {
@@ -28,8 +30,8 @@ final class TeachScreen extends TickListScreen<TeachScreen.Pupil> {
 	record Pupil(String name, boolean isTeam, List<String> bots, int knowing) {
 	}
 
-	TeachScreen(final MoveScreen lastScreen, final String move) {
-		super(lastScreen, "Who knows " + move, TEXTS);
+	TeachScreen(final MovesPage page, final String move) {
+		super(page, "Who knows " + move, TEXTS);
 		this.move = move;
 	}
 
@@ -40,7 +42,7 @@ final class TeachScreen extends TickListScreen<TeachScreen.Pupil> {
 
 	void show(final Pupils pupils) {
 		if (pupils.move().equals(this.move)) {
-			this.show(arrange(pupils.bots(), new HashSet<>(pupils.knowing())));
+			this.show(arrange(pupils.bots(), pupils.knowing().stream().map(MovePackets.Pupil::name).collect(Collectors.toSet())));
 		}
 	}
 

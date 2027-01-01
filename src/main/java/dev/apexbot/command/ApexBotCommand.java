@@ -5,11 +5,13 @@ import static dev.apexbot.command.CommandArguments.mod;
 import static dev.apexbot.command.CommandArguments.names;
 import static dev.apexbot.command.CommandArguments.onlyBots;
 import static dev.apexbot.command.CommandArguments.onlyFighters;
+import static dev.apexbot.command.CommandArguments.position;
 import static dev.apexbot.command.CommandArguments.someBots;
 import static dev.apexbot.command.CommandArguments.someone;
 import static dev.apexbot.command.CommandArguments.text;
 import static dev.apexbot.command.CommandArguments.word;
 import static dev.apexbot.command.CommandArguments.words;
+import static dev.apexbot.command.CommandBlocks.once;
 import static dev.apexbot.command.CommandText.error;
 import static dev.apexbot.command.CommandText.reply;
 import static dev.apexbot.command.CommandText.show;
@@ -36,6 +38,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -63,8 +66,22 @@ public final class ApexBotCommand {
 		dispatcher.register(
 			Commands.literal("apexbot")
 				.requires(ALLOWED)
-				.then(Commands.literal("spawn").then(Commands.argument("name", Arguments.word()).executes(ApexBotCommand::spawn)))
-				.then(Commands.literal("mass_spawn").then(MassSpawnCommand.count().executes(context -> MassSpawnCommand.spawn(context, null))))
+				.then(
+					Commands.literal("spawn")
+						.then(
+							Commands.argument("name", Arguments.word())
+								.executes(once(context -> spawn(context, findSpot(context.getSource()))))
+								.then(Commands.argument("position", Vec3Argument.vec3()).executes(once(context -> spawn(context, position(context)))))
+						)
+				)
+				.then(
+					Commands.literal("mass_spawn")
+						.then(
+							MassSpawnCommand.count()
+								.executes(once(context -> MassSpawnCommand.spawn(context, context.getSource().getPosition(), null)))
+								.then(Commands.argument("position", Vec3Argument.vec3()).executes(once(context -> MassSpawnCommand.spawn(context, position(context), null))))
+						)
+				)
 				.then(Commands.literal("start").then(words("bot_and_targets", CommandArguments::anyone).executes(ApexBotCommand::start)))
 				.then(
 					Commands.literal("stop")
@@ -118,30 +135,29 @@ public final class ApexBotCommand {
 		return ApexBots.ifRunning() == null ? "ApexBot is turned off. Turn it on in its settings to " + what : null;
 	}
 
-	private static int spawn(final CommandContext<CommandSourceStack> context) {
-		CommandSourceStack source = context.getSource();
+	private static int spawn(final CommandContext<CommandSourceStack> context, final Vec3 spot) throws CommandSyntaxException {
+		CommandSourceStack source = CommandBlocks.listening(context.getSource());
 		String name = text(context, "name");
 		BotBody existing = mod(context).bodies().get(name);
 		if (existing != null) {
 			existing.despawn(REMOVED);
 		}
 
-		Vec3 spot = findSpot(source);
-		BotSpawnRequest request = BotSpawnRequest.of(name, source.getLevel(), spot, source.getRotation().y + 180.0F, 0.0F);
-		CommandText.reportSpawn(source, mod(context).bodies().spawnWithSkin(request).thenApply(body -> {
+		// Facing whoever has spawned it
+		float yaw = source.getRotation().y + (source.getEntity() instanceof LivingEntity ? 180.0F : 0.0F);
+		BotSpawnRequest request = BotSpawnRequest.of(name, source.getLevel(), spot, yaw, 0.0F);
+		return CommandText.reportSpawn(source, mod(context).bodies().spawnWithSkin(request).thenApply(body -> {
 			bots(context).spawned(body, true);
 			return body;
 		}), "Spawned %s. Give it a kit, then use " + command("/apexbot start"));
-		return 1;
 	}
 
 	/** On the block the player is looking at, or a few steps in front of them if they look at nothing. */
-	static Vec3 findSpot(final CommandSourceStack source) {
-		if (!(source.getEntity() instanceof LivingEntity viewer)) {
-			return source.getPosition();
-		}
+	private static Vec3 findSpot(final CommandSourceStack source) {
+		return source.getEntity() instanceof LivingEntity viewer ? findSpot(source.getLevel(), viewer) : CommandBlocks.place(source);
+	}
 
-		ServerLevel level = source.getLevel();
+	static Vec3 findSpot(final ServerLevel level, final LivingEntity viewer) {
 		if (viewer.pick(SPAWN_LOOK_DISTANCE, 1.0F, false) instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
 			BlockPos pos = hit.getBlockPos();
 			BlockPos top = isOpen(level, pos) ? pos : pos.above();
@@ -163,7 +179,7 @@ public final class ApexBotCommand {
 		return viewer.position().add(Vec3.directionFromRotation(0.0F, viewer.getYRot()).scale(4.0));
 	}
 
-	private static boolean isOpen(final ServerLevel level, final BlockPos pos) {
+	static boolean isOpen(final ServerLevel level, final BlockPos pos) {
 		return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
 	}
 
@@ -219,13 +235,17 @@ public final class ApexBotCommand {
 		return kill(context, allFighters(context));
 	}
 
+	static void remove(final ApexBots mod, final ApexBot bot) {
+		// Leaving comes first, because temporary bots are taken out of their team then
+		bot.body().despawn(REMOVED);
+		mod.manager().forgetSettings(bot.name());
+	}
+
 	private static int kill(final CommandContext<CommandSourceStack> context, final List<ApexBot> bots) {
 		// Leaving ends the nickname
 		String names = names(bots);
 		for (ApexBot bot : bots) {
-			// Leaving comes first, because temporary bots are taken out of their team then
-			bot.body().despawn(REMOVED);
-			bots(context).forgetSettings(bot.name());
+			remove(mod(context), bot);
 		}
 
 		reply(context.getSource(), bots.isEmpty() ? note("There are no bots") : "Removed " + names);

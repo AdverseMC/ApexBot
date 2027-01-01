@@ -1,6 +1,7 @@
 package dev.apexbot.ai;
 
 import dev.apexbot.config.Gamerule;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -11,9 +12,17 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The moves a bot was taught, in any combat mode. Between the attacks of its {@link Brain}, it looks whether one of them fits the situation, and then does it
- * with a {@link MoveRun}. Moves that hurt somebody are used more often, and those that never work out less.
+ * with a {@link MoveRun}. Each move can have a frequency of its own. All others share one pause, which depends on the difficulty. Of those, the ones that hurt
+ * somebody are used more often, and those that never work out less.
  */
 public final class TaughtMoves {
+	/** Instead of seconds: as often as its difficulty says. */
+	public static final int AUTOMATIC = 0;
+	public static final int MAX_SECONDS = 600;
+	/** Moves with a frequency of their own come up to this much earlier or later, so that nobody can count along. */
+	private static final double VARIATION = 0.2;
+	/** After a move, the bot fights normally for at least this long, whatever its frequencies are. */
+	private static final int REST_TICKS = 20;
 	/** Ticks between looks whether a move fits. */
 	private static final int LOOK_TICKS = 5;
 	/** After this many ticks, the bot gives up on a move it was told to do. */
@@ -27,6 +36,8 @@ public final class TaughtMoves {
 	private static final class Record {
 		private int tried;
 		private int worked;
+		/** Only counts for a move with a frequency of its own. */
+		private long nextAt;
 
 		private double weight() {
 			return (this.worked + 1.0) / (this.tried + 2.0);
@@ -35,15 +46,18 @@ public final class TaughtMoves {
 
 	private final ApexBot bot;
 	private final MoveBook book;
-	/** Shared with the settings that are saved. */
-	private final Set<String> names;
+	/** With their frequencies. Shared with the settings that are saved. */
+	private final Map<String, Integer> moves;
 	private final Map<String, Record> records = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 	private @Nullable MoveRun run;
 	/** Of the one it does right now, or did last. */
 	private String runName = "";
+	private long startedAt;
 	/** Is over, but has yet to put the items back. */
 	private @Nullable MoveRun finishing;
+	/** For all moves without a frequency of their own. */
 	private long nextAt;
+	private long restUntil;
 	private long lookAt;
 	private @Nullable String requested;
 	/** The one it does right now was asked for. */
@@ -51,14 +65,43 @@ public final class TaughtMoves {
 	private long requestedUntil;
 	private String last = "";
 
-	TaughtMoves(final ApexBot bot, final MoveBook book, final Set<String> names) {
+	TaughtMoves(final ApexBot bot, final MoveBook book, final Map<String, Integer> moves) {
 		this.bot = bot;
 		this.book = book;
-		this.names = names;
+		this.moves = moves;
 	}
 
 	public Set<String> names() {
-		return Set.copyOf(this.names);
+		return Set.copyOf(this.moves.keySet());
+	}
+
+	/** About how many seconds there are from one time it uses this move to the next, or {@link #AUTOMATIC}. */
+	public int frequency(final String name) {
+		return this.moves.getOrDefault(name, AUTOMATIC);
+	}
+
+	/** About how many seconds it waits after a move, if that depends on its difficulty. */
+	public int automaticSeconds() {
+		return Math.round(this.bot.tuning().taughtMoveCd * 1.25F / 20.0F);
+	}
+
+	/** So that it does not wait for as long as before. */
+	void onFrequencyChanged(final String name) {
+		Record record = this.record(name);
+		record.nextAt = Math.min(record.nextAt, this.bot.now() + this.interval(name));
+	}
+
+	private Record record(final String name) {
+		return this.records.computeIfAbsent(name, key -> new Record());
+	}
+
+	/** In ticks, a little different each time. */
+	private int interval(final String name) {
+		return (int)(this.frequency(name) * 20 * (1.0 - VARIATION + 2.0 * VARIATION * this.bot.random().nextDouble()));
+	}
+
+	private boolean isDue(final String name) {
+		return this.bot.now() >= (this.frequency(name) == AUTOMATIC ? this.nextAt : this.record(name).nextAt);
 	}
 
 	/** How often it was tried, and how often it worked, since the bot was spawned. */
@@ -86,7 +129,7 @@ public final class TaughtMoves {
 
 	/** Whether one of its moves takes such an item, so that the bot does not throw it away. */
 	boolean needs(final ItemStack item) {
-		return this.names.stream().anyMatch(name -> this.isFor(name, item)) || this.requested != null && this.isFor(this.requested, item);
+		return this.moves.keySet().stream().anyMatch(name -> this.isFor(name, item)) || this.requested != null && this.isFor(this.requested, item);
 	}
 
 	private boolean isFor(final String move, final ItemStack item) {
@@ -119,26 +162,37 @@ public final class TaughtMoves {
 		if (outcome == MoveRun.Outcome.DROPPED) {
 			this.last = this.runName + " was dropped: " + current.problem();
 			this.requested = this.onRequest ? this.runName : null;
-			this.end(current, DROPPED_TICKS);
+			this.end(current);
+			this.waitUntil(this.bot.now() + DROPPED_TICKS);
 			if (current.gone() != null) {
 				this.bot.brain().onTargetGone(current.gone());
 			}
 		} else if (outcome != MoveRun.Outcome.RUNNING) {
 			boolean worked = outcome == MoveRun.Outcome.DONE && current.isComplete() && (current.hasHurt() || !current.hits());
-			Record record = this.records.computeIfAbsent(this.runName, key -> new Record());
+			Record record = this.record(this.runName);
 			record.tried++;
 			record.worked += worked ? 1 : 0;
 			this.last = this.runName + (worked ? " worked" : " did not work") + (current.problem().isEmpty() ? "" : ": " + current.problem());
+			this.end(current);
+			this.restUntil = this.bot.now() + REST_TICKS;
 			int pause = this.bot.tuning().taughtMoveCd;
-			this.end(current, pause + this.bot.random().nextInt(pause / 2 + 1));
+			this.waitUntil(this.frequency(this.runName) == AUTOMATIC ? this.bot.now() + pause + this.bot.random().nextInt(pause / 2 + 1) : this.startedAt + this.interval(this.runName));
 		}
 
 		return true;
 	}
 
-	private void end(final MoveRun over, final int pause) {
+	/** With the move that is just over. */
+	private void waitUntil(final long time) {
+		if (this.frequency(this.runName) == AUTOMATIC) {
+			this.nextAt = time;
+		} else {
+			this.record(this.runName).nextAt = time;
+		}
+	}
+
+	private void end(final MoveRun over) {
 		this.run = null;
-		this.nextAt = this.bot.now() + pause;
 		// The last click has not been carried out yet, and still needs its item
 		if (!this.bot.controls().busy()) {
 			over.finish();
@@ -166,22 +220,27 @@ public final class TaughtMoves {
 			wanted = false;
 		}
 
-		if (!wanted && (this.names.isEmpty() || now < this.nextAt || !this.bot.rule(Gamerule.TAUGHT_MOVES)) || now < this.lookAt) {
+		if (now < this.lookAt || !wanted && (this.moves.isEmpty() || now < this.restUntil || !this.bot.rule(Gamerule.TAUGHT_MOVES))) {
+			return false;
+		}
+
+		List<String> due = wanted ? List.of(this.requested) : this.moves.keySet().stream().filter(this::isDue).toList();
+		if (due.isEmpty()) {
 			return false;
 		}
 
 		this.lookAt = now + LOOK_TICKS;
 		LivingEntity target = this.bot.target();
 		if (!this.bot.isFighting() || target == null || !this.bot.player().onGround() || this.bot.brain().isBusy()
-			|| this.bot.isBadlyHurt() || Math.abs(target.getY() - this.bot.position().y) > MAX_STEP) {
+			|| this.bot.isBadlyHurt() || Pearls.isAnyInTheAir(this.bot) || Math.abs(target.getY() - this.bot.position().y) > MAX_STEP) {
 			return false;
 		}
 
 		String best = null;
 		double bestScore = 0.0;
-		for (String name : wanted ? Set.of(this.requested) : this.names) {
+		for (String name : due) {
 			// Random, but in proportion to how well it has worked
-			double score = this.bot.random().nextDouble() * this.records.computeIfAbsent(name, key -> new Record()).weight();
+			double score = this.bot.random().nextDouble() * this.record(name).weight();
 			if (score > bestScore && this.entry(name, target) >= 0) {
 				best = name;
 				bestScore = score;
@@ -197,6 +256,7 @@ public final class TaughtMoves {
 		this.bot.brain().reset();
 		this.bot.controls().releaseAll();
 		this.runName = best;
+		this.startedAt = now;
 		this.run = new MoveRun(this.bot, this.book.get(best, now), target, this.entry(best, target));
 		return true;
 	}
@@ -223,8 +283,18 @@ public final class TaughtMoves {
 	void describe(final BotReport report) {
 		if (this.run != null) {
 			this.run.describe(report);
-		} else if (!this.names.isEmpty() || !this.last.isEmpty()) {
-			report.topic("Taught moves").add(this.names.isEmpty() ? "none" : String.join(" ", this.names)).ready("next", this.nextAt).addIf(!this.last.isEmpty(), "last: " + this.last);
+		} else if (!this.moves.isEmpty() || !this.last.isEmpty()) {
+			report.topic("Taught moves").add(this.moves.isEmpty() ? "none" : String.join(" ", this.moves.keySet()));
+			if (this.moves.isEmpty() || this.moves.containsValue(AUTOMATIC)) {
+				report.ready("next", this.nextAt);
+			}
+
+			this.moves.forEach((name, seconds) -> {
+				if (seconds != AUTOMATIC) {
+					report.ready(name + " (every " + seconds + " s)", this.record(name).nextAt);
+				}
+			});
+			report.addIf(!this.last.isEmpty(), "last: " + this.last);
 		}
 	}
 }

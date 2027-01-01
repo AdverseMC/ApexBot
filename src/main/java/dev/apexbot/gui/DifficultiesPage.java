@@ -8,24 +8,28 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
-/** How well bots fight: all of them, those of a team, or a single one. What a difficulty means is on the {@link ConfigScreen}. The server only hears of a change once it is applied. */
+/** How well bots fight: all of them, those of a team, or a single one. What a difficulty means is in the {@link ConfigPart}. The server only hears of a change once it is applied. */
 final class DifficultiesPage extends Page {
-	private static final int MAX_WIDTH = 268;
-	private static final int MARGIN = 15;
-	private static final int TOP = 5;
-	private static final int BAR_WIDTH = 206;
+	private static final int PANEL_WIDTH = 260;
+	/** Of the lines of text on it. */
+	private static final int TEXT_WIDTH = 236;
+	private static final int BAR_WIDTH = 176;
 	private static final int BAR_HEIGHT = 24;
 	private static final int WHEEL_WIDTH = 160;
-	private static final int WHEEL_HEIGHT = 108;
-	private static final int WHEEL_STEP = 24;
+	private static final int WHEEL_HEIGHT = 106;
+	private static final int WHEEL_STEP = 23;
+	/** From the top of the wheel. */
+	private static final int TEXT_TOP = 109;
+	/** Of the wheel and two lines of text. */
+	private static final int CONTENT_HEIGHT = TEXT_TOP + 22;
 
 	/** @param id its name in commands */
 	private record Level(String id, String explanation) {
@@ -44,18 +48,20 @@ final class DifficultiesPage extends Page {
 	);
 	/** What the chosen one means, or why there is none. */
 	private final MultiLineTextWidget message = new MultiLineTextWidget(CommonComponents.EMPTY, Minecraft.getInstance().font).setCentered(true);
-	private final Button applyButton = Edits.applyButton(this);
+	private final Shape panel = new Shape(Style::panel);
 	/** The new difficulty for whom. */
 	private final Map<Whose, String> edits = new LinkedHashMap<>();
+	private final MenuButton applyButton = this.applyButton();
 	/** What the server says. Null until it has answered. */
 	private @Nullable Chosen known;
 	private ScreenRectangle area = ScreenRectangle.empty();
 
 	DifficultiesPage(final MainScreen screen) {
-		super("Difficulties");
-		this.wheel.setBoxSize(120, 24);
+		super("Difficulties", Items.BLAZE_POWDER);
+		this.wheel.setBoxSize(120, 22);
 		this.bar = new WhoseBar(screen, this::chosen, this::opened);
 		this.bar.addTo(this.layout, () -> {
+			this.layout.addChild(this.panel);
 			this.layout.addChild(this.wheel);
 			this.layout.addChild(this.message);
 			this.layout.addChild(this.applyButton);
@@ -121,10 +127,10 @@ final class DifficultiesPage extends Page {
 			}
 
 			String text = !mixture.isEmpty() ? "Now mixed: " + mixture : level == ScrollWheel.NONE ? "This team has no difficulty yet. Bots that join keep their own." : LEVELS.get(level).explanation;
-			this.tell(this.known.problem().filter(problem -> edited == null).<Component>map(SettingText::warning).orElse(Component.literal(text)));
+			this.tell(this.known.problem().filter(problem -> edited == null).<Component>map(SettingText::warning).orElse(Component.literal(text).withColor(Style.PALE)));
 		}
 
-		Edits.update(this.applyButton, this);
+		this.updateApplyButton(this.applyButton);
 	}
 
 	@Override
@@ -136,7 +142,7 @@ final class DifficultiesPage extends Page {
 	public void applyEdits() {
 		this.edits.forEach((whose, level) -> this.ask(whose, Optional.of(level)));
 		this.edits.clear();
-		Edits.update(this.applyButton, this);
+		this.updateApplyButton(this.applyButton);
 		// Until the last answer comes, it is not known what a click would change. The ones above may be about others
 		this.known = null;
 		this.ask(this.bar.whose(), Optional.empty());
@@ -176,15 +182,15 @@ final class DifficultiesPage extends Page {
 	void doLayout(final ScreenRectangle newArea) {
 		this.area = newArea;
 		int middle = newArea.left() + newArea.width() / 2;
-		int top = newArea.top() + TOP;
-		this.bar.place(middle - BAR_WIDTH / 2, top, BAR_WIDTH, newArea.bottom());
-		this.wheel.setPosition(middle - WHEEL_WIDTH / 2, top + BAR_HEIGHT);
+		this.bar.place(middle - BAR_WIDTH / 2, newArea.top(), BAR_WIDTH);
+		this.panel.place(middle - PANEL_WIDTH / 2, newArea.top() + BAR_HEIGHT, PANEL_WIDTH, newArea.height() - BAR_HEIGHT);
+		this.wheel.setPosition(middle - WHEEL_WIDTH / 2, this.panel.getY() + 1 + Math.max((this.panel.getHeight() - 1 - CONTENT_HEIGHT) / 2, 0));
 		this.placeMessage();
-		placeInFooter(this.applyButton, newArea, -MainScreen.DONE_WIDTH / 2 - GAP - BUTTON_WIDTH);
+		placeApplyButton(this.applyButton, newArea);
 	}
 
 	private void placeMessage() {
-		this.message.setMaxWidth(Math.max(Math.min(this.area.width() - 2 * MARGIN, MAX_WIDTH), 1));
-		this.message.setPosition(this.area.left() + (this.area.width() - this.message.getWidth()) / 2, this.area.top() + TOP + BAR_HEIGHT + WHEEL_HEIGHT + 4);
+		this.message.setMaxWidth(TEXT_WIDTH);
+		this.message.setPosition(this.area.left() + (this.area.width() - this.message.getWidth()) / 2, this.wheel.getY() + TEXT_TOP);
 	}
 }

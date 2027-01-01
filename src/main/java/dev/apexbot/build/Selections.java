@@ -8,6 +8,7 @@ import dev.apexbot.text.Paint;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
@@ -29,7 +30,6 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Selections {
 	private static final String ITEM = "item";
-	private static final int OUTLINE_TICKS = 10;
 
 	private static final class Corners {
 		private final ServerLevel level;
@@ -131,16 +131,11 @@ public final class Selections {
 		this.corners.remove(player.getUUID());
 	}
 
-	/** Shows people what they have selected, as long as they hold the tool. */
-	public void tick(final int now) {
-		if (this.corners.isEmpty() || now % OUTLINE_TICKS != 0) {
-			return;
-		}
-
+	/** Shows people what they have selected, as long as they hold the tool. In the other hand it only shows, and clicks do what they always do. */
+	public void tick(final Outlines outlines) {
 		this.corners.forEach((id, chosen) -> {
-			Selection selection = chosen.selection();
-			if (selection != null && chosen.level.getEntity(id) instanceof ServerPlayer player && holdsTool(player)) {
-				Outline.draw(player, selection);
+			if (chosen.level.getEntity(id) instanceof ServerPlayer player && (holdsTool(player) || player.getOffhandItem().is(this.tool))) {
+				outlines.show(player, new Outlines.Box(Optional.ofNullable(chosen.first), Optional.ofNullable(chosen.second), true));
 			}
 		});
 	}

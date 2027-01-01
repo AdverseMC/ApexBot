@@ -15,6 +15,8 @@ final class Pearls {
 	private static final double PEARL_SPEED = 1.5;
 	/** A pearl thrown almost straight up is in the air for about 84 ticks. With drag, its sideways speed carries it 57 times as far as in the first. */
 	private static final double STEEP_RANGE = PEARL_SPEED * 57.0;
+	/** One that is older hangs somewhere, such as in a column of bubbles. Players keep them there on purpose. */
+	private static final int LONGEST_FLIGHT = 300;
 	private static final int OPEN_SKY = 16;
 	private static final int NO_CHASE_TICKS = 100;
 	private static final int CLEAR_FLIGHT = 12;
@@ -41,6 +43,11 @@ final class Pearls {
 		this.followed = null;
 	}
 
+	/** Whether one that this bot has thrown, in whatever way, will still take it somewhere. With a second one, it would be torn away from where the first has brought it. */
+	static boolean isAnyInTheAir(final ApexBot bot) {
+		return bot.player().getEnderPearls().stream().anyMatch(pearl -> !pearl.isRemoved() && pearl.tickCount < LONGEST_FLIGHT);
+	}
+
 	boolean hasPearl() {
 		return this.bot.has(Hotbar.PEARL, BotItems.PEARL);
 	}
@@ -49,6 +56,7 @@ final class Pearls {
 		return this.bot.rule(Gamerule.PEARLING)
 			&& this.thrownAt < 0L
 			&& this.hasPearl()
+			&& !isAnyInTheAir(this.bot)
 			&& !this.bot.player().getCooldowns().isOnCooldown(this.bot.item(Hotbar.PEARL));
 	}
 

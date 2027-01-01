@@ -38,6 +38,8 @@ final class BuildAim {
 	};
 
 	private final ServerPlayer player;
+	/** Look for a point that nobody stands in front of. */
+	private boolean pastOthers;
 
 	BuildAim(final ServerPlayer player) {
 		this.player = player;
@@ -65,7 +67,8 @@ final class BuildAim {
 			for (Direction side : Direction.values()) {
 				BlockPos block = step.onNeighbour() ? cell.pos().relative(side.getOpposite()) : cell.pos();
 				boolean opens = step.onNeighbour() && !sneaking && BlockWork.reactsToClick(this.level(), block);
-				Vec3 point = !opens && BlockWork.canClickOn(this.level(), block) ? this.findOn(eye, block, side, cell, step, item, anyWay) : null;
+				boolean isThere = step.kind() == Kind.DIG ? BlockWork.canBreak(this.level(), block) : BlockWork.canClickOn(this.level(), block);
+				Vec3 point = !opens && isThere ? this.findOn(eye, block, side, cell, step, item, anyWay) : null;
 				if (point != null) {
 					return point;
 				}
@@ -76,6 +79,20 @@ final class BuildAim {
 			this.player.setShiftKeyDown(sneaksNow);
 			this.player.setYRot(yaw);
 			this.player.setXRot(pitch);
+		}
+	}
+
+	/**
+	 * The same for a block that the bot is breaking, past whoever stands or walks in front of it. Aiming somewhere else on the same block does not undo what is done already.
+	 *
+	 * @return null if they hide all of it
+	 */
+	@Nullable Vec3 findPastOthers(final Vec3 eye, final Cell cell, final Step step) {
+		this.pastOthers = true;
+		try {
+			return this.find(eye, cell, step, ItemStack.EMPTY, false, true);
+		} finally {
+			this.pastOthers = false;
 		}
 	}
 
@@ -111,7 +128,14 @@ final class BuildAim {
 	private boolean isVisible(final Vec3 eye, final Vec3 point, final BlockPos block, final Direction side) {
 		Vec3 beyond = point.add(point.subtract(eye).normalize().scale(0.05));
 		BlockHitResult hit = this.level().clip(new ClipContext(eye, beyond, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, CollisionContext.empty()));
-		return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(block) && hit.getDirection() == side;
+		return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(block) && hit.getDirection() == side && !(this.pastOthers && this.isSomebodyBetween(eye, point));
+	}
+
+	private boolean isSomebodyBetween(final Vec3 eye, final Vec3 point) {
+		return !this.level().getEntities(this.player, new AABB(eye, point).inflate(1.0), other -> {
+			AABB body = other.getBoundingBox().inflate(other.getPickRadius());
+			return other.isPickable() && !other.isSpectator() && (body.contains(eye) || body.clip(eye, point).isPresent());
+		}).isEmpty();
 	}
 
 	/** Whether a click there would do what is wanted. */

@@ -11,10 +11,14 @@ import java.util.Map;
 import java.util.Optional;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import org.jspecify.annotations.Nullable;
 
 /** What the Apprentice is like, the opponent while the player records a move. Looks like the {@link GamerulesPage}. */
-final class ApprenticeScreen extends EditScreen {
+final class ApprenticePart extends SettingsPart {
+	/** A list leaves this free above its first row. */
+	private static final int LIST_PADDING = 4;
+
 	private final RuleEdits edits = new RuleEdits();
 	private final GameruleList list = new GameruleList(ApprenticeRule::byId, this::change);
 	/** Without a world, there is no server to ask, only the file. */
@@ -22,25 +26,22 @@ final class ApprenticeScreen extends EditScreen {
 	/** What the server says. */
 	private Rules known = new Rules(Optional.empty(), List.of());
 
-	ApprenticeScreen(final SettingsScreen lastScreen) {
-		super(lastScreen, "Apprentice config");
+	ApprenticePart(final SettingsScreen screen) {
+		super(screen, "Apprentice config");
 	}
 
 	@Override
-	void fill() {
-		this.addFrame();
-		this.layout.addToContents(this.list);
+	DrawnList list() {
+		return this.list;
 	}
 
 	@Override
-	protected void repositionElements() {
-		super.repositionElements();
-		this.list.place(this.width, this.layout.getContentHeight(), this.layout.getHeaderHeight());
+	void place(final ScreenRectangle area) {
+		this.list.place(new ScreenRectangle(area.left(), area.top() - LIST_PADDING, area.width(), area.height() + LIST_PADDING));
 	}
 
 	@Override
-	public void added() {
-		super.added();
+	void refresh() {
 		this.send(Map.of());
 	}
 
@@ -66,7 +67,7 @@ final class ApprenticeScreen extends EditScreen {
 
 	private void display() {
 		this.list.show(this.known.rules().stream().map(this.edits::edit).toList(), this.edits.values().keySet(), this.known.problem().map(SettingText::warning));
-		this.changed();
+		this.screen.changed();
 	}
 
 	private void change(final String id, final Optional<Boolean> value) {
@@ -84,7 +85,7 @@ final class ApprenticeScreen extends EditScreen {
 		Map<String, Boolean> changes = new HashMap<>();
 		this.edits.values().forEach((id, value) -> changes.put(id, value.orElse(false)));
 		this.edits.clear();
-		this.changed();
+		this.screen.changed();
 		this.send(changes);
 	}
 

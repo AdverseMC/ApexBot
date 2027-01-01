@@ -12,8 +12,8 @@ final class MembersScreen extends TickListScreen<Member> {
 
 	private final String team;
 
-	MembersScreen(final TeamScreen lastScreen, final String team) {
-		super(lastScreen, "Members of team " + team, TEXTS);
+	MembersScreen(final TeamsPage page, final String team) {
+		super(page, "Members of team " + team, TEXTS);
 		this.team = team;
 	}
 

@@ -54,7 +54,7 @@ public final class TeamRequests {
 					yield members(source, team);
 				}
 				// Says it in the chat by itself
-				case SPAWN -> new Answer(true, plain(MassSpawnCommand.spawn(source, count(ask.detail()), TeamActions.team(source, ask.team()))));
+				case SPAWN -> new Answer(true, plain(MassSpawnCommand.spawn(source, count(ask.detail()), source.getPosition(), TeamActions.team(source, ask.team()))));
 				default -> {
 					String done = carryOut(source, ask);
 					CommandText.reply(source, done);
@@ -82,6 +82,7 @@ public final class TeamRequests {
 			case DELETE -> TeamActions.delete(source, team).text();
 			case ATTACK -> TeamActions.start(source, team, ask.detail()).text();
 			case STOP -> TeamActions.stop(source, team).text();
+			case REMOVE_BOTS -> TeamActions.removeBots(source, team, count(ask.detail())).text();
 			case GIVE_KIT -> TeamActions.giveKit(source, team, ask.detail()).text();
 			default -> throw new IllegalArgumentException("Not something to carry out: " + ask.action());
 		};

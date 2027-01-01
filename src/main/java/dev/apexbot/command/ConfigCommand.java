@@ -37,14 +37,14 @@ public final class ConfigCommand {
 
 	static LiteralArgumentBuilder<CommandSourceStack> create() {
 		return Commands.literal("config")
-			.executes(ConfigCommand::openScreen)
+			.executes(CommandBlocks.once(ConfigCommand::openScreen))
 			.then(Commands.literal("reload").executes(ConfigCommand::reload))
 			.then(Commands.literal("show").then(word("setting", server -> Config.explanations().keySet()).executes(ConfigCommand::showSetting)));
 	}
 
 	private static int openScreen(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
 		// With /execute as, this can be somebody else than who typed it
-		ServerPlayer player = context.getSource().getPlayerOrException();
+		ServerPlayer player = CommandBlocks.person(context.getSource());
 		if (!ApexBotCommand.isAllowedTo(player)) {
 			throw error(NOT_ALLOWED);
 		} else if (!ServerPlayNetworking.canSend(player, ConfigPackets.Open.TYPE)) {

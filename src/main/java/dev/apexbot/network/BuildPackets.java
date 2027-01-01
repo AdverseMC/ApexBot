@@ -1,6 +1,7 @@
 package dev.apexbot.network;
 
 import dev.apexbot.build.Build;
+import dev.apexbot.build.Outlines;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
 import java.util.Optional;
@@ -51,7 +52,9 @@ public final class BuildPackets {
 		/** Every block of it. Answered with {@link Preview}. */
 		PREVIEW,
 		/** For its icon. Answered with {@link Small}, or with {@link BuildList} if that has changed. */
-		SMALL
+		SMALL,
+		/** The detail is the number of a site and how many bots leave, such as "3 20". Answered with {@link Sites}. New ones go to the end, so that older versions understand the others. */
+		FEWER
 	}
 
 	/** To the server. The build and the detail are empty where they mean nothing. */
@@ -245,6 +248,23 @@ public final class BuildPackets {
 		}
 	}
 
+	/** From the server: every box of blocks to draw in the world from now on. Empty if there is none any more. */
+	public record Boxes(List<Outlines.Box> boxes) implements CustomPacketPayload {
+		public static final Type<Boxes> TYPE = new Type<>(Identifier.fromNamespaceAndPath("apexbot", "boxes"));
+		private static final StreamCodec<ByteBuf, Outlines.Box> BOX = StreamCodec.composite(
+			ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Outlines.Box::first,
+			ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Outlines.Box::second,
+			ByteBufCodecs.BOOL, Outlines.Box::isSelection,
+			Outlines.Box::new
+		);
+		public static final StreamCodec<ByteBuf, Boxes> CODEC = StreamCodec.composite(BOX.apply(ByteBufCodecs.list()), Boxes::boxes, Boxes::new);
+
+		@Override
+		public Type<Boxes> type() {
+			return TYPE;
+		}
+	}
+
 	/** On both sides, before anyone connects. */
 	public static void register() {
 		PayloadTypeRegistry.serverboundPlay().register(Ask.TYPE, Ask.CODEC);
@@ -257,5 +277,6 @@ public final class BuildPackets {
 		PayloadTypeRegistry.clientboundPlay().register(Placing.TYPE, Placing.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Placed.TYPE, Placed.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Tool.TYPE, Tool.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Boxes.TYPE, Boxes.CODEC);
 	}
 }

@@ -19,7 +19,7 @@ abstract class DrawnButton extends AbstractButton {
 
 	/** The empty button. */
 	void drawBackground(final GuiGraphicsExtractor graphics) {
-		this.extractDefaultSprite(graphics);
+		Style.button(graphics, this.getX(), this.getY(), this.getWidth(), this.getHeight(), this.active, this.isLit(), false);
 	}
 
 	/** Called after the empty button is drawn. */

@@ -169,6 +169,10 @@ public final class Terrain implements JumpPlanner.Space {
 		return !this.state(Mth.floor(pos.x), Mth.floor(pos.y), Mth.floor(pos.z)).getFluidState().isEmpty();
 	}
 
+	public boolean isLava(final BlockPos pos) {
+		return this.state(pos.getX(), pos.getY(), pos.getZ()).is(Blocks.LAVA);
+	}
+
 	public boolean isWaterSource(final BlockPos pos) {
 		return this.state(pos.getX(), pos.getY(), pos.getZ()).is(Blocks.WATER) && this.state(pos.getX(), pos.getY(), pos.getZ()).getFluidState().isSource();
 	}

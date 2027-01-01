@@ -8,10 +8,12 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.apexbot.ApexBots;
 import dev.apexbot.ai.ApexBot;
 import dev.apexbot.api.BotBody;
+import dev.apexbot.spawn.MassSpawner;
 import dev.apexbot.team.BotTeams;
 import dev.apexbot.text.Paint;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -110,6 +112,33 @@ final class TeamActions {
 		List<ApexBot> bots = Difficulties.bots(mod(source), team);
 		String modes = bots.isEmpty() ? "" : ". Combat mode: " + bots.stream().map(ApexBot::modeLabel).distinct().sorted().map(Paint::value).collect(Collectors.joining(", "));
 		return new Done(given, "Gave kit " + name(kit) + " to team " + name(BotTeams.displayName(team)) + ", " + given + (given == 1 ? " player" : " players") + modes);
+	}
+
+	/**
+	 * Removes some bots from the game, those without settings of their own first, and of these the last ones. Those still on their way count too. Players stay.
+	 */
+	static Done removeBots(final CommandSourceStack source, final PlayerTeam team, final int count) throws CommandSyntaxException {
+		if (count < 1 || count > MassSpawner.MAX_COUNT) {
+			throw error("Choose from 1 to " + MassSpawner.MAX_COUNT + " bots");
+		}
+
+		ApexBots mod = mod(source);
+		int coming = mod.massSpawner().sendFewer(purpose -> purpose instanceof PlayerTeam meant && mod.teams().current(meant) == team, count);
+		List<ApexBot> bots = Difficulties.bots(mod, team);
+		List<ApexBot> leaving = bots.reversed().stream().sorted(Comparator.comparing(bot -> !mod.manager().isTemporary(bot.name()))).limit(count - coming).toList();
+		int removed = coming + leaving.size();
+		if (removed == 0) {
+			throw error("Team " + BotTeams.displayName(team) + " has no bots");
+		}
+
+		for (ApexBot bot : leaving) {
+			// Leaving ends the nickname, by which the team knows it
+			String member = bot.body().player().getScoreboardName();
+			ApexBotCommand.remove(mod, bot);
+			mod.teams().remove(team, member);
+		}
+
+		return new Done(removed, "Removed " + MassSpawnCommand.bots(removed) + " from team " + name(BotTeams.displayName(team)) + ", which has " + MassSpawnCommand.bots(bots.size() - leaving.size()) + " now");
 	}
 
 	// ---- Fighting ----

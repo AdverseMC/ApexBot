@@ -3,11 +3,12 @@ package dev.apexbot.ai;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import dev.apexbot.api.BotBody;
 import dev.apexbot.config.Gamerules;
 import dev.apexbot.config.Profiles;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
@@ -22,8 +23,8 @@ final class BotSettings {
 	/** Forgotten once the bot is gone. */
 	boolean temporary;
 	final Gamerules rules;
-	/** The names of the moves it was taught. */
-	final Set<String> moves = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+	/** The moves it was taught, and how often it uses each, see {@link TaughtMoves#frequency}. */
+	final Map<String, Integer> moves = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
 	/** Whoever has these settings, once it was in the world. */
 	@Nullable BotBody body;
@@ -59,8 +60,17 @@ final class BotSettings {
 
 		if (!this.moves.isEmpty()) {
 			JsonArray names = new JsonArray();
-			this.moves.forEach(names::add);
+			JsonObject frequencies = new JsonObject();
+			this.moves.forEach((name, seconds) -> {
+				names.add(name);
+				if (seconds != TaughtMoves.AUTOMATIC) {
+					frequencies.addProperty(name, seconds);
+				}
+			});
 			json.add("moves", names);
+			if (!frequencies.isEmpty()) {
+				json.add("move_frequencies", frequencies);
+			}
 		}
 
 		return json;
@@ -79,12 +89,18 @@ final class BotSettings {
 		this.brain = !"false".equals(text(json, "brain"));
 		this.temporary = "true".equals(text(json, "temporary"));
 		if (json.get("moves") instanceof JsonArray names) {
-			names.forEach(name -> this.moves.add(name.getAsString()));
+			JsonObject frequencies = json.get("move_frequencies") instanceof JsonObject known ? known : new JsonObject();
+			names.forEach(name -> this.moves.put(name.getAsString(), seconds(frequencies.get(name.getAsString()))));
 		}
 
 		if (json.get("gamerules") instanceof JsonObject rulesJson) {
 			this.rules.read(rulesJson);
 		}
+	}
+
+	private static int seconds(final @Nullable JsonElement saved) {
+		boolean isNumber = saved instanceof JsonPrimitive value && value.isNumber();
+		return isNumber ? Math.clamp(saved.getAsInt(), TaughtMoves.AUTOMATIC, TaughtMoves.MAX_SECONDS) : TaughtMoves.AUTOMATIC;
 	}
 
 	private static @Nullable String text(final JsonObject json, final String name) {

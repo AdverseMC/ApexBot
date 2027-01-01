@@ -1,39 +1,38 @@
 package dev.apexbot.gui;
 
-import java.util.List;
+import dev.apexbot.network.Answer;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 
-/** Things such as kits as boxes in rows and columns. Clicking one shows what can be done with it. Above them is a button to create another. */
+/** Things that are kept on the server, such as kits, what can be done with them, and a button to create another. */
 abstract class BoxesPage extends Page {
-	private static final int TOOLBAR_HEIGHT = 30;
-	private static final int BUTTON_WIDTH = 100;
-	private static final int NEWS_GAP = 8;
+	/** Of the line above the boxes. */
+	static final int TOP_HEIGHT = 22;
+	private static final int TEXT_TOP = 5;
 
 	final MainScreen screen;
-	private final Button createButton;
-	/** What was done last, next to the button. */
+	final MenuButton createButton;
+	/** What was done last, or how many there are. */
 	private final StringWidget news;
-	private final WidgetGrid grid;
+	private boolean hasNews;
 
-	BoxesPage(final MainScreen screen, final String title, final String createText, final String createTooltip, final int boxWidth, final int boxHeight, final int maxColumns) {
-		super(title);
+	BoxesPage(final MainScreen screen, final String title, final Item icon, final String createText, final String createTooltip, final int createWidth) {
+		super(title, icon);
 		this.screen = screen;
-		this.grid = new WidgetGrid(boxWidth, boxHeight, maxColumns);
-		this.createButton = this.layout.addChild(Button.builder(Component.literal(createText), button -> open(this.createScreen()))
-			.tooltip(Tooltip.create(Component.literal(createTooltip))).width(BUTTON_WIDTH).build());
+		this.createButton = this.layout.addChild(new MenuButton(createText, createWidth, () -> open(this.createScreen())).explain(createTooltip));
 		// Until the server says that they may
 		this.createButton.active = false;
 		this.news = this.layout.addChild(new StringWidget(CommonComponents.EMPTY, Minecraft.getInstance().font));
-		this.layout.addChild(this.grid);
 	}
+
+	/** Asks the server for everything on the page. */
+	abstract void refresh();
 
 	/** What the button opens. */
 	abstract Screen createScreen();
@@ -42,27 +41,44 @@ abstract class BoxesPage extends Page {
 		Minecraft.getInstance().gui.setScreen(screen);
 	}
 
-	/**
-	 * @param problem why there are none to show
-	 * @param textIfEmpty shown if there are none, but no problem either
-	 */
-	void showBoxes(final Optional<String> problem, final List<? extends Box> boxes, final String textIfEmpty) {
-		this.createButton.active = problem.isEmpty();
-		this.grid.show(boxes, problem.map(SettingText::warning).orElse(Component.literal(textIfEmpty)));
-	}
-
-	/** Shows what was done next to the button. */
+	/** Shows what was done. */
 	void tell(final String text) {
-		this.news.setMessage(Component.literal(text));
+		this.hasNews = true;
+		this.show(text, Style.PALE);
 	}
 
-	@Override
-	void doLayout(final ScreenRectangle area) {
-		this.grid.place(area.width(), area.height() - TOOLBAR_HEIGHT, area.top() + TOOLBAR_HEIGHT);
-		int y = area.top() + (TOOLBAR_HEIGHT - this.createButton.getHeight()) / 2;
-		this.createButton.setPosition(this.grid.left(), y);
-		int x = this.createButton.getRight() + NEWS_GAP;
-		this.news.setMaxWidth(area.width() - x - NEWS_GAP);
-		this.news.setPosition(x, y + 6);
+	/** Only says how many there are as long as there is nothing else to say. @param name of one of them */
+	final void count(final int number, final String name) {
+		if (!this.hasNews) {
+			this.show(number + " " + name + (number == 1 ? "" : "s"), Style.LILAC);
+		}
+	}
+
+	private void show(final String text, final int color) {
+		this.news.setMessage(Component.literal(text).withColor(color));
+		// There may be no room for all of it
+		this.news.setTooltip(this.hasNews ? Tooltip.create(Component.literal(text)) : null);
+	}
+
+	/** After a click on one of the buttons. */
+	final void answered(final Answer answer) {
+		if (answer.worked()) {
+			this.tell(answer.text());
+			this.refresh();
+		} else {
+			QuestionScreen.tell(this.screen, "That did not work", SettingText.warning(answer.text()));
+		}
+	}
+
+	/** Why there is nothing, or what to do if there is nothing yet. */
+	static Component emptyText(final Optional<String> problem, final String textIfEmpty) {
+		return problem.map(SettingText::warning).orElse(Component.literal(textIfEmpty));
+	}
+
+	/** Puts the news and the button to create another into the line above the boxes. */
+	final void placeTop(final int x, final int y, final int width) {
+		this.createButton.setPosition(x + width - this.createButton.getWidth(), y);
+		this.news.setMaxWidth(width - this.createButton.getWidth() - GAP);
+		this.news.setPosition(x, y + TEXT_TOP);
 	}
 }
