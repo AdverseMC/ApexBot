@@ -9,15 +9,17 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
+import org.jspecify.annotations.Nullable;
 
-/** Things that are kept on the server, such as kits, what can be done with them, and a button to create another. */
+/** Things that are kept on the server, such as kits, what can be done with them, and mostly a button to create another. */
 abstract class BoxesPage extends Page {
 	/** Of the line above the boxes. */
 	static final int TOP_HEIGHT = 22;
 	private static final int TEXT_TOP = 5;
 
 	final MainScreen screen;
-	final MenuButton createButton;
+	/** Null if nobody can create more of them. */
+	final @Nullable MenuButton createButton;
 	/** What was done last, or how many there are. */
 	private final StringWidget news;
 	private boolean hasNews;
@@ -31,11 +33,27 @@ abstract class BoxesPage extends Page {
 		this.news = this.layout.addChild(new StringWidget(CommonComponents.EMPTY, Minecraft.getInstance().font));
 	}
 
+	/** Without a button to create another. */
+	BoxesPage(final MainScreen screen, final String title, final Item icon) {
+		super(title, icon);
+		this.screen = screen;
+		this.createButton = null;
+		this.news = this.layout.addChild(new StringWidget(CommonComponents.EMPTY, Minecraft.getInstance().font));
+	}
+
+	final void setCanCreate(final boolean canCreate) {
+		if (this.createButton != null) {
+			this.createButton.active = canCreate;
+		}
+	}
+
 	/** Asks the server for everything on the page. */
 	abstract void refresh();
 
 	/** What the button opens. */
-	abstract Screen createScreen();
+	Screen createScreen() {
+		throw new UnsupportedOperationException("Nobody can create more of them");
+	}
 
 	static void open(final Screen screen) {
 		Minecraft.getInstance().gui.setScreen(screen);
@@ -77,8 +95,12 @@ abstract class BoxesPage extends Page {
 
 	/** Puts the news and the button to create another into the line above the boxes. */
 	final void placeTop(final int x, final int y, final int width) {
-		this.createButton.setPosition(x + width - this.createButton.getWidth(), y);
-		this.news.setMaxWidth(width - this.createButton.getWidth() - GAP);
+		int buttonWidth = this.createButton == null ? 0 : this.createButton.getWidth() + GAP;
+		if (this.createButton != null) {
+			this.createButton.setPosition(x + width - this.createButton.getWidth(), y);
+		}
+
+		this.news.setMaxWidth(width - buttonWidth);
 		this.news.setPosition(x, y + TEXT_TOP);
 	}
 }

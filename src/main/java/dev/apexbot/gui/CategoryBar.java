@@ -33,12 +33,13 @@ final class CategoryBar {
 	private final Glide lineWidth = new Glide();
 
 	/**
-	 * @param pages from left to right, with as many on the left of the middle as on the right
+	 * @param pages from left to right
+	 * @param middle the one in the middle, however many there are on each side
 	 * @param opening gets the page somebody wants to see. Has to call {@link #show} if they may
 	 */
-	CategoryBar(final List<Page> pages, final Consumer<Page> opening) {
+	CategoryBar(final List<Page> pages, final Page middle, final Consumer<Page> opening) {
 		this.categories = pages.stream().map(Category::new).toList();
-		this.middle = pages.size() / 2;
+		this.middle = pages.indexOf(middle);
 		this.opening = opening;
 		this.open = this.categories.get(this.middle);
 	}
@@ -63,13 +64,17 @@ final class CategoryBar {
 
 	/** Both sides are equally wide, so that the middle is in the middle. */
 	void arrange(final ScreenRectangle window) {
-		int needed = this.middle * MIN_PADDING + Math.max(textWidth(this.categories.subList(0, this.middle)), textWidth(this.categories.subList(this.middle + 1, this.categories.size())));
+		int needed = Math.max(neededWidth(this.categories.subList(0, this.middle)), neededWidth(this.categories.subList(this.middle + 1, this.categories.size())));
 		int side = Math.max((window.width() - MIDDLE_WIDTH) / 2, Math.min(needed, (window.width() - this.categories.get(this.middle).textWidth() - MIN_PADDING) / 2));
 		place(this.categories.subList(0, this.middle), window.left(), window.top(), side);
 		place(this.categories.subList(this.middle, this.middle + 1), window.left() + side, window.top(), window.width() - 2 * side);
 		place(this.categories.subList(this.middle + 1, this.categories.size()), window.right() - side, window.top(), side);
 		this.lineLeft.jump(this.open.getX());
 		this.lineWidth.jump(this.open.getWidth());
+	}
+
+	private static int neededWidth(final List<Category> some) {
+		return some.size() * MIN_PADDING + textWidth(some);
 	}
 
 	private static int textWidth(final List<Category> some) {

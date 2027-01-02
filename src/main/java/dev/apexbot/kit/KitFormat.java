@@ -18,15 +18,15 @@ import net.minecraft.world.item.ItemStack;
  * How kits are written to {@code kits.json}: a list with one entry per slot,
  * which is {@code []} if the slot is empty, or else {@code ["item", count, "all of its data" or null]}.
  */
-final class KitFormat {
+public final class KitFormat {
 	private final DynamicOps<Tag> ops;
 
-	KitFormat(final HolderLookup.Provider registries) {
+	public KitFormat(final HolderLookup.Provider registries) {
 		this.ops = registries.createSerializationContext(NbtOps.INSTANCE);
 	}
 
 	/** @throws IllegalArgumentException saying which slot is wrong, and why */
-	Kit read(final JsonElement json) {
+	public Kit read(final JsonElement json) {
 		if (!(json instanceof JsonArray slots)) {
 			throw new IllegalArgumentException("a kit must be a list of slots");
 		}
@@ -56,7 +56,7 @@ final class KitFormat {
 		return ItemStack.CODEC.parse(this.ops, item).getOrThrow(IllegalArgumentException::new);
 	}
 
-	JsonElement write(final Kit kit) {
+	public JsonElement write(final Kit kit) {
 		JsonArray slots = new JsonArray();
 		for (ItemStack item : kit.items()) {
 			JsonArray entry = new JsonArray();

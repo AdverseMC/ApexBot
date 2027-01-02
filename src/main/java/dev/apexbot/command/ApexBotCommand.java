@@ -113,6 +113,7 @@ public final class ApexBotCommand {
 				.then(KitCommand.giving("kit"))
 				.then(GameruleCommand.create())
 				.then(MoveCommand.create())
+				.then(PracticeCommand.create())
 				.then(HelpCommand.create("/apexbot", HelpCommand.APEXBOT))
 		);
 	}
@@ -153,7 +154,7 @@ public final class ApexBotCommand {
 	}
 
 	/** On the block the player is looking at, or a few steps in front of them if they look at nothing. */
-	private static Vec3 findSpot(final CommandSourceStack source) {
+	static Vec3 findSpot(final CommandSourceStack source) {
 		return source.getEntity() instanceof LivingEntity viewer ? findSpot(source.getLevel(), viewer) : CommandBlocks.place(source);
 	}
 

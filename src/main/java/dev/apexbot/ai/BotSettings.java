@@ -7,6 +7,7 @@ import com.google.gson.JsonPrimitive;
 import dev.apexbot.api.BotBody;
 import dev.apexbot.config.Gamerules;
 import dev.apexbot.config.Profiles;
+import dev.apexbot.practice.Practice;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -20,6 +21,8 @@ final class BotSettings {
 	@Nullable CombatMode mode;
 	/** False for bots from {@code /bot spawn}: they only do what they are told, and nothing else in here counts. */
 	boolean brain = true;
+	/** What somebody practises against this bot, until it is gone. Null for all others. */
+	@Nullable Practice practice;
 	/** Forgotten once the bot is gone. */
 	boolean temporary;
 	final Gamerules rules;
@@ -47,6 +50,10 @@ final class BotSettings {
 
 		if (!this.brain) {
 			json.addProperty("brain", false);
+		}
+
+		if (this.practice != null) {
+			json.addProperty("practice", this.practice.id());
 		}
 
 		if (this.temporary) {
@@ -87,6 +94,8 @@ final class BotSettings {
 		this.mode = savedMode == null ? null : CombatMode.byId(savedMode);
 
 		this.brain = !"false".equals(text(json, "brain"));
+		String savedPractice = text(json, "practice");
+		this.practice = savedPractice == null ? null : Practice.byId(savedPractice);
 		this.temporary = "true".equals(text(json, "temporary"));
 		if (json.get("moves") instanceof JsonArray names) {
 			JsonObject frequencies = json.get("move_frequencies") instanceof JsonObject known ? known : new JsonObject();

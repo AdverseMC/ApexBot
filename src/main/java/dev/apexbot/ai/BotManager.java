@@ -11,6 +11,7 @@ import dev.apexbot.config.Gamerules;
 import dev.apexbot.config.Profiles;
 import dev.apexbot.config.ServerSettings;
 import dev.apexbot.crowd.NearestPlayers;
+import dev.apexbot.practice.Practice;
 import dev.apexbot.team.BotTeams;
 import dev.apexbot.teach.Recordings;
 import java.util.ArrayList;
@@ -131,7 +132,19 @@ public final class BotManager {
 	public void left(final String name) {
 		if (this.settings.get(name) instanceof BotSettings known) {
 			known.brain = true;
+			known.practice = null;
 		}
+	}
+
+	/** Remembers what a bot is for. What it does then is its {@link Drill}. */
+	public void setPractice(final ApexBot bot, final Practice practice) {
+		this.settingsOf(bot.name()).practice = practice;
+		this.onChange.run();
+	}
+
+	/** Null if it is not for practising. */
+	public @Nullable Practice practiceOf(final ApexBot bot) {
+		return this.settingsOf(bot.name()).practice;
 	}
 
 	/** Null for real players and unknown names. */

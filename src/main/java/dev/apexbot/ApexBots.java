@@ -22,8 +22,10 @@ import dev.apexbot.kit.Kits;
 import dev.apexbot.network.BuildPackets;
 import dev.apexbot.network.SkinLookup;
 import dev.apexbot.nick.Nicknames;
+import dev.apexbot.practice.PracticeSetups;
 import dev.apexbot.spawn.KnownAccounts;
 import dev.apexbot.spawn.MassSpawner;
+import dev.apexbot.spawn.PracticeBots;
 import dev.apexbot.teach.Recorders;
 import dev.apexbot.teach.Recordings;
 import dev.apexbot.team.BotTeams;
@@ -64,6 +66,8 @@ public final class ApexBots {
 	private final Recorders recorders;
 	private final BotManager manager;
 	private final MassSpawner massSpawner;
+	private final PracticeSetups practices;
+	private final PracticeBots practiceBots;
 	private final KnownAccounts knownAccounts;
 	private final BotTeams teams;
 	private final Kits kits;
@@ -94,6 +98,8 @@ public final class ApexBots {
 			this.nicknames.setOwnSkin(bot.player(), skin);
 			this.markChanged();
 		});
+		this.practices = new PracticeSetups(configFolder.resolve("practice.json"), server.registryAccess());
+		this.practiceBots = new PracticeBots(this.bodies, this.manager, this.practices);
 		this.knownAccounts = new KnownAccounts(configFolder.resolve("known_accounts.json"));
 		this.kits = new Kits(configFolder.resolve("kits.json"), server.registryAccess());
 		this.teamFile = new TeamFile(this.teams, worldFolder.resolve("teams.json"), this.nicknames::realNames);
@@ -152,6 +158,7 @@ public final class ApexBots {
 		JumpTable.prepare();
 		this.teamFile.load();
 		this.botFile.load();
+		this.practiceBots.takeOver();
 		this.healthDisplay.start();
 		this.useFriendlyFireRule();
 		this.loaded = true;
@@ -175,6 +182,7 @@ public final class ApexBots {
 		this.manager.tick();
 		this.bodies.tick();
 		this.massSpawner.tick();
+		this.practiceBots.tick();
 		this.selections.tick(this.outlines);
 		this.placements.tick(this.server.getTickCount(), this.outlines);
 		this.outlines.tick(this.server.getTickCount(), this.server.getPlayerList());
@@ -220,6 +228,7 @@ public final class ApexBots {
 		this.bodies.onPlayerLeft(player);
 		// Not when the world closes: then they come back
 		if (this.loaded && player instanceof BotBody bot) {
+			this.practiceBots.onPlayerLeft(player);
 			this.manager.left(bot.name());
 			if (this.manager.isTemporary(bot.name())) {
 				bot.forgetWhenGone();
@@ -349,6 +358,15 @@ public final class ApexBots {
 
 	public MassSpawner massSpawner() {
 		return this.massSpawner;
+	}
+
+	/** How the bots for practising are set up. */
+	public PracticeSetups practices() {
+		return this.practices;
+	}
+
+	public PracticeBots practiceBots() {
+		return this.practiceBots;
 	}
 
 	public KnownAccounts knownAccounts() {

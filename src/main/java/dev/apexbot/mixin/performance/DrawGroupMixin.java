@@ -13,8 +13,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Only on clients. What looks alike should be drawn together, so vanilla searches a list for what an item belongs to, several times for each item. In 26.3 it never
- * finds anything, because ScissorState has no equals, and in 26.4 not what glints. So the list grows with every item: with 1000 armed bots in view, that is half of
+ * Only on clients. What looks alike should be drawn together, so vanilla searches a list for what an item belongs to, several times for each item. It never
+ * finds what glints. So the list grows with every item: with 1000 armed bots in view, that is half of
  * a frame. This remembers what each type belongs to while one group is put together. Only for speed, so it can be left out.
  */
 @Mixin(targets = "net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer$Group")

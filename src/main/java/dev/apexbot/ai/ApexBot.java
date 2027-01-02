@@ -7,6 +7,7 @@ import dev.apexbot.api.BotControls;
 import dev.apexbot.config.Gamerule;
 import dev.apexbot.config.Gamerules;
 import dev.apexbot.config.Tuning;
+import dev.apexbot.practice.PracticeSetup;
 import dev.apexbot.team.BotTeams;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -60,6 +61,7 @@ public final class ApexBot {
 	private long lookAroundAt;
 
 	private final Orders orders;
+	private @Nullable Drill drill;
 	private final TaughtMoves moves;
 	private final Navigator navigator;
 	private final Doors doors;
@@ -190,12 +192,27 @@ public final class ApexBot {
 
 	public BotState state() {
 		BotState state = this.brain.state();
-		return state == BotState.IDLE ? this.orders.state() : state;
+		BotState order = state == BotState.IDLE ? this.orders.state() : state;
+		return order == BotState.IDLE && this.drill != null ? BotState.PRACTISING : order;
 	}
 
 	/** What it does when it has nobody to fight. */
 	public Orders orders() {
 		return this.orders;
+	}
+
+	/** From now on, it is there to be practised against. Only for bots without a brain. */
+	public void startDrill(final PracticeSetup setup) {
+		this.drill = Drill.create(this, setup);
+	}
+
+	public void endDrill() {
+		this.drill = null;
+	}
+
+	/** Null for most bots. */
+	public @Nullable Drill drill() {
+		return this.drill;
 	}
 
 	/** What it was taught with {@code /apexbot move}. */
@@ -230,6 +247,10 @@ public final class ApexBot {
 		report.add(keys.isEmpty() ? "none" : String.join(" ", keys)).addIf(this.controls().busy(), "clicking").add("slot", this.controls().selectedSlot() + 1);
 		report.topic("Route").add(this.navigator.describe());
 		this.orders.describe(report);
+		if (this.drill != null) {
+			this.drill.describe(report);
+		}
+
 		if (this.hasBrain) {
 			this.director.describe(report);
 			this.moves.describe(report);
@@ -452,6 +473,9 @@ public final class ApexBot {
 		this.controls().setPushable(true);
 		if (!this.hasBrain || this.orders.comeFirst()) {
 			this.orders.tick();
+			if (this.drill != null) {
+				this.drill.tick();
+			}
 		} else if (!this.moves.tick() && !this.director.tick()) {
 			this.brain.tick();
 		}
@@ -573,6 +597,12 @@ public final class ApexBot {
 
 		int from = this.find(what);
 		return from >= 0 && this.controls().swapItems(from, slot);
+	}
+
+	/** Only while bots are being ticked. */
+	@Nullable ServerPlayer nearestPlayer(final double range, final Predicate<ServerPlayer> condition) {
+		Vec3 pos = this.position();
+		return this.manager.players(this.player().level()).find(pos.x, pos.y, pos.z, range, condition);
 	}
 
 	// ---- For brains: acting ----

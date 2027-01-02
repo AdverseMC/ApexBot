@@ -15,6 +15,7 @@ import dev.apexbot.command.KitRequests;
 import dev.apexbot.command.MirrorCheck;
 import dev.apexbot.command.MoveRequests;
 import dev.apexbot.command.NickCommand;
+import dev.apexbot.command.PracticeRequests;
 import dev.apexbot.command.ApexBotCommand;
 import dev.apexbot.command.SkinCommand;
 import dev.apexbot.command.TeamRequests;
@@ -30,6 +31,7 @@ import dev.apexbot.network.FoodPackets;
 import dev.apexbot.network.GamerulePackets;
 import dev.apexbot.network.KitPackets;
 import dev.apexbot.network.MovePackets;
+import dev.apexbot.network.PracticePackets;
 import dev.apexbot.network.TeamPackets;
 import dev.apexbot.teach.Recorder;
 import java.util.function.Consumer;
@@ -47,6 +49,7 @@ import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -73,7 +76,14 @@ public final class FakePlayersMod implements ModInitializer {
 		ServerPlayerEvents.JOIN.register(player -> ifRunning(ApexBots::markChanged));
 		ServerPlayerEvents.LEAVE.register(player -> ifRunning(mod -> mod.playerLeft(player)));
 		ServerPlayerEvents.LEAVE.register(FoodPackets::forget);
-		ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, dealt, taken, blocked) -> ifRunning(mod -> mod.manager().onDamage(entity, source)));
+		ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, dealt, taken, blocked) -> ifRunning(mod -> {
+			mod.manager().onDamage(entity, source);
+			mod.practiceBots().onDamage(entity, source, taken, blocked);
+		}));
+		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, damage) -> {
+			ApexBots mod = ApexBots.ifRunning();
+			return mod == null || mod.practiceBots().mayDie(entity, source, damage);
+		});
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> ifRunning(mod -> {
 			mod.teams().onDeath(entity, source);
 			mod.manager().onDeath(entity);
@@ -93,6 +103,13 @@ public final class FakePlayersMod implements ModInitializer {
 		GamerulePackets.register();
 		DifficultyPackets.register();
 		ApprenticePackets.register();
+		PracticePackets.register();
+		ServerPlayNetworking.registerGlobalReceiver(PracticePackets.Ask.TYPE, (ask, context) -> {
+			CustomPacketPayload answer = PracticeRequests.answer(context.player(), ask);
+			if (answer != null) {
+				context.responseSender().sendPacket(answer);
+			}
+		});
 		ServerPlayNetworking.registerGlobalReceiver(ApprenticePackets.Ask.TYPE, (ask, context) -> context.responseSender().sendPacket(ApprenticeRequests.answer(context.player(), ask)));
 		ServerPlayNetworking.registerGlobalReceiver(BuildPackets.Ask.TYPE, (ask, context) -> context.responseSender().sendPacket(BuildRequests.answer(context.player(), ask)));
 		ServerPlayNetworking.registerGlobalReceiver(BuildPackets.Start.TYPE, (start, context) -> context.responseSender().sendPacket(BuildRequests.answer(context.player(), start)));

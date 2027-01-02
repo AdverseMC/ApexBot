@@ -7,6 +7,8 @@ import static dev.apexbot.command.CommandText.error;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.apexbot.ApexBots;
+import dev.apexbot.practice.Practice;
 import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -48,6 +50,13 @@ public final class InvseeCommand {
 		String name = target.getGameProfile().name();
 		if (!target.isAlive()) {
 			throw error(name + " is dead");
+		}
+
+		Practice practice = ApexBots.of(context.getSource().getServer()).practiceBots().of(target);
+		if (practice != null) {
+			// Otherwise it would have its old items back right away
+			PracticeItemsMenu.open(viewer, practice);
+			return 1;
 		}
 
 		viewer.openMenu(new SimpleMenuProvider((id, inventory, player) -> new InvseeMenu(id, inventory, target), Component.literal(name + "'s inventory")));

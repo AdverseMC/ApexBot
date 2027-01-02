@@ -12,39 +12,31 @@ Most of the mod only uses ordinary public Minecraft classes, so most of a port i
    ```
    gradlew compileJava -Pminecraft_version=<version> -Pfabric_api_version=<version>
    ```
-   The version of Mod Menu is at the top of `build.gradle`. A new Loom may need a new Gradle (`gradle/wrapper/gradle-wrapper.properties`), and a new Minecraft may need a new Java (`build.gradle`, `compatibilityLevel` in both mixin files, `java` in `fabric.mod.json`).
+   The version of Mod Menu is in `gradle.properties`. A new Loom may need a new Gradle (`gradle/wrapper/gradle-wrapper.properties`), and a new Minecraft may need a new Java (`build.gradle`, `compatibilityLevel` in both mixin files, `java` in `fabric.mod.json`).
 4. **Look at Minecraft's source:** `gradlew genSources` with the same `-P` options, then open the `-sources.jar` it names. Minecraft 26 is not obfuscated, so there are no mappings to choose. If a class is gone, search for the old one's text in the new source.
 5. **Class tweaker errors** come first, because nothing compiles before they are gone. See the table below.
-6. **Compiler errors:** if old and new version can share the code, change it in `src/main`. If not, see "Code for one version".
+6. **Compiler errors:** most of them are in the classes of the section "What changes often".
 7. **Mixin errors** show up when the game starts, not when compiling. See the table below. Start with `gradlew runGameTest`.
 8. **Run the tests** in the order of the section "What to check".
-9. **Set the new default** in `gradle.properties`, and update the versions in `README.md`, `AGENTS.md` and the last line of `changelog.md`.
+9. **Set the new versions** in `gradle.properties`, and update them in `README.md`, `AGENTS.md` and the last line of `changelog.md`.
 
 If you are stuck on performance code, turn it off first and port everything else: see "Turning off the performance mixins".
 
-## Code for one version
+## What changes often
 
-`build.gradle` adds one of these folders to `src/main/java`:
+The mod is for one Minecraft version at a time. These small classes keep what Minecraft likes to change away from everything else, so look here first:
 
-| Folder | For |
+| Class | What it knows |
 | --- | --- |
-| `src/mc26.3/java` | 26.3 |
-| `src/mc26.4/java` | every other version, so also those after 26.4 |
-
-Both have the same classes with the same methods, and nothing but what differs:
-
-| Class | What differs |
-| --- | --- |
-| `command/Arguments` | Since 26.4, commands do not accept Brigadier's own argument types |
+| `command/Arguments` | The argument types and suggestions of commands |
 | `command/ChestSlot` | The constructor of `Slot` |
-| `gui/DrawnButton`, `DrawnList`, `DrawnScreen`, `DrawnWidget` | How widgets are drawn. Up to 26.3 the mouse position is a parameter |
+| `gui/DrawnButton`, `DrawnList`, `DrawnScreen`, `DrawnSlider`, `DrawnTextBox`, `DrawnWidget` | How widgets are drawn |
 | `gui/GuiParts` | Pictures, lines and boxes of the menus, and the overlay |
 | `gui/FluidFaces` | Faces of water and lava, for the preview of builds |
 | `teach/PacketFormat` | Which registries a packet knows, for sending a recorded move |
 | `network/ExplosionPush` | Which packet pushes a player in an explosion |
 
-For another breaking change, make a class with the same methods in both folders, or a third folder that `build.gradle` chooses. Do not use reflection or version checks while the game runs.
-
+Do not use reflection or version checks while the game runs.
 ## Mixins
 
 There are two files in `src/main/resources`. Every injection has to find its target, or the game stops with an error that names the method. That is on purpose: a mixin that silently does nothing would be harder to notice.
@@ -69,7 +61,7 @@ They are in the package `dev.apexbot.mixin.performance`. They change no result, 
 | `ServerLevelMixin` | Overrides `getEntityCollisions` and `getNearestPlayer` (3×), one injection in `sendParticles` | Skips entities that are not solid, and finds the nearest player by squares (`NearestPlayers`) | about a fifth, together with `PlayerListMixin` | No. The events that feed it are from Fabric already, see `Crowds` |
 | `ChunkMapMixin` | `ChunkMap.isChunkTracked`, `getPlayersCloseForSpawning` | Bots have no chunks. For the number of mobs, bots who stand together count once | about 13% | No |
 | `EnchantmentHelperMixin` | `EnchantmentHelper.tickEffects` | Bots remember which enchantments do something every tick (`TickingEnchantments`) | about 7% | No |
-| `DrawGroupMixin` (clients only) | `RenderTypeFeatureRenderer.Group.getOrAddDraw`, start and end | Remembers which solid things are drawn together, instead of searching a list for every held item. In 26.3 that search never finds anything, because `ScissorState` has no `equals`; in 26.4 not what glints | half of a frame with 1000 armed bots in view | No. It has no part in how Minecraft groups what it draws |
+| `DrawGroupMixin` (clients only) | `RenderTypeFeatureRenderer.Group.getOrAddDraw`, start and end | Remembers which solid things are drawn together, instead of searching a list for every held item. That search never finds what glints | half of a frame with 1000 armed bots in view | No. It has no part in how Minecraft groups what it draws |
 
 If `getOrAddDraw` is gone or no longer searches a list (`drawRenderTypes.indexOf`), delete `DrawGroupMixin`: Minecraft has solved it itself. It must leave out see-through things (`hasBlending`), or the order of overlapping name tags changes. Minecraft may draw everything else in a group in any order: its option `DEBUG_SHUFFLE_MODELS` even mixes it up.
 
@@ -112,10 +104,11 @@ Also check what is new in the game: another weapon, food or block may need an en
 
 ## What to check
 
-1. `gradlew assemble` for every supported version.
+1. `gradlew assemble`.
 2. Server tests, a group at a time (see `AGENTS.md`): `fake_player`, `build_game_test`, `combat`, `mass_spawn`, `saving_game`, then the rest.
 3. `gradlew physicsTest`, with nothing else running. It compares bots with a real client to a millionth of a block.
 4. `gradlew runClientGameTest` for the menus.
-5. By hand: `/apexbot mass_spawn` with two teams, `/bot build start` with creative and survival bots, `/nick`, `/invsee`, leaving and opening the world again with bots in it.
+5. **The jar itself, in a real game,** not started by Gradle. Spawn a bot, let it fight, build and take items from a shulker box, and open the menu. Loom's `ServerProductionRunTask` and `ClientProductionRunTask` can do it with the tests, if `fabric-gametest-api-v1` or `fabric-client-gametest-api-v1` is added to their mods.
+6. By hand: `/apexbot mass_spawn` with two teams, `/bot build start` with creative and survival bots, `/nick`, `/invsee`, leaving and opening the world again with bots in it.
 
-Without `src/gametest`, do step 5 thoroughly, and add: jumping over gaps, fighting in water, boats, elytra, spears, crystals and minecarts.
+Without `src/gametest`, do step 6 thoroughly, and add: jumping over gaps, fighting in water, boats, elytra, spears, crystals and minecarts.

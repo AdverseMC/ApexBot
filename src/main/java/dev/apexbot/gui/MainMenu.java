@@ -10,6 +10,7 @@ import dev.apexbot.network.GamerulePackets;
 import dev.apexbot.network.KitPackets;
 import dev.apexbot.network.KitPackets.Action;
 import dev.apexbot.network.MovePackets;
+import dev.apexbot.network.PracticePackets;
 import dev.apexbot.network.TeamPackets;
 import java.util.List;
 import java.util.function.Function;
@@ -172,6 +173,13 @@ public final class MainMenu implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(KitPackets.Contents.TYPE, (contents, context) -> {
 			if (context.client().gui.screen() instanceof MainScreen screen) {
 				screen.kits().show(contents);
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(PracticePackets.PracticeList.TYPE, (list, context) -> {
+			if (context.client().gui.screen() instanceof MainScreen screen) {
+				screen.practice().show(list);
+			} else if (context.client().gui.screen() instanceof EditPracticeScreen screen) {
+				screen.show(list);
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(Answer.TYPE, (answer, context) -> {

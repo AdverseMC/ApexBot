@@ -27,7 +27,8 @@ public final class MainScreen extends SlidingScreen {
 	private final TeamsPage teams = new TeamsPage(this);
 	private final MovesPage moves = new MovesPage(this);
 	private final BuildsPage builds = new BuildsPage(this);
-	/** From left to right. The one in the middle is bigger. */
+	private final PracticePage practice = new PracticePage(this);
+	/** From left to right. Home is in the middle, and bigger. */
 	private final List<Page> pages = List.of(
 		this.kits,
 		this.gamerules,
@@ -35,9 +36,10 @@ public final class MainScreen extends SlidingScreen {
 		this.home,
 		this.teams,
 		this.moves,
-		this.builds
+		this.builds,
+		this.practice
 	);
-	private final CategoryBar bar = new CategoryBar(this.pages, newPage -> Edits.leave(this, this.page, () -> this.open(newPage)));
+	private final CategoryBar bar = new CategoryBar(this.pages, this.home, newPage -> Edits.leave(this, this.page, () -> this.open(newPage)));
 	private final MenuButton doneButton = new MenuButton("Done", DONE_WIDTH, this::onClose).main(() -> this.page.edits().isEmpty());
 	private ScreenRectangle window = ScreenRectangle.empty();
 	private Page page = this.home;
@@ -79,6 +81,10 @@ public final class MainScreen extends SlidingScreen {
 
 	BuildsPage builds() {
 		return this.builds;
+	}
+
+	PracticePage practice() {
+		return this.practice;
 	}
 
 	/** To a question of one of the pages with boxes. */
@@ -137,6 +143,7 @@ public final class MainScreen extends SlidingScreen {
 		this.teams.refresh();
 		this.moves.refresh();
 		this.builds.refresh();
+		this.practice.refresh();
 	}
 
 	@Override

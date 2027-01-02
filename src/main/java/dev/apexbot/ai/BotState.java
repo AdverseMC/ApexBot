@@ -23,6 +23,8 @@ public enum BotState {
 	TRAVELLING,
 	/** Building something that was saved, as told with {@code /bot build}. */
 	BUILDING,
+	/** Waiting for somebody to practise against it. */
+	PRACTISING,
 	/** Holding keys or clicking, as told with {@code /bot}. */
 	ORDERED;
 

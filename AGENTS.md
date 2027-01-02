@@ -10,7 +10,7 @@ ApexBot adds PvP bots that are real server-side players with a player's physics.
 - **Never copy code from other mods**, whatever their license.
 - **Few mixins.** First look for a Fabric event, an override in `FakeServerPlayer`, or a line in the class tweaker. A new mixin needs a reason in its comment and a line in `UPDATE_GUIDE.md`. If it is only for speed, it belongs into `apexbot.performance.mixins.json`, needs a measured gain, and must not change results.
 - **No kits, recordings or builds in the mod.** Players make their own.
-- **No difference between Minecraft versions in `src/main`.** That belongs into `src/mc26.3` and `src/mc26.4`.
+- **Only for Minecraft 26.4.1.** No code, folders or checks for other versions.
 - **Files of older versions keep working:** config, kits, teams, bots, moves and builds.
 - Do not commit logs, recordings, worlds or tests. `src/gametest` stays out of Git.
 - Style: tabs, `final` parameters, `this.` for fields, short comments in plain words that say why.
@@ -20,19 +20,18 @@ ApexBot adds PvP bots that are real server-side players with a player's physics.
 Needs a JDK 25 or newer. Everything else is downloaded by Gradle.
 
 ```
-gradlew assemble                                                                               # for the version in gradle.properties
-gradlew assemble -Pminecraft_version=26.4.1 -Pfabric_api_version=0.170.0+26.4.1                 # for 26.4.1
+gradlew assemble
 ```
 
 The jars are in `build/libs/<version of the mod>`. The one without `-sources` is the mod. `gradlew build` also runs all server tests if `src/gametest` is there, which takes a quarter of an hour or more.
 
 | Dependency | Where its version is | For |
 | --- | --- | --- |
-| Minecraft 26.3 and 26.4.1 | `gradle.properties` | |
+| Minecraft 26.4.1 | `gradle.properties` | |
 | Fabric Loader, Loom | `gradle.properties` | |
 | Fabric API | `gradle.properties` | Events, commands, packets. The only thing players need |
 | MixinExtras | comes with Fabric Loader | `@ModifyExpressionValue`, `@WrapWithCondition` |
-| Mod Menu | top of `build.gradle` | Only to compile the button there. The mod runs without it |
+| Mod Menu | `gradle.properties` | Only to compile the button there. The mod runs without it |
 
 Minecraft 26 is not obfuscated, so the names in the code are Mojang's own, and there are no mappings to configure.
 
@@ -70,11 +69,10 @@ The table of all packages is in `README.md`, "How it is organised". How far each
 | Layer | Packages | Changes with Minecraft |
 | --- | --- | --- |
 | Plain Java | `config`, `update` (nearly) | Never |
-| Logic | `ai`, `build`, `team`, `kit`, `teach`, `spawn`, `text` | Only if public classes such as `BlockState` or `ItemStack` do. They use no packets, no client classes, no Fabric and no mixins. Keep it that way |
+| Logic | `ai`, `build`, `team`, `kit`, `practice`, `teach`, `spawn`, `text` | Only if public classes such as `BlockState` or `ItemStack` do. They use no packets, no client classes, no Fabric and no mixins. Keep it that way |
 | Seam | `api` | Hardly ever |
 | Minecraft-specific | `entity`, `crowd`, `mixin`, `network`, `nick`, `health` | Often |
 | Commands and menus | `command`, `gui` | Often, mostly drawing |
-| One version only | `src/mc*` | By design |
 
 ### One tick
 
@@ -108,11 +106,14 @@ gradlew runGameTest
 The name of a group is that of its class with underscores. `README.md`, "Tests", has the rest. Good to know:
 
 - A test that seems to hang usually has bots that cannot reach each other. Set a time limit and look into it.
-- These fail now and then without a mistake, because fights are random. Run them again: `takesTheShortcut`, `pearlsAfterATargetThatGotAway`, `shootsMinecartsWithTheCrossbow`, `minecartFightsEndWithAWinner`, `isNotInterruptedAtTheEdge`, `usesEverythingInOneFight`, `recoversRightAfterATotem`.
+- These fail now and then without a mistake, because fights are random. Run them again: `takesTheShortcut`, `pearlsAfterATargetThatGotAway`, `shootsMinecartsWithTheCrossbow`, `minecartFightsEndWithAWinner`, `isNotInterruptedAtTheEdge`, `usesEverythingInOneFight`, `recoversRightAfterATotem`, `getsOutOfOneCobwebAfterAnother` (if the mace bot hardly lands), `diamondSmpBotsFightWithAnyOptions` (only mixtures 5 and 9, which hardly attack).
 - `repairsBelowTheChosenDurability` always fails if all tests run at once, because others change the difficulty of every bot. Alone, it has to pass.
 - `divesOntoItsTarget` passes with the rest of `mace_game_test`, but fails when it runs alone, in 0.1.3 as well.
-- Client tests sometimes hang at the title screen, before a test begins. That is Fabric's test tool: stop the game and run it again.
+- Client tests sometimes hang at the title screen, before a test begins, or when a world is closed while its server is behind. That is Fabric's test tool: stop the game and run it again.
+- The game itself sometimes crashes in `shaderc.dll` while it starts, without ApexBot as well: `exit value -1073741819`, and no crash report. Seen with Java 25.0.5.1 on Windows. Run it again.
 - Tests share one world. Give a new one names and coordinates that no other test has.
+- Pictures of Fabric's test tool are drawn during a tick, so boxes in the world can be missing. `Shown.save` takes what the player really saw.
+- Do not let a client test resize its window: on 26.4.1, the game itself then loses the graphics device, even without a menu.
 - `PerfGameTest` only measures. `war` has two teams, `crew` builders. Environment variables: `APEXBOT_WAR` (bots per team), `APEXBOT_BUILDERS`, `APEXBOT_BUILD_MODE=survival`, `APEXBOT_MOST_TICKS`. To see where the time goes, add `-XX:StartFlightRecording` to `JAVA_TOOL_OPTIONS`.
 - The world of the tests is in `build/run/gameTest/world`. Delete it if results are strange.
 
@@ -142,7 +143,7 @@ The name of a group is that of its class with underscores. `README.md`, "Tests",
 
 ### Other mods
 
-- **Optimization mods work.** Tested on 2026-12-30, all at once: Sodium, Lithium, C2ME, FerriteCore, EntityCulling, ImmediatelyFast, ScalableLux, MoreCulling and Iris on 26.3 and 26.4.1, and Krypton on 26.3. The main server tests, the tests of the menus, overlays and preview, and `physicsTest` pass with them. 1000 against 1000 is about a tenth slower with all of them, and no single one is the cause.
+- **Optimization mods work.** Tested on 2026-12-30, all at once: Sodium, Lithium, C2ME, FerriteCore, EntityCulling, ImmediatelyFast, ScalableLux, MoreCulling and Iris. The main server tests, the tests of the menus, overlays and preview, and `physicsTest` pass with them. 1000 against 1000 is about a tenth slower with all of them, and no single one is the cause.
 - To test this again, add `-Dfabric.addMods=<folder with jars>` to `JAVA_TOOL_OPTIONS`.
 - With C2ME, chunks stay loaded for longer. The test of the build menu then fails with "saves what is not loaded", although the build is saved correctly.
 - **Lithium, C2ME and others** change places near those of `EntitySectionMixin`, `ServerLevelMixin` and `ChunkMapMixin`. If the game does not start with a new version of one, turn off `apexbot.performance.mixins.json` as described in `UPDATE_GUIDE.md`. Moonrise was not tested.

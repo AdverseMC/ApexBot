@@ -1123,7 +1123,7 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 		if (this.isSpawned()) {
 			// Same route as /kick, so every cleanup vanilla and other mods do for a leaving player happens here too
 			this.connection.disconnect(reason);
-			// Since 26.4 vanilla leaves this to the next tick, but callers expect the bot to be gone and its name free
+			// Vanilla leaves this to the next tick, but callers expect the bot to be gone and its name free
 			if (this.fakeConnection != null) {
 				this.fakeConnection.handleDisconnection();
 			}

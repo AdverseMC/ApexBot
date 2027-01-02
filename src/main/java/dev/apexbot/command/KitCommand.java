@@ -172,6 +172,7 @@ public final class KitCommand {
 		for (Entity entity : receivers) {
 			if (entity instanceof ServerPlayer player) {
 				kit.giveTo(player);
+				ApexBots.of(source.getServer()).practiceBots().onItemsGiven(player, kit);
 				given++;
 				if (entity instanceof BotBody body) {
 					ApexBots.of(source.getServer()).manager().of(body).onItemsChanged();

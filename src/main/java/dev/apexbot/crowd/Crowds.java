@@ -14,7 +14,7 @@ import net.minecraft.world.entity.Entity;
  * works.
  */
 public final class Crowds {
-	/** Whether entities of a class can stand in the way. By default they do not. */
+	/** By default they are not. */
 	private static final ClassValue<Boolean> CAN_BE_SOLID = new ClassValue<>() {
 		@Override
 		protected Boolean computeValue(final Class<?> type) {
@@ -29,17 +29,22 @@ public final class Crowds {
 	private Crowds() {
 	}
 
+	/** Whether players may be unable to walk through entities of a class. */
+	public static boolean canBeSolid(final Class<? extends Entity> type) {
+		return CAN_BE_SOLID.get(type);
+	}
+
 	/** Must happen before anything else that may spawn a bot when the server starts. */
 	public static void register() {
 		ServerLevelEvents.LOAD.register((server, level) -> level.players = new PlayersAndBots(level.players));
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> server.getPlayerList().players = new PlayersAndBots(server.getPlayerList().players));
 		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
-			if (level instanceof CrowdedLevel crowded && CAN_BE_SOLID.get(entity.getClass())) {
+			if (level instanceof CrowdedLevel crowded && canBeSolid(entity.getClass())) {
 				crowded.apexbot$addSolid(entity);
 			}
 		});
 		ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
-			if (level instanceof CrowdedLevel crowded && CAN_BE_SOLID.get(entity.getClass())) {
+			if (level instanceof CrowdedLevel crowded && canBeSolid(entity.getClass())) {
 				crowded.apexbot$removeSolid(entity);
 			}
 		});

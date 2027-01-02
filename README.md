@@ -2,7 +2,7 @@
 
 Made by AdverseMC.
 
-PvP bots with real player physics, tested on Minecraft 26.3 and 26.4.1. The mod runs on the server; players don't
+PvP bots with real player physics, for Minecraft 26.4.1. The mod runs on the server; players don't
 need it installed. The only dependency is Fabric API; with the mod in your own game too, there is a [menu](#the-menu), and with Mod Menu its [settings](#the-settings). It has few mixins: two that it needs, one for `/nametag`, and five that only make
 large crowds faster and can be turned off. [UPDATE_GUIDE.md](UPDATE_GUIDE.md) lists them all. If you work on the code, start with [AGENTS.md](AGENTS.md).
 
@@ -14,15 +14,13 @@ The original version, a script for Carpet Mod also made by AdverseMC, is in [car
 
 ## Try it
 
-Put the jar for your Minecraft version and Fabric API in `mods`. **Each Minecraft series needs its own jar**, because 26.4
-changed how commands are defined. All commands need operator permissions (level 2). To build the jars (Java 25):
+Put the jar and Fabric API in `mods`. All commands need operator permissions (level 2). To build the jar (Java 25):
 
 ```
 gradlew assemble
-gradlew assemble -Pminecraft_version=26.4.1 -Pfabric_api_version=0.170.0+26.4.1
 ```
 
-They end up in `build/libs/<mod version>` as `apexbot-<mod version>+mc<version>.jar`.
+It ends up in `build/libs/<mod version>` as `apexbot-<mod version>+mc26.4.1.jar`.
 
 The mod comes without kits. Put on what a bot should have, then:
 
@@ -60,6 +58,10 @@ The mod comes without kits. Put on what a bot should have, then:
 | `/apexbot team difficulty list [team]` | One difficulty per team; `mixed` if single bots were changed since |
 | `/kit create\|delete\|list\|give\|equip` | `create` copies what you carry. The [menu](#the-menu) can do the same |
 | `/apexbot kit <kit> <targets>` | The same as `/kit give` |
+| `/apexbot practice spawn\|remove <practice>` | A bot made for practicing something, such as `stun_slam`. It appears where you look, or at a position. The [menu](#the-menu) can do all of this too, and explains it |
+| `/apexbot practice set <practice> <setting> <value>`, `show`, `reset` | Changes its settings at once, shows them, or puts everything back as it was at first |
+| `/apexbot practice items <practice>`, `kit <practice> <kit>` | Opens what it carries, like `/invsee`, or gives it a kit. It keeps them, also when it is not there |
+| `/apexbot practice list` | What there is to practice |
 | `/apexbot gamerule [rule] [true\|false\|auto] [bot\|team]` | What bots may do. Without a bot or team: all. A bot's own value wins over that of its team, and that over the one for all. `auto` makes a team follow all bots again (`combo` really has an automatic). `all` as rule: every rule except `friendly_fire`, but `all auto` resets that too. If a bot and a team have the same name, the bot is meant. The [menu](#the-menu) can do the same |
 | `/apexbot gamerule friendly_fire <true\|false\|auto> [team]` | Whether teammates can hurt each other. Off by default. Without a team: all teams. A team's own setting wins; `auto` makes it follow all teams again |
 | `/heal [targets]` | Full health, food and saturation. Without targets: yourself. `/heal @a !Steve`: everyone but Steve |
@@ -263,7 +265,14 @@ Builds:
 - **In progress** at the left shows everything that is being built, with a bar for each place. You can send more bots there, remove some of them, or stop those that are building. Building it again in the same place carries on with what is missing.
 - **Edit...** chooses its icon or removes the chosen one, renames it, replaces it with what you have selected now, or deletes it.
 
-Except for Home, the menu does the same as `/kit`, `/apexbot gamerule`, `/apexbot difficulty`, `/apexbot team`, `/apexbot move` and `/bot build`, so only operators can use it, and everything it shows is kept on the server. On a server, both sides need the same version of the mod.
+Practice:
+
+- **A box for each thing to practice,** with a bot made for it. **Spawn** puts the bot where you look, **Remove** takes it away. There is one of each.
+- **Stun slam:** the Stunslammer holds up its shield all the time. Disable the shield with an axe, and hit with a mace right after. Above your hotbar, you read whether the shield was disabled, how much damage you did, and how many ticks after the axe the mace came.
+- **Edit...** has its settings. They count at once and for all worlds: how long the shield stays down, resistance to knockback and explosions, health, whether it keeps looking at you, walks from side to side, sneaks, walks back to its place, heals between your tries, survives every hit, comes back after it died, and keeps its items from wearing out. Point at one for an explanation.
+- **Inventory...** opens what it carries, like a chest. It has the changes once you close that. It uses any shield in its offhand or hotbar. **Use a kit...** replaces everything with a kit, and **Reset** brings back the first settings and items.
+
+Except for Home, the menu does the same as `/kit`, `/apexbot gamerule`, `/apexbot difficulty`, `/apexbot team`, `/apexbot move`, `/bot build` and `/apexbot practice`, so only operators can use it, and everything it shows is kept on the server. On a server, both sides need the same version of the mod.
 
 ### The settings
 
@@ -348,6 +357,7 @@ Without the mod in your game, edit the file on the server and run `/apexbot conf
 | `config/apexbot/move_icons.json`, `build_icons.json` | The icons chosen for moves and builds in the menu |
 | `config/apexbot/build_tool.json` | The item to select builds with, for all worlds |
 | `config/apexbot/apprentice.json` | What the Apprentice is like, for all worlds |
+| `config/apexbot/practice.json` | Settings and items of the bots for practicing, for all worlds. Appears with the first change |
 | `config/apexbot/menu.json` | The size of the menu, whether it is animated, and whether saturation, effect timers, zoom and name tags are on. Only on your own computer |
 | `config/apexbot/build_list.json` | Size, number of blocks and most common block of every build, so that the menu does not have to read them all. Can be deleted |
 | `<world>/apexbot/teams.json` | Members of each team, online or not, and its own `friendly_fire`, `difficulty`, `gamerules` and `color` |
@@ -369,21 +379,22 @@ A file that is damaged is copied to `<name>.broken-<time>` before anything repla
 | --- | --- | --- |
 | `api` | Interfaces: `BotBodies` (spawn, find, remove), `BotBody` (one bot), `BotControls` (keys and view direction), `BotBackend` (all of it, plus server events) | Minecraft types only |
 | `entity` | The fake player behind those interfaces | `api`, `network`, `team` |
-| `network` | The connection to nobody, looking up skins, `ConfigPackets`, what is sent for `/apexbot config`, and `KitPackets`, `GamerulePackets`, `DifficultyPackets`, `TeamPackets`, `MovePackets`, `BuildPackets` and `ApprenticePackets`, the same for the menu | Minecraft types, `config`, `teach` |
-| `ai` | `BotManager` runs all bots, `ApexBot` is what one bot knows, a `Brain` decides what it does | `api`, `team`, `config` |
+| `network` | The connection to nobody, looking up skins, `ConfigPackets`, what is sent for `/apexbot config`, and `KitPackets`, `GamerulePackets`, `DifficultyPackets`, `TeamPackets`, `MovePackets`, `BuildPackets`, `PracticePackets` and `ApprenticePackets`, the same for the menu | Minecraft types, `config`, `teach` |
+| `ai` | `BotManager` runs all bots, `ApexBot` is what one bot knows, a `Brain` decides what it does. Bots for practicing have a `Drill` instead, such as `Stunslammer` | `api`, `team`, `config` |
 | `ai.nav` | Finding a way, jumps over gaps included, and not walking off cliffs | Minecraft types only |
 | `team`, `kit`, `config` | Teams, kits, gamerules, their files, and all numbers of the AI | Minecraft types only |
+| `practice` | What can be practiced: each `Practice` has a box in the menu and a bot. `PracticeSetting` is what can be changed about them, `PracticeSetups` the file | `kit`, `config` |
 | `teach` | Recording a player: `Recorder` watches, a `Recording` is frames (where, which keys) and acts (clicks), `Recordings` are the files. `Recorders` has everyone who is recorded, and the recordings that wait for a decision in the menu | Minecraft types, `config` |
 | `build` | `Selections` is what players have selected, a `Build` is the saved blocks, `Builds` are the files, and `BuildList` is what the menu shows about them. `BuildLimits` says how big they can be, and warns about big ones. `BuildSite` is one order that several bots share: it divides the ground among them, and knows which block is next for whom. `BuildSites` has all of them. `Placements` is who is looking for a place in the world, and `Outlines` tells the game of each player which boxes to draw (`BoxesInWorld` in `gui` does that), or draws white `Dots` for those without the mod. `BlockWork` knows what to click to get a certain block. `Supplies` is what survival bots are given | Minecraft types, `config`, `api`, `text` |
 | `nick` | Nicknames: who really is who, and showing it to the clients | `api`, `network`, `health` |
 | `health` | The health below names, with vanilla's scoreboard | Minecraft types only |
-| `spawn` | Crowds: random names, places to stand, and spawning a few bots per tick | `ai`, `api`, `network` |
+| `spawn` | Crowds: random names, places to stand, and spawning a few bots per tick. `PracticeBots` spawns those for practicing, and brings them back | `ai`, `api`, `network` |
 | `crowd` | Makes large crowds cheap: who is real (`PlayersAndBots`), who is nearest (`NearestPlayers`), what is solid (`Crowds`) | `api` |
 | `mixin` | Leaves bots out of the player limit and of what is sent to everyone, and notices stabs with a spear for recordings. Those in `mixin.performance` are only for speed. All are in `UPDATE_GUIDE.md` | `api`, `crowd`, `entity` |
 | `gui` | The settings and the menu, with a look of their own: `Style` has its colors and draws its frames, buttons and toggles, and `DrawnButton`, `DrawnSlider`, `DrawnTextBox` and `DrawnList` are Minecraft's widgets with that look, for each Minecraft version. Items come from `MenuItems`, because before the first world Minecraft cannot make any. `SettingsScreen` has three `SettingsPart`s: `CustomizePart`, `ConfigPart`, for which `ConfigEditor` in `config` does the work, and `ApprenticePart`. Opened by the menu, by Mod Menu, or by `ServerConfig` when a server sends its settings. `MainMenu` has the key of the menu, `MainScreen` its categories (`CategoryBar`), each of which is a `Page`. Everything that moves is a `Glide`; screens are `SlidingScreen`s and lists `SmoothList`s. Where changes only count once they are applied, the page or part has `Edits`, which ask before they are lost; `RuleEdits` are those of rules. `RuleBox` is a rule with its toggle, `SideList` the list at the left of a page, and `ScrollWheel` is for choosing one of several values. A `BoxesPage` shows things that are kept on the server, an `IconsPage` with everything about the selected one at the right. Every window is a `LayoutScreen`, a `QuestionScreen` asks or tells something, and what the pages open are `MenuScreen`s, such as `AskScreen` for something to type, `ChooseWhoScreen` for players, `TickListScreen` for ticks that count at once, `TextScreen` for something to read (`TextList`, also used for the changelog, which `ChangelogText` turns into text) and `IconScreen` for icons. `RecordingScreen` is what the key opens while a move is recorded. `SuggestBox` is a box with suggestions as for commands, for any page, and `WhoseBar` is the one for all bots, a team or a single bot. The names, groups and explanations of the gamerules are in `Gamerule`, and those for the Apprentice in `ApprenticeRule`. `MenuSize` changes the scale while the menu is open. Each `Extra` is something in the game itself that can be turned off: `FoodOverlay` and `FoodTooltip` (a `Meal` is what a food does, `FoodPackets` in `network` is what the server tells), `EffectTimers` and `Zoom`. `Extras` connects them with the game. `NameTags` is `/nametag`. `PreviewScreen` shows a build in 3D: its `BuildView` handles the mouse, a `BuildModel` is every face that can be seen (`BlockFaces`, and `FluidFaces` for each Minecraft version), and `BuildRenderer` draws a `BuildPicture` of it, with a `BuildCompass` below. `BuildIcon` draws a small one the same way. `MovePreviewScreen` plays a recorded move: a `Replay` is everybody and everything at any moment of it, with `Actor`s, which are players that are in no world, on a `Stage` with the ground and the blocks. What is thrown is a `Flight`. `MoveView` handles the mouse (`ModelView` is what it has in common with `BuildView`), `MoveRenderer` draws a `MovePicture`, `Timeline` has the keys and clicks, and `ActText` says what happens. `FrequencyScreen` has a `FrequencyRow` for each bot. Never loaded on a server | `config`, `update`, `kit`, `team`, `teach`, `spawn`, `network`, `ApexBots` |
 | `update` | `Updates` looks for a newer version, on each `Site` that has the mod. The address of the mod on Modrinth belongs into `Site`; without it, only GitHub is asked. Only used by the menu | nothing else |
 | `text` | `Paint`: the colors of everything the mod says. Names, values and side notes are only marked in messages; which color that is, is decided here | nothing else |
-| `command` | `/apexbot`, with one class per group of subcommands, `/bot` (`BotCommand`, `OrderCommands`, `BuildCommand`), `/kit`, `/heal`, `/nick`, `/skin`, `/healthdisplay` and `/invsee`. `KitRequests`, `GameruleRequests`, `DifficultyRequests`, `TeamRequests`, `MoveRequests`, `BuildRequests` and `ApprenticeRequests` do for the menu what the commands do. What can be done with a team, a move or a build is in `TeamActions`, `MoveActions` and `BuildActions`, for both | everything above |
+| `command` | `/apexbot`, with one class per group of subcommands, `/bot` (`BotCommand`, `OrderCommands`, `BuildCommand`), `/kit`, `/heal`, `/nick`, `/skin`, `/healthdisplay` and `/invsee`. `KitRequests`, `GameruleRequests`, `DifficultyRequests`, `TeamRequests`, `MoveRequests`, `BuildRequests`, `PracticeRequests` and `ApprenticeRequests` do for the menu what the commands do. What can be done with a team, a move or a build is in `TeamActions`, `MoveActions` and `BuildActions`, for both | everything above |
 | `ApexBots`, `BotFile`, `FakePlayersMod` | Put the above together, save the bots, and connect it to Fabric's events | everything |
 
 The AI never moves a bot itself. It presses keys, clicks and turns the view through `api`, so clicks obey reach, cooldowns
@@ -392,6 +403,7 @@ and line of sight, and either side can be replaced without touching the other:
 - **Another physics backend:** implement `BotBackend`, and create it in the constructor of `ApexBots`.
 - **Another AI, or a new combat mode:** write a `Brain`, name it in `CombatMode`, add its numbers to
   `resources/apexbot/profiles.json`, `slowest` included, and what items it needs to `Arsenal`. `Director` then mixes it with the others.
+- **Something new to practice:** add an entry to `Practice`, its first items to `PracticeSetup`, and a `Drill` for what its bot does. Its box, edit screen and commands are then there.
 - **A new number for the AI:** add a field to `Tuning`, with other values for some difficulties in `profiles.json`. Players do not see it.
 - **A new setting:** add a field with `@Setting` to `Options` or `ServerSettings`. It is then in the config, the defaults file,
   the command and the settings screen. With `@Dial`, it goes from 0 to 100 and moves the fields of `Tuning` named there, along the difficulties in
@@ -543,9 +555,8 @@ Wind Burst. One piece with level 4 leaves 40%, two leave nothing. Netherite only
 ordinary knockback of a direct hit by somebody else's wind charge. A target that cannot be hurt, such as a player in creative mode,
 or one that blocks with a shield, gives no Wind Burst launch either.
 
-`src/mc26.3` and `src/mc26.4` each hold a few small classes with what differs between versions, among them `Arguments` for commands,
+What Minecraft changes often is kept in small classes, among them `Arguments` for commands,
 `ExplosionPush`, which reads from a packet how an explosion pushes a player, and `DrawnList`, how a list on a screen is drawn.
-Everything else is shared.
 
 The `entity` and `network` packages:
 
@@ -639,9 +650,9 @@ Reports are written to `build/run/physicsPart*/parity-report.txt`. It also runs
 closes and reopens a world with bots in it, uses `/nick` and `/skin` on bots and the player (needs internet), checks the health below names, what Tab offers, and clicks
 around in `/invsee`, and uses the settings screen with mouse and keyboard (`APEXBOT_ONLY=config-screen` for just that, `APEXBOT_ONLY=config-on-off` for only turning the mod off and on). These have an allowance:
 
-- *Another player walking into you* may differ by 0.2 blocks. A real client sees other players about 3 ticks in the past on
-  26.3 and 4 on 26.4, so it is pushed later. A bot sees them where they are. Measured: 0.04 blocks on 26.3, 0.19 on 26.4.1.
-- *Wind charge at your feet* may differ by 0.001 blocks and *mace with wind burst* by 0.002, because 26.4 rounds the push on its
+- *Another player walking into you* may differ by 0.2 blocks. A real client sees other players about 4 ticks in the past,
+  so it is pushed later. A bot sees them where they are. Measured: 0.19 blocks.
+- *Wind charge at your feet* may differ by 0.001 blocks and *mace with wind burst* by 0.002, because the game rounds the push on its
   way to the client.
 - *Thrown wind charge* may differ by 0.3 blocks. The game throws every wind charge slightly off its aim, at random.
 - *Walking into a low ceiling* and *own sprint-hit*: a real client's sprint state flickers for a tick or two, probably
@@ -662,7 +673,7 @@ See [UPDATE_GUIDE.md](UPDATE_GUIDE.md).
 ## Publishing a version
 
 1. Change `version` in `gradle.properties`, and write what is new into `src/main/resources/assets/apexbot/changelog.md`. Its first line is `# ApexBot <version>`. The menu shows headings, lists, bold text, code and simple tables. `MainMenuTest` compares how it begins, so change it there, too.
-2. Make a release on GitHub with the tag `v<version>`, the same text, and the jars. Their names have to stay as they are, because the end, such as `+mc26.3.jar`, tells the mod which Minecraft version they are for.
+2. Make a release on GitHub with the tag `v<version>`, the same text, and the jar. Its name has to stay as it is, because the end, `+mc26.4.1.jar`, tells the mod which Minecraft version it is for.
 3. Do not mark it as a pre-release, or players will not hear about it.
 
 ## Performance
@@ -689,7 +700,7 @@ What makes large numbers possible:
 - Nothing is sent to bots: no chunks, sounds, particles or messages. They track no entities and have no locator bar.
 - With more than 50 bots, their dots leave the locator bars of players (`LocatorDots`), because drawing them costs FPS. Real players keep theirs.
   `hide_crowds_on_locator_bar` turns this off. The dots come back at 40 bots, so that they do not flicker during a fight.
-- `/nametag off` saves drawing the names. With 100 bots in view, a client went from 387 to 501 FPS on 26.3, and from 500 to 698 on 26.4.1.
+- `/nametag off` saves drawing the names. With 100 bots in view, a client went from 500 to 698 FPS.
 - Clients that have the mod draw held items faster (`DrawGroupMixin`). Everything looks the same.
 - Bots don't work towards advancements, which are checked on every inventory change. Not preparing them either saves over a quarter of the time
   that spawning a bot takes.
@@ -700,7 +711,7 @@ What makes large numbers possible:
 - Builders look for the next block only near where they are, and find each other by place (`Nearby`).
 ## Other mods
 
-Tested together with Sodium, Lithium, C2ME, FerriteCore, EntityCulling, ImmediatelyFast, ScalableLux, MoreCulling and Iris on 26.3 and 26.4.1, and with Krypton on 26.3. All of them can be installed at the same time.
+Tested together with Sodium, Lithium, C2ME, FerriteCore, EntityCulling, ImmediatelyFast, ScalableLux, MoreCulling and Iris. All of them can be installed at the same time.
 
 ## Known limits
 

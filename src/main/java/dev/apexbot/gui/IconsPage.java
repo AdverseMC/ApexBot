@@ -39,6 +39,13 @@ abstract class IconsPage<T> extends BoxesPage {
 		this.layout.addChild(this.panel);
 	}
 
+	/** Without a button to create another. */
+	IconsPage(final MainScreen screen, final String title, final Item icon) {
+		super(screen, title, icon);
+		this.layout.addChild(this.grid);
+		this.layout.addChild(this.panel);
+	}
+
 	abstract String name(T entry);
 
 	abstract ItemStack icon(T entry);
@@ -53,6 +60,10 @@ abstract class IconsPage<T> extends BoxesPage {
 
 	/** Everything between the name and the buttons. @param bottom how far down there is room */
 	abstract void drawDetails(GuiGraphicsExtractor graphics, T entry, int x, int y, int bottom, int mouseX, int mouseY);
+
+	final int detailsWidth() {
+		return BUTTON_WIDTH;
+	}
 
 	/** Another one was selected, or the server has told about all of them again. */
 	void selectedAgain() {
@@ -104,7 +115,7 @@ abstract class IconsPage<T> extends BoxesPage {
 		boolean isOtherLayout = now.isEmpty() != this.entries.isEmpty();
 		this.isKnown = problem.isEmpty();
 		this.entries = now;
-		this.createButton.active = this.isKnown;
+		this.setCanCreate(this.isKnown);
 		if (this.selected() == null) {
 			this.selected = now.isEmpty() ? "" : this.name(now.getFirst());
 		}

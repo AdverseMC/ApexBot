@@ -3,6 +3,7 @@ package dev.apexbot.command;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
@@ -21,7 +22,7 @@ import net.minecraft.world.item.Items;
  * once, and nothing can be lost or doubled in between. That needs two different players: with the same inventory in
  * both halves, a stack could be merged with itself.
  */
-final class InvseeMenu extends AbstractContainerMenu {
+class InvseeMenu extends AbstractContainerMenu {
 	private static final int COLUMNS = 9;
 	/** The part that shift-clicking fills: main inventory and hotbar. */
 	private static final int CARRIED_SLOTS = Inventory.INVENTORY_SIZE;
@@ -32,13 +33,16 @@ final class InvseeMenu extends AbstractContainerMenu {
 	private final ServerPlayer target;
 
 	InvseeMenu(final int containerId, final Inventory viewer, final ServerPlayer target) {
-		super(MenuType.GENERIC_9x6, containerId);
+		this(containerId, viewer, target.getInventory(), target);
 		if (viewer.player == target) {
 			throw new IllegalArgumentException("Nobody can look at their own inventory with this");
 		}
+	}
 
+	/** @param inventory with as many slots as that of a player @param target decides which armor fits */
+	InvseeMenu(final int containerId, final Inventory viewer, final Container inventory, final ServerPlayer target) {
+		super(MenuType.GENERIC_9x6, containerId);
 		this.target = target;
-		Inventory inventory = target.getInventory();
 		// The client knows where the slots of a chest are, so positions do not matter
 		this.addStandardInventorySlots(inventory, 0, 0);
 		SimpleContainer filler = new SimpleContainer(1);
@@ -94,7 +98,7 @@ final class InvseeMenu extends AbstractContainerMenu {
 		private final ServerPlayer owner;
 		private final EquipmentSlot type;
 
-		WornSlot(final Inventory inventory, final ServerPlayer owner, final EquipmentSlot type, final int slot) {
+		WornSlot(final Container inventory, final ServerPlayer owner, final EquipmentSlot type, final int slot) {
 			super(inventory, slot);
 			this.owner = owner;
 			this.type = type;
