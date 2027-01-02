@@ -1,5 +1,6 @@
 package dev.apexbot.gui;
 
+import dev.apexbot.config.Shelves;
 import dev.apexbot.build.Build;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -14,7 +15,7 @@ final class PreviewScreen extends LayoutScreen {
 	private final LayerSlider slider;
 
 	PreviewScreen(final Screen lastScreen, final String name, final Build build) {
-		super(lastScreen, "Build " + name);
+		super(lastScreen, "Build " + Shelves.bare(name));
 		Minecraft minecraft = Minecraft.getInstance();
 		this.view = new BuildView(name, build, minecraft.level.getBiome(minecraft.player.blockPosition()).value());
 		this.slider = new LayerSlider(this.view, build.size().getY());

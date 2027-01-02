@@ -61,6 +61,11 @@ final class BotFile {
 		this.file = new JsonFile(path);
 	}
 
+	/** Call this when nothing is left to remember. The next save then makes no file, as in a new world. */
+	void startOver() {
+		this.worthSaving = false;
+	}
+
 	void save() {
 		Map<String, JsonObject> bots = this.manager.saveSettings();
 		for (BotBody body : this.bodies.all()) {

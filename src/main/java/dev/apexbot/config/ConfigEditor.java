@@ -1,5 +1,6 @@
 package dev.apexbot.config;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.nio.file.Path;
@@ -16,6 +17,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * Changes {@code config.json}, for the config screen. Nothing is written before {@link #save()}. As when it is edited by hand, only
  * what differs from the defaults ends up in the file, and comments and anything unknown in it stay.
+ *
+ * <p>If the world has bot settings of its own, these are in a second file, and everything else is still in the first.
  *
  * <p>For the file of a server somewhere else there is one of these on both sides: the server sends {@link #everythingSet()}, the
  * operator's game edits that, and sends back {@link #changes()} for the server to {@link #apply}.
@@ -37,6 +40,12 @@ public final class ConfigEditor {
 
 	/** Null if the file is on a server somewhere else. */
 	private final @Nullable JsonFile file;
+	/** Null if the world has no bot settings of its own. */
+	private final @Nullable JsonFile worldFile;
+	/** What the first file says about the bots, which has to stay as it is. Only if there is a second one. */
+	private JsonElement otherTuning = new JsonObject();
+	/** Everything in the second file. */
+	private JsonObject worldJson = new JsonObject();
 	private final Profiles defaults = new Profiles(new JsonObject(), new LinkedHashSet<>());
 	/** What is built in, by mode and difficulty, and for the server under {@link Place#EVERYWHERE}. */
 	private final Map<Place, JsonObject> builtIn = new HashMap<>();
@@ -46,7 +55,12 @@ public final class ConfigEditor {
 	private Map<Key, String> saved;
 
 	public ConfigEditor(final Path folder) {
-		this(new JsonFile(folder.resolve("config.json")));
+		this(folder, null);
+	}
+
+	/** @param worldFolder of a world with bot settings of its own. Null if it has none */
+	public ConfigEditor(final Path folder, final @Nullable Path worldFolder) {
+		this(new JsonFile(folder.resolve(Config.FILE)), worldFolder == null ? null : new JsonFile(worldFolder.resolve(Config.FILE)));
 		this.read();
 	}
 
@@ -55,19 +69,30 @@ public final class ConfigEditor {
 		this.problem = this.file.problem();
 		if (read != null) {
 			this.json = read;
+		}
+
+		if (this.worldFile != null) {
+			JsonObject ofWorld = this.worldFile.read();
+			this.problem = this.problem == null ? this.worldFile.problem() : this.problem;
+			this.worldJson = ofWorld == null ? new JsonObject() : ofWorld;
+			this.otherTuning = this.json.get(Config.TUNING) instanceof JsonElement tuning ? tuning : new JsonObject();
+			this.json.add(Config.TUNING, this.worldJson.get(Config.TUNING) instanceof JsonObject tuning ? tuning : new JsonObject());
+		}
+
+		if (read != null || this.worldFile != null) {
 			this.saved = this.everythingSet();
 		}
 	}
 
 	/** For a file that is somewhere else, with what is set in it, and why it could not be read, or null. */
 	public ConfigEditor(final Map<Key, String> values, final @Nullable String problem) {
-		this((JsonFile)null);
+		this((JsonFile)null, null);
 		this.problem = problem;
 		values.forEach((key, value) -> this.put(this.setting(key), key.place(), value));
 		this.saved = this.everythingSet();
 	}
 
-	private ConfigEditor(final @Nullable JsonFile file) {
+	private ConfigEditor(final @Nullable JsonFile file, final @Nullable JsonFile worldFile) {
 		this.builtIn.put(Place.EVERYWHERE, Settings.toJson(new ServerSettings()));
 		for (String mode : this.modes()) {
 			for (String level : this.difficulties()) {
@@ -76,6 +101,7 @@ public final class ConfigEditor {
 		}
 
 		this.file = file;
+		this.worldFile = worldFile;
 		this.json = Config.template(this.defaults);
 		this.saved = Map.of();
 	}
@@ -86,9 +112,14 @@ public final class ConfigEditor {
 			return new ConfigEditor(this.saved, this.problem);
 		}
 
-		ConfigEditor fresh = new ConfigEditor(this.file);
+		ConfigEditor fresh = new ConfigEditor(this.file, this.worldFile);
 		fresh.read();
 		return fresh;
+	}
+
+	/** Whether what is set about the bots only counts in one world. */
+	public boolean isOfWorld() {
+		return this.worldFile != null;
 	}
 
 	/** Why the file could not be read, or null. Saving then replaces it, but keeps a copy. */
@@ -245,12 +276,23 @@ public final class ConfigEditor {
 
 	/** @return false if it could not be saved. The reason is in the log. */
 	public boolean save() {
-		if (this.file == null || !this.file.write(this.json)) {
+		if (this.file == null || !this.write()) {
 			return false;
 		}
 
 		this.wasSaved(this.everythingSet());
 		return true;
+	}
+
+	private boolean write() {
+		if (this.worldFile == null) {
+			return this.file.write(this.json);
+		}
+
+		JsonObject own = this.json.deepCopy();
+		own.add(Config.TUNING, this.otherTuning);
+		this.worldJson.add(Config.TUNING, this.json.get(Config.TUNING) instanceof JsonObject tuning ? tuning : new JsonObject());
+		return this.worldFile.write(this.worldJson) && this.file.write(own);
 	}
 
 	/** Everything the file sets, apart from mistakes. */

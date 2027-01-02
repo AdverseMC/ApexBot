@@ -76,7 +76,7 @@ final class KitsPage extends IconsPage<Entry> {
 	private void give() {
 		String kit = this.selected().name();
 		open(new ChooseWhoScreen(
-			this, "Give kit " + kit + " to", "Give", "Replaces everything they have with this kit", () -> ChooseWhoScreen.players(player -> true), who -> MainMenu.ask(Action.GIVE, kit, who)
+			this, "Give kit " + this.selected().title() + " to", "Give", "Replaces everything they have with this kit", () -> ChooseWhoScreen.players(player -> true), who -> MainMenu.ask(Action.GIVE, kit, who)
 		));
 	}
 
@@ -101,8 +101,23 @@ final class KitsPage extends IconsPage<Entry> {
 	}
 
 	@Override
+	String title(final Entry kit) {
+		return kit.title();
+	}
+
+	@Override
+	String kind() {
+		return "kit";
+	}
+
+	@Override
 	ItemStack icon(final Entry kit) {
 		return KitBox.icon(kit);
+	}
+
+	@Override
+	boolean isOfWorld(final Entry kit) {
+		return kit.isOfWorld();
 	}
 
 	@Override

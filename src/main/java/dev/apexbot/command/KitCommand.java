@@ -17,6 +17,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.apexbot.ApexBots;
 import dev.apexbot.api.BotBody;
+import dev.apexbot.config.Shelves;
 import dev.apexbot.kit.Kit;
 import dev.apexbot.kit.Kits;
 import dev.apexbot.text.Paint;
@@ -83,7 +84,7 @@ public final class KitCommand {
 		boolean replaced = kits.contains(name);
 		ServerPlayer person = CommandBlocks.person(source);
 		boolean saved = kits.put(name, Kit.copyOf(person));
-		return (replaced ? "Replaced kit " : "Created kit ") + name(name) + " with what " + (person == source.getEntity() ? "you are" : name(person.getGameProfile().name()) + " is") + " carrying" + (saved ? "" : Paint.warning(NOT_SAVED));
+		return (replaced ? "Replaced " : "Created ") + which(kits.shelves(), "kit", name) + " with what " + (person == source.getEntity() ? "you are" : name(person.getGameProfile().name()) + " is") + " carrying" + (saved ? "" : Paint.warning(NOT_SAVED));
 	}
 
 	private static int deleteKit(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -94,28 +95,37 @@ public final class KitCommand {
 	static String delete(final CommandSourceStack source, final String name) throws CommandSyntaxException {
 		Kits kits = ApexBots.of(source.getServer()).kits();
 		checkExists(kits, name);
+		String which = which(kits.shelves(), "kit", name);
 		boolean saved = kits.remove(name);
-		return "Deleted kit " + name(name) + (saved ? "" : Paint.warning(NOT_SAVED));
+		return "Deleted " + which + (saved ? "" : Paint.warning(NOT_SAVED));
 	}
 
 	static String rename(final CommandSourceStack source, final String name, final String newName) throws CommandSyntaxException {
 		Kits kits = ApexBots.of(source.getServer()).kits();
 		checkExists(kits, name);
+		String after = kits.shelves().renamed(name, newName);
 		// Only other spaces or capital letters are fine
-		if (!Kits.isValidName(newName) || !Kits.isSameName(name, newName)) {
-			checkNewName(kits, newName);
+		if (!Kits.isValidName(Shelves.bare(newName)) || !Kits.isSameName(kits.shelves().listedName(name), after)) {
+			checkNewName(kits, after);
 		}
 
-		boolean saved = kits.rename(name, newName);
-		return "Renamed kit " + name(name) + " to " + name(newName) + (saved ? "" : Paint.warning(NOT_SAVED));
+		String which = which(kits.shelves(), "kit", name);
+		boolean saved = kits.rename(name, after);
+		return "Renamed " + which + " to " + name(kits.shelves().title(after)) + (saved ? "" : Paint.warning(NOT_SAVED));
 	}
 
 	static String duplicate(final CommandSourceStack source, final String name, final String newName) throws CommandSyntaxException {
 		Kits kits = ApexBots.of(source.getServer()).kits();
 		checkExists(kits, name);
-		checkNewName(kits, newName);
-		boolean saved = kits.duplicate(name, newName);
-		return "Duplicated kit " + name(name) + " as " + name(newName) + (saved ? "" : Paint.warning(NOT_SAVED));
+		String copy = kits.shelves().newName(newName);
+		checkNewName(kits, copy);
+		boolean saved = kits.duplicate(name, copy);
+		return "Duplicated " + which(kits.shelves(), "kit", name) + " as " + which(kits.shelves(), "kit", copy) + (saved ? "" : Paint.warning(NOT_SAVED));
+	}
+
+	/** See {@link Shelves#describe}. Call this before the name is gone. */
+	static String which(final Shelves<?> shelves, final String kind, final String name) {
+		return shelves.describe(kind, name, name(shelves.title(name)));
 	}
 
 	static void checkExists(final Kits kits, final String name) throws CommandSyntaxException {
@@ -125,10 +135,10 @@ public final class KitCommand {
 	}
 
 	static void checkNewName(final Kits kits, final String name) throws CommandSyntaxException {
-		if (!Kits.isValidName(name)) {
+		if (!Kits.isValidName(Shelves.bare(name))) {
 			throw error("A kit cannot have that name");
 		} else if (kits.contains(name)) {
-			throw error("There already is a kit named " + name);
+			throw error("There already is a kit named " + kits.shelves().title(name));
 		}
 	}
 
@@ -137,7 +147,7 @@ public final class KitCommand {
 		checkExists(kits, name);
 		checkItem(item);
 		boolean saved = kits.setIcon(name, item);
-		return "Changed the icon of kit " + name(name) + (saved ? "" : Paint.warning(NOT_SAVED));
+		return "Changed the icon of " + which(kits.shelves(), "kit", name) + (saved ? "" : Paint.warning(NOT_SAVED));
 	}
 
 	/** @param item an id */
@@ -157,12 +167,12 @@ public final class KitCommand {
 	private static int giveKit(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
 		String kit = text(context, "kit");
 		int given = give(context.getSource(), kit, someone(context, "who"));
-		reply(context.getSource(), gave(kit, given));
+		reply(context.getSource(), gave(context.getSource(), kit, given));
 		return given;
 	}
 
-	static String gave(final String kit, final int given) {
-		return "Gave kit " + name(kit) + " to " + given + (given == 1 ? " player" : " players");
+	static String gave(final CommandSourceStack source, final String kit, final int given) {
+		return "Gave " + which(ApexBots.of(source.getServer()).kits().shelves(), "kit", kit) + " to " + given + (given == 1 ? " player" : " players");
 	}
 
 	/** Bots in combat mode auto choose by the items how to fight. */
@@ -194,6 +204,6 @@ public final class KitCommand {
 
 	static String equip(final CommandSourceStack source, final String name) throws CommandSyntaxException {
 		kit(source, name).giveTo(CommandBlocks.person(source));
-		return "Equipped kit " + name(name);
+		return "Equipped " + which(ApexBots.of(source.getServer()).kits().shelves(), "kit", name);
 	}
 }

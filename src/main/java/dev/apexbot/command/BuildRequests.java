@@ -176,9 +176,10 @@ public final class BuildRequests {
 			Builds.Small small = icon == null ? mod.builds().small(name) : null;
 			int number = small == null || small.build() == null ? 0 : small.number();
 			Optional<Progress> progress = together(mod.buildSites(), mod.buildSites().of(name));
+			boolean isOfWorld = mod.builds().shelves().isInWorld(name);
 			return summary == null
-				? new Entry(name, icon == null ? "" : icon, icon != null, number, "", 0, progress, Optional.empty())
-				: new Entry(name, icon == null ? summary.icon() : icon, icon != null, number, summary.size(), summary.blocks(), progress, Optional.ofNullable(summary.problem()));
+				? new Entry(name, icon == null ? "" : icon, icon != null, number, "", 0, progress, isOfWorld, Optional.empty())
+				: new Entry(name, icon == null ? summary.icon() : icon, icon != null, number, summary.size(), summary.blocks(), progress, isOfWorld, Optional.ofNullable(summary.problem()));
 		}).toList();
 		Selection selection = mod.selections().of(player);
 		return new BuildList(Optional.empty(), builds, selection == null ? "" : Selections.describe(selection.size()), mod.selections().toolName());

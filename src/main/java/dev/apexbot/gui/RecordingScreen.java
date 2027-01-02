@@ -1,5 +1,6 @@
 package dev.apexbot.gui;
 
+import dev.apexbot.config.Shelves;
 import dev.apexbot.network.MovePackets.Action;
 import dev.apexbot.network.MovePackets.Ask;
 import dev.apexbot.network.MovePackets.Recorded;
@@ -20,7 +21,7 @@ final class RecordingScreen extends MenuScreen {
 	private boolean isDecided;
 
 	RecordingScreen(final MainScreen menu, final String move) {
-		super(menu.moves(), menu, "Recording of " + move);
+		super(menu.moves(), menu, "Recording of " + Shelves.bare(move));
 		this.move = move;
 		menu.startWith(menu.moves());
 	}

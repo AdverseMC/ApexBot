@@ -1,5 +1,6 @@
 package dev.apexbot.gui;
 
+import dev.apexbot.config.Shelves;
 import dev.apexbot.gui.FrequencyRow.Entry;
 import dev.apexbot.network.MovePackets.Action;
 import dev.apexbot.network.MovePackets.Ask;
@@ -28,7 +29,7 @@ final class FrequencyScreen extends MenuScreen {
 	private boolean isKnown;
 
 	FrequencyScreen(final MovesPage page, final String move) {
-		super(page, page.screen, "How often bots use " + move);
+		super(page, page.screen, "How often bots use " + Shelves.bare(move));
 		this.move = move;
 	}
 
@@ -105,7 +106,7 @@ final class FrequencyScreen extends MenuScreen {
 		this.rows = this.shown().stream()
 			.map(entry -> new FrequencyRow(this.move, entry, seconds -> MainMenu.askInParts(entry.bots(), lines -> new Ask(Action.FREQUENCY, this.move, seconds + "\n" + lines))))
 			.toList();
-		String nobody = !this.isKnown ? "" : this.entries.isEmpty() ? "No bot knows " + this.move + " yet. Teach it to some first, with the button Teach..." : "Nobody is called that";
+		String nobody = !this.isKnown ? "" : this.entries.isEmpty() ? "No bot knows " + Shelves.bare(this.move) + " yet. Teach it to some first, with the button Teach..." : "Nobody is called that";
 		this.list.show(this.rows, Component.literal(nobody));
 	}
 }

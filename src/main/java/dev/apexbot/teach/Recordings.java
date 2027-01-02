@@ -5,6 +5,7 @@ import dev.apexbot.config.IconFolder;
 import java.nio.file.Path;
 import java.util.Set;
 import net.minecraft.core.HolderLookup;
+import org.jspecify.annotations.Nullable;
 
 /** The moves people have recorded. */
 public final class Recordings extends IconFolder<Recording> {
@@ -14,7 +15,12 @@ public final class Recordings extends IconFolder<Recording> {
 	private final RecordingFormat format;
 
 	public Recordings(final Path folder, final HolderLookup.Provider registries) {
-		super(folder, "move_icons.json");
+		this(folder, null, registries);
+	}
+
+	/** @param worldFolder for those that come with the world. Null if there is none */
+	public Recordings(final Path folder, final @Nullable Path worldFolder, final HolderLookup.Provider registries) {
+		super(folder, worldFolder, "move_icons.json");
 		this.format = new RecordingFormat(registries);
 	}
 

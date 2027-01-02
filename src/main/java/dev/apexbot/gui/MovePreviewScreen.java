@@ -1,5 +1,6 @@
 package dev.apexbot.gui;
 
+import dev.apexbot.config.Shelves;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.apexbot.network.MovePackets.Action;
 import dev.apexbot.network.MovePackets.Ask;
@@ -49,7 +50,7 @@ final class MovePreviewScreen extends LayoutScreen {
 	private long lastFrame = Util.getMillis();
 
 	MovePreviewScreen(final Screen lastScreen, final String move, final Recording recording) {
-		super(lastScreen, "Move " + move);
+		super(lastScreen, "Move " + Shelves.bare(move));
 		Minecraft minecraft = Minecraft.getInstance();
 		this.move = move;
 		this.replay = new Replay(recording, minecraft.level, minecraft.player);

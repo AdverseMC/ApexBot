@@ -88,7 +88,7 @@ public final class ConfigCommand {
 
 		mod.reloadConfig();
 		int count = save.changes().size();
-		reply(player.createCommandSourceStack(), "Saved " + name("config.json") + " with " + count + (count == 1 ? " change" : " changes"));
+		reply(player.createCommandSourceStack(), "Saved " + name("config.json") + (mod.config().isOfWorld() ? " of this world" : "") + " with " + count + (count == 1 ? " change" : " changes"));
 		return Optional.empty();
 	}
 

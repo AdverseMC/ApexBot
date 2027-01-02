@@ -6,13 +6,18 @@ import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.Map;
 
-/** What was chosen about the Apprentice, for all worlds. */
+/** What was chosen about the Apprentice, for all worlds or for one. */
 public final class ApprenticeRules {
-	private final JsonFile file;
+	private JsonFile file;
 	private final Map<ApprenticeRule, Boolean> values = new EnumMap<>(ApprenticeRule.class);
 
 	/** @param path where it is remembered */
 	public ApprenticeRules(final Path path) {
+		this.open(path);
+	}
+
+	/** Goes on with another file, or reads the same one again. */
+	public void open(final Path path) {
 		this.file = new JsonFile(path);
 		JsonObject json = this.file.read();
 		for (ApprenticeRule rule : ApprenticeRule.values()) {

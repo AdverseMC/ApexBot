@@ -10,15 +10,19 @@ public enum PracticeSetting {
 	EXPLOSION_RESISTANCE("Explosion resistance", Unit.PERCENT, 0, 100, 5, 0, "minecraft:wind_charge", "", "How much less explosions push it, such as those of wind charges and Wind Burst. At 100%, they do not push it at all."),
 	KNOCKBACK_RESISTANCE("Knockback resistance", Unit.PERCENT, 0, 100, 5, 0, "minecraft:netherite_chestplate", "", "How much less hits push it, on top of what its armor does."),
 	HEALTH("Health", Unit.HEARTS, 1, 50, 1, 10, "minecraft:apple", "", "How many hearts it has. Players have 10."),
+	RUNS_AT_YOU("Runs at you", true, "minecraft:golden_boots", "Like a real opponent", "It sprints towards the closest player, also right after a hit. Otherwise it stays where it is, and only looks at you."),
+	FOLLOW_DISTANCE("Follows you up to", Unit.BLOCKS, 4, 32, 1, 16, "minecraft:lead", "", "If you are further away than this, it stops running at you, and waits where it is."),
+	COMBO_TIME("Combo ends after", Unit.SECONDS, 10, 40, 2, 20, "minecraft:clock", "", "The longest break between two of your hits. If you take longer, the combo is over, and your next hit is the first of a new one."),
 	LOOKS_AT_YOU("Looks at you", true, "minecraft:ender_eye", "Always turns to you", "It keeps turning to the closest player, so that its shield is always in your way. Otherwise it keeps looking where it does, and you can get behind the shield."),
-	MOVES("Moves", false, "minecraft:leather_boots", "From side to side", "It walks from side to side around its place, which makes it harder to hit."),
+	MOVES("Moves", false, "minecraft:leather_boots", "From side to side", "It walks from side to side, which makes it harder to hit."),
+	JUMPS("Jumps", false, "minecraft:rabbit_foot", "Now and then", "It jumps every now and then, so that you have to time your hits differently."),
 	SNEAKS("Sneaks", false, "minecraft:iron_boots", "Always", "It sneaks all the time."),
 	RETURNS("Returns", true, "minecraft:compass", "Walks back to its place", "If it was pushed away, it walks back to its place after two seconds."),
-	HEALS("Heals", true, "minecraft:golden_apple", "Between your tries", "It has all its health again once nobody has hit it for three seconds."),
-	CANNOT_DIE("Cannot die", false, "minecraft:totem_of_undying", "Survives every hit", "Half a heart is left, whatever hits it. Only the void and /kill still kill it."),
+	HEALS("Heals", true, "minecraft:golden_apple", "Between your tries", "It has all its health again once nobody has hit it for three seconds. Only matters if it can die."),
+	CANNOT_DIE("Cannot die", true, "minecraft:totem_of_undying", "Takes no damage", "It has endless Resistance 255 without particles, so hits only push it. Only the void and /kill still kill it."),
 	COMES_BACK("Comes back", true, "minecraft:respawn_anchor", "After it has died", "When it dies, a new one appears in the same place a second later."),
-	KEEPS_ITEMS("Keeps its items", true, "minecraft:chest", "Nothing wears out", "Its shield and armor do not wear out, and what it uses up is replaced at once, such as a totem."),
-	REPORTS_HITS("Hit report", true, "minecraft:spyglass", "Says what your hit did", "After each hit, you read above your hotbar whether the shield was disabled, how much damage you did, and how long after the axe the mace came.");
+	KEEPS_ITEMS("Keeps its items", true, "minecraft:chest", "Nothing wears out", "Its items do not wear out, and what it uses up is replaced at once, such as a totem."),
+	REPORTS_HITS("Hit report", true, "minecraft:spyglass", "Says what your hit did", "After each hit, you read above your hotbar what it did.");
 
 	/** How a value is shown. */
 	private enum Unit {
@@ -26,6 +30,7 @@ public enum PracticeSetting {
 		SECONDS,
 		PERCENT,
 		HEARTS,
+		BLOCKS,
 		SWITCH
 	}
 
@@ -115,6 +120,7 @@ public enum PracticeSetting {
 			case SECONDS -> String.format(Locale.ROOT, "%.2f s", (double)value / TICKS_PER_SECOND);
 			case PERCENT -> value + "%";
 			case HEARTS -> value + (value == 1 ? " heart" : " hearts");
+			case BLOCKS -> value + (value == 1 ? " block" : " blocks");
 			case SWITCH -> value == 0 ? "off" : "on";
 		};
 	}
@@ -122,11 +128,17 @@ public enum PracticeSetting {
 	/** What may be typed in a command, such as "0 to 10 seconds". */
 	public String range() {
 		return switch (this.unit) {
-			case SECONDS -> this.min / TICKS_PER_SECOND + " to " + this.max / TICKS_PER_SECOND + " seconds";
+			case SECONDS -> seconds(this.min) + " to " + seconds(this.max) + " seconds";
 			case PERCENT -> this.min + " to " + this.max + " percent";
 			case HEARTS -> this.min + " to " + this.max + " hearts";
+			case BLOCKS -> this.min + " to " + this.max + " blocks";
 			case SWITCH -> "true or false";
 		};
+	}
+
+	/** Without needless zeros, such as "0.5" or "10". */
+	private static String seconds(final int ticks) {
+		return ticks % TICKS_PER_SECOND == 0 ? String.valueOf(ticks / TICKS_PER_SECOND) : String.valueOf((double)ticks / TICKS_PER_SECOND);
 	}
 
 	/** Reads what somebody typed in a command. Null if it makes no sense or is not allowed. */

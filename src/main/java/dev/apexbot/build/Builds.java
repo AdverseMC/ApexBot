@@ -52,7 +52,12 @@ public final class Builds extends IconFolder<Build> {
 	}
 
 	public Builds(final Path folder, final HolderLookup.Provider registries) {
-		super(folder, "build_icons.json");
+		this(folder, null, registries);
+	}
+
+	/** @param worldFolder for those that come with the world. Null if there is none */
+	public Builds(final Path folder, final @Nullable Path worldFolder, final HolderLookup.Provider registries) {
+		super(folder, worldFolder, "build_icons.json");
 		this.format = new BuildFormat(registries);
 		this.list = new BuildList(folder.resolveSibling("build_list.json"));
 	}
@@ -127,7 +132,7 @@ public final class Builds extends IconFolder<Build> {
 	/** The file stays as it is, so it need not be read again. */
 	@Override
 	public boolean rename(final String name, final String newName) {
-		Summary summary = this.contains(name) ? this.list.get(name, this.stamp(this.realName(name))) : null;
+		Summary summary = this.contains(name) ? this.list.get(name, this.stamp(name)) : null;
 		Small icon = this.small.get(name);
 		boolean renamed = super.rename(name, newName);
 		if (renamed && icon != null) {
@@ -149,7 +154,7 @@ public final class Builds extends IconFolder<Build> {
 	public boolean put(final String name, final Build build) {
 		boolean saved = super.put(name, build);
 		if (saved) {
-			this.list(this.realName(name), Summary.of(build));
+			this.list(this.shelves().listedName(name), Summary.of(build));
 		}
 
 		return saved;

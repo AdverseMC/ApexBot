@@ -41,8 +41,13 @@ final class Footwork {
 
 	/** Adds strafing, and leaves out whatever is not safe. */
 	Step choose(final Navigator.Route route, final Vec3 towards, final int wantedForward, final boolean strafing) {
+		return this.keepSafe(route, towards, wantedForward, route == Navigator.Route.DIRECT && strafing ? this.strafe(towards) : 0);
+	}
+
+	/** The same step, or as much of it as is safe. Strafes the other way if only that is. */
+	Step keepSafe(final Navigator.Route route, final Vec3 towards, final int wantedForward, final int wantedLeft) {
 		int forward = wantedForward;
-		int left = route == Navigator.Route.DIRECT && strafing ? this.strafe(towards) : 0;
+		int left = wantedLeft;
 		if (route == Navigator.Route.DIRECT && this.bot.rule(Gamerule.PATHFINDING)) {
 			if (forward != 0 && !this.isSafe(towards.scale(forward))) {
 				forward = 0;

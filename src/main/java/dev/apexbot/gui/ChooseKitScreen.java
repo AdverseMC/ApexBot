@@ -23,9 +23,10 @@ final class ChooseKitScreen extends MenuScreen {
 		this.contents.addChild(this.grid);
 		this.footer.addChild(this.backButton("Back"));
 		this.fillWith(this.grid::place);
-		this.grid.show(
-			this.kits.stream().map(kit -> new KitBox(kit, () -> false, () -> MainMenu.ask(new Ask(Action.GIVE_KIT, this.team, kit.name())))).toList(),
-			Component.literal("There are no kits yet. Create one on the Kits page.")
-		);
+		this.grid.show("kit", this.boxes(true), this.boxes(false), Component.literal("There are no kits yet. Create one on the Kits page."));
+	}
+
+	private List<KitBox> boxes(final boolean isOfWorld) {
+		return this.kits.stream().filter(kit -> kit.isOfWorld() == isOfWorld).map(kit -> new KitBox(kit, () -> false, () -> MainMenu.ask(new Ask(Action.GIVE_KIT, this.team, kit.name())))).toList();
 	}
 }

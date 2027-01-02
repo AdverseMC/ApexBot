@@ -111,7 +111,7 @@ final class TeamActions {
 		int given = KitCommand.give(source, kit, members);
 		List<ApexBot> bots = Difficulties.bots(mod(source), team);
 		String modes = bots.isEmpty() ? "" : ". Combat mode: " + bots.stream().map(ApexBot::modeLabel).distinct().sorted().map(Paint::value).collect(Collectors.joining(", "));
-		return new Done(given, "Gave kit " + name(kit) + " to team " + name(BotTeams.displayName(team)) + ", " + given + (given == 1 ? " player" : " players") + modes);
+		return new Done(given, "Gave " + KitCommand.which(mod(source).kits().shelves(), "kit", kit) + " to team " + name(BotTeams.displayName(team)) + ", " + given + (given == 1 ? " player" : " players") + modes);
 	}
 
 	/**

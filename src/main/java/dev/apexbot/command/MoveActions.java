@@ -9,6 +9,7 @@ import dev.apexbot.ApexBots;
 import dev.apexbot.ai.ApexBot;
 import dev.apexbot.ai.BotManager;
 import dev.apexbot.ai.TaughtMoves;
+import dev.apexbot.config.Shelves;
 import dev.apexbot.teach.Recordings;
 import dev.apexbot.text.Paint;
 import java.util.ArrayList;
@@ -56,8 +57,18 @@ final class MoveActions {
 		}
 	}
 
+	/** Such as "flick of this world". */
+	static String nameOf(final CommandSourceStack source, final String move) {
+		return KitCommand.which(moves(source).shelves(), "", move);
+	}
+
+	/** Such as "move flick of this world". */
+	static String which(final CommandSourceStack source, final String move) {
+		return KitCommand.which(moves(source).shelves(), "move", move);
+	}
+
 	static void checkValidName(final String move) throws CommandSyntaxException {
-		if (!Recordings.isValidName(move)) {
+		if (!Recordings.isValidName(Shelves.bare(move))) {
 			throw error("A move cannot be called that. Use up to " + Recordings.MAX_NAME_LENGTH + " letters, digits, _, -, . and +, but not stop or cancel");
 		}
 	}
@@ -86,38 +97,43 @@ final class MoveActions {
 
 	static Done delete(final CommandSourceStack source, final String move) throws CommandSyntaxException {
 		checkExists(source, move);
+		String which = which(source, move);
 		if (!moves(source).remove(move)) {
 			throw error("Move " + move + " could not be deleted. The server log says why");
 		}
 
 		// So that bots no longer find it
 		manager(source).moveBook().problem(move);
-		return new Done(1, "Deleted move " + name(move));
+		return new Done(1, "Deleted " + which);
 	}
 
 	static Done rename(final CommandSourceStack source, final String move, final String newName) throws CommandSyntaxException {
 		checkExists(source, move);
+		Shelves<?> shelves = moves(source).shelves();
+		String before = shelves.listedName(move);
+		String after = shelves.renamed(move, newName);
 		// Only other capital letters are fine
-		if (move.equalsIgnoreCase(newName)) {
-			checkValidName(newName);
+		if (before.equalsIgnoreCase(after)) {
+			checkValidName(after);
 		} else {
-			checkNewName(source, newName);
+			checkNewName(source, after);
 		}
 
-		if (!moves(source).rename(move, newName)) {
+		String which = which(source, move);
+		if (!moves(source).rename(move, after)) {
 			throw error("Move " + move + " could not be renamed. The server log says why");
 		}
 
-		manager(source).moveBook().problem(move);
-		manager(source).moveBook().problem(newName);
-		manager(source).renameMove(move, newName);
-		return new Done(1, "Renamed move " + name(move) + " to " + name(newName));
+		manager(source).moveBook().problem(before);
+		manager(source).moveBook().problem(after);
+		manager(source).renameMove(before, after);
+		return new Done(1, "Renamed " + which + " to " + name(shelves.title(after)));
 	}
 
 	static Done setIcon(final CommandSourceStack source, final String move, final String item) throws CommandSyntaxException {
 		checkExists(source, move);
 		KitCommand.checkItem(item);
-		return new Done(1, "Changed the icon of move " + name(move) + (moves(source).setIcon(move, item) ? "" : Paint.warning(KitCommand.NOT_SAVED)));
+		return new Done(1, "Changed the icon of " + which(source, move) + (moves(source).setIcon(move, item) ? "" : Paint.warning(KitCommand.NOT_SAVED)));
 	}
 
 	// ---- Bots ----
@@ -136,30 +152,35 @@ final class MoveActions {
 
 	static Done teach(final CommandSourceStack source, final String move, final List<ApexBot> bots) throws CommandSyntaxException {
 		checkUsable(source, move);
-		bots.forEach(bot -> manager(source).teach(bot, move));
-		return new Done(bots.size(), "Taught " + name(move) + " to " + names(bots) + ". For it, they need: " + items(source, move));
+		// One name for each, whichever way it was typed
+		String known = moves(source).shelves().listedName(move);
+		bots.forEach(bot -> manager(source).teach(bot, known));
+		return new Done(bots.size(), "Taught " + nameOf(source, move) + " to " + names(bots) + ". For it, they need: " + items(source, move));
 	}
 
 	static Done forget(final CommandSourceStack source, final String move, final List<ApexBot> bots) throws CommandSyntaxException {
-		List<ApexBot> pupils = bots.stream().filter(bot -> manager(source).unteach(bot, move)).toList();
+		// Or it may be deleted, and then only known by what was typed
+		String known = moves(source).shelves().listedName(move);
+		List<ApexBot> pupils = bots.stream().filter(bot -> manager(source).unteach(bot, move) | manager(source).unteach(bot, known)).toList();
 		if (pupils.isEmpty()) {
 			throw error("None of those knows " + move);
 		}
 
-		return new Done(pupils.size(), "Forgot " + name(move) + ": " + names(pupils));
+		return new Done(pupils.size(), "Forgot " + nameOf(source, move) + ": " + names(pupils));
 	}
 
 	/** @param howOften seconds from one time to the next, or "auto" */
 	static Done setFrequency(final CommandSourceStack source, final String move, final String howOften, final List<ApexBot> bots) throws CommandSyntaxException {
 		checkExists(source, move);
 		int seconds = seconds(howOften);
-		List<ApexBot> pupils = bots.stream().filter(bot -> manager(source).setFrequency(bot, move, seconds)).toList();
+		String known = moves(source).shelves().listedName(move);
+		List<ApexBot> pupils = bots.stream().filter(bot -> manager(source).setFrequency(bot, known, seconds)).toList();
 		if (pupils.isEmpty()) {
 			throw error("None of those knows " + move + ". Teach it first, with /apexbot move teach " + move + " <bots>");
 		}
 
 		String text = seconds == TaughtMoves.AUTOMATIC ? " as often as their difficulty says: " : " about every " + Paint.value(seconds + (seconds == 1 ? " second" : " seconds")) + " in a fight: ";
-		return new Done(pupils.size(), "Using " + name(move) + text + names(pupils));
+		return new Done(pupils.size(), "Using " + nameOf(source, move) + text + names(pupils));
 	}
 
 	private static int seconds(final String text) throws CommandSyntaxException {
@@ -194,7 +215,7 @@ final class MoveActions {
 		}
 
 		fighters.forEach(bot -> bot.moves().request(move));
-		return new Done(fighters.size(), "Using " + name(move) + " as soon as it fits, within 20 seconds: " + names(fighters));
+		return new Done(fighters.size(), "Using " + nameOf(source, move) + " as soon as it fits, within 20 seconds: " + names(fighters));
 	}
 
 	/** Only what they do not have, and only as far as there is room for it. */
@@ -221,6 +242,6 @@ final class MoveActions {
 			throw error(full.isEmpty() ? "They have everything they need for " + move + " already" : Paint.text(noRoom, Paint.PLAIN).getString());
 		}
 
-		return new Done(receivers.size(), "Gave the items for " + name(move) + " to " + names(receivers) + (full.isEmpty() ? "" : ". " + Paint.warning(noRoom)));
+		return new Done(receivers.size(), "Gave the items for " + nameOf(source, move) + " to " + names(receivers) + (full.isEmpty() ? "" : ". " + Paint.warning(noRoom)));
 	}
 }

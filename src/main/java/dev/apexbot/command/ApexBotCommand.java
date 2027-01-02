@@ -114,6 +114,7 @@ public final class ApexBotCommand {
 				.then(GameruleCommand.create())
 				.then(MoveCommand.create())
 				.then(PracticeCommand.create())
+				.then(WorldCommand.create())
 				.then(HelpCommand.create("/apexbot", HelpCommand.APEXBOT))
 		);
 	}

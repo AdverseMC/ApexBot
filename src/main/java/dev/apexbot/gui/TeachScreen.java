@@ -1,5 +1,6 @@
 package dev.apexbot.gui;
 
+import dev.apexbot.config.Shelves;
 import dev.apexbot.network.MovePackets;
 import dev.apexbot.network.MovePackets.Action;
 import dev.apexbot.network.MovePackets.Ask;
@@ -31,7 +32,7 @@ final class TeachScreen extends TickListScreen<TeachScreen.Pupil> {
 	}
 
 	TeachScreen(final MovesPage page, final String move) {
-		super(page, "Who knows " + move, TEXTS);
+		super(page, "Who knows " + Shelves.bare(move), TEXTS);
 		this.move = move;
 	}
 

@@ -8,7 +8,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.apexbot.ApexBots;
-import dev.apexbot.practice.Practice;
+import dev.apexbot.spawn.PracticeBots.Target;
 import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -52,10 +52,10 @@ public final class InvseeCommand {
 			throw error(name + " is dead");
 		}
 
-		Practice practice = ApexBots.of(context.getSource().getServer()).practiceBots().of(target);
-		if (practice != null) {
+		Target practising = ApexBots.of(context.getSource().getServer()).practiceBots().find(target);
+		if (practising != null) {
 			// Otherwise it would have its old items back right away
-			PracticeItemsMenu.open(viewer, practice);
+			PracticeItemsMenu.open(viewer, practising, PracticeItemsMenu.From.INVSEE);
 			return 1;
 		}
 

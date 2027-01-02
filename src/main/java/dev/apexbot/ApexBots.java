@@ -14,6 +14,7 @@ import dev.apexbot.build.Selections;
 import dev.apexbot.command.RecordCommand;
 import dev.apexbot.config.ApprenticeRules;
 import dev.apexbot.config.Config;
+import dev.apexbot.config.ConfigEditor;
 import dev.apexbot.config.Gamerule;
 import dev.apexbot.config.Gamerules;
 import dev.apexbot.entity.FakePlayerManager;
@@ -30,6 +31,9 @@ import dev.apexbot.teach.Recorders;
 import dev.apexbot.teach.Recordings;
 import dev.apexbot.team.BotTeams;
 import dev.apexbot.team.TeamFile;
+import dev.apexbot.world.WorldFiles;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -40,11 +44,18 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Everything the mod keeps for one running server. This is where the parts are put together. */
 public final class ApexBots {
 	/** Everything that is for all worlds. */
 	static final Path FOLDER = FabricLoader.getInstance().getConfigDir().resolve("apexbot");
+	private static final Logger LOGGER = LoggerFactory.getLogger("apexbot");
+	private static final String TEAMS = "teams.json";
+	private static final String BOTS = "bots.json";
+	private static final String APPRENTICE = "apprentice.json";
+	private static final String PRACTICE = "practice.json";
 	/** Null without a server, and while the mod is turned off. */
 	private static @Nullable ApexBots current;
 
@@ -57,7 +68,9 @@ public final class ApexBots {
 	private final Recordings moves;
 	private final Builds builds;
 	private final Selections selections = new Selections(FOLDER.resolve("build_tool.json"));
-	private final ApprenticeRules apprentice = new ApprenticeRules(FOLDER.resolve("apprentice.json"));
+	private final ApprenticeRules apprentice = new ApprenticeRules(FOLDER.resolve(APPRENTICE));
+	private final Path worldFolder;
+	private final WorldFiles worldFiles;
 	private final Placements placements = new Placements(player -> ServerPlayNetworking.send(player, new BuildPackets.Placing("")));
 	private final Outlines outlines = new Outlines(
 		player -> ServerPlayNetworking.canSend(player, BuildPackets.Boxes.TYPE), (player, boxes) -> ServerPlayNetworking.send(player, new BuildPackets.Boxes(boxes))
@@ -78,17 +91,19 @@ public final class ApexBots {
 	private int saveIn;
 
 	private ApexBots(final MinecraftServer server) {
-		// Config and kits are for all worlds. Teams and bots belong to one.
+		// Config and kits are for all worlds, but a world can have its own. Teams and bots always belong to one.
 		Path configFolder = FOLDER;
-		Path worldFolder = server.getWorldPath(LevelResource.ROOT).resolve("apexbot");
+		Path worldFolder = worldFolder(server);
 		this.server = server;
+		this.worldFolder = worldFolder;
+		this.worldFiles = new WorldFiles(configFolder, worldFolder);
 		this.config = new Config(configFolder);
 		this.skins = new SkinLookup(server.services());
 		this.nicknames = new Nicknames(server);
 		this.healthDisplay = new HealthDisplay(server);
 		this.bodies = new FakePlayerManager(server, this.skins, () -> this.config.server().lookUpSkins, () -> this.config.server().hideCrowdsOnLocatorBar);
-		this.moves = new Recordings(configFolder.resolve("moves"), server.registryAccess());
-		this.builds = new Builds(configFolder.resolve("builds"), server.registryAccess());
+		this.moves = new Recordings(configFolder.resolve("moves"), worldFolder.resolve("moves"), server.registryAccess());
+		this.builds = new Builds(configFolder.resolve("builds"), worldFolder.resolve("builds"), server.registryAccess());
 		this.recorders = new Recorders((recorder, recording) -> RecordCommand.saveAndTell(this, recorder, recording));
 		Gamerules rules = new Gamerules(null, this::markChanged);
 		this.teams = new BotTeams(server, rules, this::markChanged);
@@ -98,12 +113,38 @@ public final class ApexBots {
 			this.nicknames.setOwnSkin(bot.player(), skin);
 			this.markChanged();
 		});
-		this.practices = new PracticeSetups(configFolder.resolve("practice.json"), server.registryAccess());
+		this.practices = new PracticeSetups(configFolder.resolve(PRACTICE), server.registryAccess());
 		this.practiceBots = new PracticeBots(this.bodies, this.manager, this.practices);
 		this.knownAccounts = new KnownAccounts(configFolder.resolve("known_accounts.json"));
-		this.kits = new Kits(configFolder.resolve("kits.json"), server.registryAccess());
-		this.teamFile = new TeamFile(this.teams, worldFolder.resolve("teams.json"), this.nicknames::realNames);
-		this.botFile = new BotFile(server, this.bodies, this.manager, this.nicknames, this.healthDisplay, worldFolder.resolve("bots.json"));
+		this.kits = new Kits(configFolder.resolve("kits.json"), worldFolder.resolve("kits.json"), server.registryAccess());
+		this.teamFile = new TeamFile(this.teams, worldFolder.resolve(TEAMS), this.nicknames::realNames);
+		this.botFile = new BotFile(server, this.bodies, this.manager, this.nicknames, this.healthDisplay, worldFolder.resolve(BOTS));
+		this.chooseSettings();
+	}
+
+	private static Path worldFolder(final MinecraftServer server) {
+		return server.getWorldPath(LevelResource.ROOT).resolve("apexbot");
+	}
+
+	/** Those of the world if it has any. Settings cannot be mixed like kits, because bots can only be one way. */
+	private void chooseSettings() {
+		boolean isOfWorld = WorldFiles.hasSettings(this.worldFolder);
+		Path folder = isOfWorld ? this.worldFolder : FOLDER;
+		this.config.useWorld(isOfWorld ? this.worldFolder : null);
+		this.practices.open(folder.resolve(PRACTICE));
+		this.apprentice.open(folder.resolve(APPRENTICE));
+		this.useConfig();
+	}
+
+	/** Call this after files were copied into the world or deleted there. Kits, moves and builds notice it themselves. */
+	public void worldFilesChanged() {
+		this.chooseSettings();
+	}
+
+	/** For the file that is in use in a world on this computer, whether the mod is turned on or not. */
+	public static ConfigEditor editor(final MinecraftServer server) {
+		Path world = worldFolder(server);
+		return new ConfigEditor(FOLDER, WorldFiles.hasSettings(world) ? world : null);
 	}
 
 	/** Does nothing if the mod is turned off. */
@@ -205,6 +246,50 @@ public final class ApexBots {
 		this.bodies.saveAll(atOnce);
 	}
 
+	/**
+	 * Takes all bots and teams out of this world and forgets what was set for them, as if the mod had never been used in it.
+	 *
+	 * @param backup where to keep the files
+	 * @return false if the files could not be copied there. Then nothing happens
+	 */
+	public boolean startOver(final Path backup) {
+		this.save();
+		try {
+			for (String file : List.of(TEAMS, BOTS)) {
+				if (Files.exists(this.worldFolder.resolve(file))) {
+					Files.createDirectories(backup);
+					Files.copy(this.worldFolder.resolve(file), backup.resolve(file));
+				}
+			}
+		} catch (IOException e) {
+			LOGGER.error("Could not copy the bots and teams of this world", e);
+			return false;
+		}
+
+		this.recorders.endAll();
+		this.massSpawner.cancelAll();
+		this.practiceBots.removeAll();
+		for (BotBody bot : List.copyOf(this.bodies.all())) {
+			bot.forgetWhenGone();
+			bot.despawn(Component.literal("Deleted from this world"));
+		}
+
+		List.copyOf(this.teams.all()).forEach(this.teams::delete);
+		this.manager.startOver();
+		this.healthDisplay.set(true);
+		this.botFile.startOver();
+		this.save();
+		try {
+			Files.deleteIfExists(this.worldFolder.resolve(TEAMS));
+			Files.deleteIfExists(this.worldFolder.resolve(BOTS));
+		} catch (IOException e) {
+			// They say that there is nobody
+			LOGGER.warn("Could not delete the files of the bots and teams", e);
+		}
+
+		return true;
+	}
+
 	void save() {
 		// Not if starting failed halfway: that would replace the files with nothing
 		if (this.loaded) {
@@ -304,6 +389,11 @@ public final class ApexBots {
 
 	public Config config() {
 		return this.config;
+	}
+
+	/** What this world has of its own. */
+	public WorldFiles worldFiles() {
+		return this.worldFiles;
 	}
 
 	public BotBodies bodies() {

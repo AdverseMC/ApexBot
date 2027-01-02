@@ -68,7 +68,7 @@ The table of all packages is in `README.md`, "How it is organised". How far each
 
 | Layer | Packages | Changes with Minecraft |
 | --- | --- | --- |
-| Plain Java | `config`, `update` (nearly) | Never |
+| Plain Java | `config`, `update`, `world` (nearly) | Never |
 | Logic | `ai`, `build`, `team`, `kit`, `practice`, `teach`, `spawn`, `text` | Only if public classes such as `BlockState` or `ItemStack` do. They use no packets, no client classes, no Fabric and no mixins. Keep it that way |
 | Seam | `api` | Hardly ever |
 | Minecraft-specific | `entity`, `crowd`, `mixin`, `network`, `nick`, `health` | Often |

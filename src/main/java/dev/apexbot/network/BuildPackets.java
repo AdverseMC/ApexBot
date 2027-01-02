@@ -1,5 +1,6 @@
 package dev.apexbot.network;
 
+import dev.apexbot.config.Shelves;
 import dev.apexbot.build.Build;
 import dev.apexbot.build.Outlines;
 import io.netty.buffer.ByteBuf;
@@ -122,9 +123,10 @@ public final class BuildPackets {
 	 * @param small the number of the {@link Small} one. 0 as long as the server has none
 	 * @param size in words. Empty as long as the server has not read the build
 	 * @param progress of everywhere it is being built, together. Empty if it is not
+	 * @param isOfWorld whether it came with this world. Otherwise it is there for all
 	 * @param problem why it cannot be used
 	 */
-	public record Entry(String name, String icon, boolean isIconChosen, int small, String size, int blocks, Optional<Progress> progress, Optional<String> problem) {
+	public record Entry(String name, String icon, boolean isIconChosen, int small, String size, int blocks, Optional<Progress> progress, boolean isOfWorld, Optional<String> problem) {
 		private static final StreamCodec<ByteBuf, Entry> CODEC = StreamCodec.composite(
 			ByteBufCodecs.STRING_UTF8, Entry::name,
 			ByteBufCodecs.STRING_UTF8, Entry::icon,
@@ -133,9 +135,15 @@ public final class BuildPackets {
 			ByteBufCodecs.STRING_UTF8, Entry::size,
 			ByteBufCodecs.VAR_INT, Entry::blocks,
 			ByteBufCodecs.optional(Progress.CODEC), Entry::progress,
+			ByteBufCodecs.BOOL, Entry::isOfWorld,
 			ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8), Entry::problem,
 			Entry::new
 		);
+
+		/** What people see. Whether it is the one of the world or one's own, they see from where it is. */
+		public String title() {
+			return this.isOfWorld ? this.name : Shelves.bare(this.name);
+		}
 	}
 
 	/**

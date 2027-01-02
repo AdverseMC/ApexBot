@@ -12,6 +12,7 @@ import dev.apexbot.network.KitPackets.Action;
 import dev.apexbot.network.MovePackets;
 import dev.apexbot.network.PracticePackets;
 import dev.apexbot.network.TeamPackets;
+import dev.apexbot.network.WorldPackets;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -180,6 +181,23 @@ public final class MainMenu implements ClientModInitializer {
 				screen.practice().show(list);
 			} else if (context.client().gui.screen() instanceof EditPracticeScreen screen) {
 				screen.show(list);
+			} else if (context.client().gui.screen() instanceof PracticeBotsScreen screen) {
+				screen.show(list);
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(PracticePackets.Edit.TYPE, (edit, context) -> {
+			// Not if they have opened something else meanwhile
+			if (context.client().gui.screen() == null) {
+				MainScreen screen = new MainScreen();
+				screen.startWith(screen.practice());
+				screen.practice().show(edit.list());
+				edit.list().states().stream().filter(state -> state.id().equals(edit.id()) && PracticePage.practice(state) != null).findFirst()
+					.ifPresent(state -> context.client().gui.setScreen(new EditPracticeScreen(screen.practice(), screen, state)));
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(WorldPackets.State.TYPE, (state, context) -> {
+			if (context.client().gui.screen() instanceof WorldScreen screen) {
+				screen.show(state);
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(Answer.TYPE, (answer, context) -> {
@@ -187,6 +205,8 @@ public final class MainMenu implements ClientModInitializer {
 			Screen screen = context.client().gui.screen() instanceof IconScreen icons ? icons.parent() : context.client().gui.screen();
 			if (screen instanceof MenuScreen menu) {
 				menu.answered(answer);
+			} else if (screen instanceof WorldScreen world) {
+				world.answered(answer);
 			} else if (screen instanceof MainScreen main) {
 				main.answered(answer);
 			}

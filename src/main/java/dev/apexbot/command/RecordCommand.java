@@ -71,7 +71,7 @@ public final class RecordCommand {
 		tellMenu(person, move);
 		return new Done(
 			1,
-			"Recording move " + name(move) + " against " + name(APPRENTICE) + ", who takes no damage. Do it once, from the distance it is meant for, then "
+			"Recording " + MoveActions.which(source, move) + " against " + name(APPRENTICE) + ", who takes no damage. Do it once, from the distance it is meant for, then "
 				+ (hasMenu ? "press the key of the menu" : "use " + command("/apexbot move record stop")) + ". The longest is " + Recorders.LONGEST_MOVE / 20 + " seconds"
 		);
 	}
@@ -137,7 +137,7 @@ public final class RecordCommand {
 			throw error(problem);
 		}
 
-		reply(context.getSource(), saved(recorder.name(), recording) + teachHint(recorder.name()));
+		reply(context.getSource(), saved(mod(context), recorder.name(), recording) + teachHint(recorder.name()));
 		return 1;
 	}
 
@@ -180,13 +180,13 @@ public final class RecordCommand {
 		}
 
 		mod.recorders().forget(CommandBlocks.person(source));
-		return new Done(1, saved(finished.recorder().name(), finished.recording()));
+		return new Done(1, saved(mod, finished.recorder().name(), finished.recording()));
 	}
 
 	static Done discard(final CommandSourceStack source) throws CommandSyntaxException {
 		String move = waiting(source).recorder().name();
 		ApexBots.of(source.getServer()).recorders().forget(CommandBlocks.person(source));
-		return new Done(1, "Discarded the recording of " + name(move));
+		return new Done(1, "Discarded the recording of " + MoveActions.nameOf(source, move));
 	}
 
 	private static Finished waiting(final CommandSourceStack source) throws CommandSyntaxException {
@@ -204,7 +204,7 @@ public final class RecordCommand {
 	public static void saveAndTell(final ApexBots mod, final Recorder recorder, final Recording recording) {
 		dismiss(recorder);
 		String problem = save(mod, recorder, recording);
-		recorder.person().sendSystemMessage(Paint.text("The recording has ended. " + (problem == null ? saved(recorder.name(), recording) + teachHint(recorder.name()) : Paint.warning(problem)), Paint.DONE));
+		recorder.person().sendSystemMessage(Paint.text("The recording has ended. " + (problem == null ? saved(mod, recorder.name(), recording) + teachHint(recorder.name()) : Paint.warning(problem)), Paint.DONE));
 	}
 
 	/** Why it is not worth saving, or null. */
@@ -218,8 +218,8 @@ public final class RecordCommand {
 		return problem != null ? problem : mod.moves().put(recorder.name(), recording) ? null : "The recording could not be saved. The server log says why";
 	}
 
-	private static String saved(final String move, final Recording recording) {
-		return String.format(Locale.ROOT, "Saved move %s, %.1f seconds", name(move), recording.seconds());
+	private static String saved(final ApexBots mod, final String move, final Recording recording) {
+		return String.format(Locale.ROOT, "Saved %s, %.1f seconds", KitCommand.which(mod.moves().shelves(), "move", move), recording.seconds());
 	}
 
 	private static String teachHint(final String move) {

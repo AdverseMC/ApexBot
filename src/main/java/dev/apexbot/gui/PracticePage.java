@@ -14,16 +14,18 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
-/** Everything that can be practised, each with a bot of its own. The boxes come from {@link Practice}. */
+/** Everything that can be practised, each with bots of its own. The boxes come from {@link Practice}. */
 final class PracticePage extends IconsPage<State> {
 	private static final int ARMOR_SLOTS = 4;
 
-	private final MenuButton removeButton = new MenuButton("Remove", 0, () -> this.ask(Action.REMOVE)).explain("Takes the bot out of the world");
+	private final MenuButton removeButton = new MenuButton("Remove all", 0, this::removeAll).explain("Takes all its bots out of the world. To remove only one, edit it");
+	/** Those in the world, of every practice. */
+	private List<State> bots = List.of();
 
 	PracticePage(final MainScreen screen) {
 		super(screen, "Practice", Items.TARGET);
-		this.addButtons(new MenuButton("Spawn", 0, () -> this.ask(Action.SPAWN)).explain("Puts the bot where you look. If it is there already, it moves").main(() -> true));
-		this.addButtons(new MenuButton("Edit...", 0, () -> open(new EditPracticeScreen(this, this.selected()))).explain("Changes what the bot is like, and what it carries"));
+		this.addButtons(new MenuButton("Spawn", 0, () -> this.ask(Action.SPAWN)).explain("Puts another bot where you look").main(() -> true));
+		this.addButtons(new MenuButton("Edit...", 0, this::edit).explain("Changes what one of the bots is like, or those you will spawn, and what they carry"));
 		this.addButtons(this.removeButton);
 	}
 
@@ -33,7 +35,29 @@ final class PracticePage extends IconsPage<State> {
 	}
 
 	private void ask(final Action action) {
-		MainMenu.ask(new Ask(action, this.selected().practice(), ""));
+		MainMenu.ask(new Ask(action, this.selected().id(), ""));
+	}
+
+	private void removeAll() {
+		int count = this.bots(this.selected()).size();
+		if (count > 1) {
+			QuestionScreen.ask(this.screen, "Remove all " + count + " bots?", "What you have changed about them is lost.", "Remove", () -> {
+				open(this.screen);
+				this.ask(Action.REMOVE);
+			});
+		} else {
+			this.ask(Action.REMOVE);
+		}
+	}
+
+	private void edit() {
+		State all = this.selected();
+		open(this.bots(all).isEmpty() ? new EditPracticeScreen(this, this.screen, all) : new PracticeBotsScreen(this, all, this.bots(all)));
+	}
+
+	/** The bots in the world for the same practice. */
+	private List<State> bots(final State state) {
+		return this.bots.stream().filter(bot -> bot.practice().equals(state.practice())).toList();
 	}
 
 	@Override
@@ -44,7 +68,8 @@ final class PracticePage extends IconsPage<State> {
 	}
 
 	void show(final PracticeList list) {
-		List<State> known = list.practices().stream().filter(state -> practice(state) != null).toList();
+		this.bots = list.states().stream().filter(State::isBot).toList();
+		List<State> known = list.states().stream().filter(state -> !state.isBot() && practice(state) != null).toList();
 		this.showAll(list.problem(), known, "There is nothing to practice yet.");
 		if (this.isKnown()) {
 			this.count(known.size(), "practice");
@@ -53,7 +78,17 @@ final class PracticePage extends IconsPage<State> {
 
 	@Override
 	boolean canUse(final MenuButton button, final State state) {
-		return button != this.removeButton || state.isThere();
+		return button != this.removeButton || !this.bots(state).isEmpty();
+	}
+
+	@Override
+	String title(final State practice) {
+		return this.name(practice);
+	}
+
+	@Override
+	String kind() {
+		return "practice";
 	}
 
 	@Override
@@ -78,7 +113,8 @@ final class PracticePage extends IconsPage<State> {
 
 	@Override
 	String subtitle(final State state) {
-		return state.isThere() ? "In the world" : "Not spawned";
+		int count = this.bots(state).size();
+		return count == 0 ? "Not spawned" : count + (count == 1 ? " bot" : " bots");
 	}
 
 	/** What it wears and holds, and what this is good for, as far as there is room. */

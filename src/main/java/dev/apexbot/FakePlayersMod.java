@@ -16,6 +16,7 @@ import dev.apexbot.command.MirrorCheck;
 import dev.apexbot.command.MoveRequests;
 import dev.apexbot.command.NickCommand;
 import dev.apexbot.command.PracticeRequests;
+import dev.apexbot.command.WorldRequests;
 import dev.apexbot.command.ApexBotCommand;
 import dev.apexbot.command.SkinCommand;
 import dev.apexbot.command.TeamRequests;
@@ -32,6 +33,7 @@ import dev.apexbot.network.GamerulePackets;
 import dev.apexbot.network.KitPackets;
 import dev.apexbot.network.MovePackets;
 import dev.apexbot.network.PracticePackets;
+import dev.apexbot.network.WorldPackets;
 import dev.apexbot.network.TeamPackets;
 import dev.apexbot.teach.Recorder;
 import java.util.function.Consumer;
@@ -104,6 +106,8 @@ public final class FakePlayersMod implements ModInitializer {
 		DifficultyPackets.register();
 		ApprenticePackets.register();
 		PracticePackets.register();
+		WorldPackets.register();
+		ServerPlayNetworking.registerGlobalReceiver(WorldPackets.Ask.TYPE, (ask, context) -> context.responseSender().sendPacket(WorldRequests.answer(context.player(), ask)));
 		ServerPlayNetworking.registerGlobalReceiver(PracticePackets.Ask.TYPE, (ask, context) -> {
 			CustomPacketPayload answer = PracticeRequests.answer(context.player(), ask);
 			if (answer != null) {

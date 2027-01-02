@@ -67,7 +67,9 @@ final class SiteRow extends DrawnList.Row {
 
 		int left = x + (isWide ? TEXT_LEFT : LEFT);
 		int room = x + width - LEFT - left;
-		String name = Box.shorten(this.job.build.name(), room);
+		// The world has one of the same name
+		boolean isOwnOfTwo = !this.job.build.title().equals(this.job.build.name());
+		String name = Box.shorten(this.job.build.title() + (isOwnOfTwo ? " (own)" : ""), room);
 		graphics.text(font, name, left, y + 7, Style.GOLD);
 		int placeLeft = font.width(name) + 6;
 		if (room - placeLeft > 30) {

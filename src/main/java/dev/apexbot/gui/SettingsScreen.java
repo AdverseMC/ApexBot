@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 /** Turns the mod on and off, and has all other settings in several {@link SettingsPart}s, one of them open. */
 final class SettingsScreen extends LayoutScreen {
 	private static final String FOR_OWN_WORLDS = " for your own worlds, not this server";
+	private static final String OF_WORLD = " (this world has its own)";
 	private static final String OF_SERVER = " of this server";
 	private static final int DIVIDER_LEFT = SideList.WIDTH + 4;
 	private static final int RED = 0xFFFF5555;
@@ -60,7 +61,9 @@ final class SettingsScreen extends LayoutScreen {
 
 	/** For the file on this computer. */
 	static SettingsScreen ofThisComputer(final @Nullable Screen lastScreen) {
-		return new SettingsScreen(lastScreen, isOnOtherServer() ? FOR_OWN_WORLDS : "", new ConfigEditor(FabricLoader.getInstance().getConfigDir().resolve("apexbot")));
+		IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
+		ConfigEditor editor = server == null ? new ConfigEditor(FabricLoader.getInstance().getConfigDir().resolve("apexbot")) : ApexBots.editor(server);
+		return new SettingsScreen(lastScreen, isOnOtherServer() ? FOR_OWN_WORLDS : editor.isOfWorld() ? OF_WORLD : "", editor);
 	}
 
 	/** For the file of the server. Asks for it, and needs {@link #receive} once it is there. */

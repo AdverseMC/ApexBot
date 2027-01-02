@@ -1,5 +1,6 @@
 package dev.apexbot.gui;
 
+import dev.apexbot.config.Shelves;
 import dev.apexbot.network.BuildPackets.Start;
 import dev.apexbot.spawn.MassSpawner;
 import java.util.ArrayList;
@@ -33,7 +34,7 @@ final class StartBuildScreen extends MenuScreen {
 	private @Nullable MenuButton showButton;
 
 	StartBuildScreen(final BuildsPage page, final String build, final BlockPos place) {
-		super(page, page.screen, "Build " + build);
+		super(page, page.screen, "Build " + Shelves.bare(build));
 		this.build = build;
 		this.firstPlace = place;
 	}

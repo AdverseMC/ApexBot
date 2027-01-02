@@ -1,5 +1,6 @@
 package dev.apexbot.network;
 
+import dev.apexbot.config.Shelves;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
 import java.util.Optional;
@@ -59,15 +60,22 @@ public final class KitPackets {
 	 * A kit as it appears in the list.
 	 *
 	 * @param icon the id of an item
+	 * @param isOfWorld whether it came with this world. Otherwise it is there for all
 	 * @param problem why it cannot be used, if so
 	 */
-	public record Entry(String name, String icon, Optional<String> problem) {
+	public record Entry(String name, String icon, boolean isOfWorld, Optional<String> problem) {
 		private static final StreamCodec<ByteBuf, Entry> CODEC = StreamCodec.composite(
 			ByteBufCodecs.STRING_UTF8, Entry::name,
 			ByteBufCodecs.STRING_UTF8, Entry::icon,
+			ByteBufCodecs.BOOL, Entry::isOfWorld,
 			ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8), Entry::problem,
 			Entry::new
 		);
+
+		/** What people see. Whether it is the one of the world or one's own, they see from where it is. */
+		public String title() {
+			return this.isOfWorld ? this.name : Shelves.bare(this.name);
+		}
 	}
 
 	/** From the server: all kits, or why the player cannot have them. */

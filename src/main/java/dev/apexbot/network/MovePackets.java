@@ -1,5 +1,6 @@
 package dev.apexbot.network;
 
+import dev.apexbot.config.Shelves;
 import dev.apexbot.teach.RecordingCodec;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
@@ -77,18 +78,25 @@ public final class MovePackets {
 	 * @param icon the id of an item
 	 * @param items what bots need for it
 	 * @param pupils how many bots know it
+	 * @param isOfWorld whether it came with this world. Otherwise it is there for all
 	 * @param problem why it cannot be used
 	 */
-	public record Entry(String name, String icon, float seconds, String items, int pupils, Optional<String> problem) {
+	public record Entry(String name, String icon, float seconds, String items, int pupils, boolean isOfWorld, Optional<String> problem) {
 		private static final StreamCodec<ByteBuf, Entry> CODEC = StreamCodec.composite(
 			ByteBufCodecs.STRING_UTF8, Entry::name,
 			ByteBufCodecs.STRING_UTF8, Entry::icon,
 			ByteBufCodecs.FLOAT, Entry::seconds,
 			ByteBufCodecs.STRING_UTF8, Entry::items,
 			ByteBufCodecs.VAR_INT, Entry::pupils,
+			ByteBufCodecs.BOOL, Entry::isOfWorld,
 			ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8), Entry::problem,
 			Entry::new
 		);
+
+		/** What people see. Whether it is the one of the world or one's own, they see from where it is. */
+		public String title() {
+			return this.isOfWorld ? this.name : Shelves.bare(this.name);
+		}
 	}
 
 	/** One that can fight. @param team empty if it is in none */

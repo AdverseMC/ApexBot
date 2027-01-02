@@ -1,6 +1,6 @@
 package dev.apexbot.health;
 
-import net.minecraft.ChatFormatting;
+import dev.apexbot.text.Paint;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -67,7 +67,7 @@ public final class HealthDisplay {
 		if (!this.isShown()) {
 			Scoreboard scoreboard = this.server.getScoreboard();
 			this.removeObjective();
-			Component heart = Component.literal("\u2764").withStyle(ChatFormatting.RED);
+			Component heart = Paint.heart();
 			Objective objective = scoreboard.addObjective(OBJECTIVE, ObjectiveCriteria.HEALTH, heart, ObjectiveCriteria.HEALTH.getDefaultRenderType(), false, null);
 			scoreboard.setDisplayObjective(DisplaySlot.BELOW_NAME, objective);
 		}

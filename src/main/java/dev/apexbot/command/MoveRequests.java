@@ -65,13 +65,14 @@ public final class MoveRequests {
 					yield pupils(source.getServer(), ask.move());
 				}
 				case RECORD, RECORD_AGAIN -> {
+					String move = ask.action() == Action.RECORD ? ApexBots.of(source.getServer()).moves().shelves().newName(ask.move()) : ask.move();
 					if (ask.action() == Action.RECORD) {
-						MoveActions.checkNewName(source, ask.move());
+						MoveActions.checkNewName(source, move);
 					}
 
-					MoveActions.checkValidName(ask.move());
-					CommandText.reply(source, RecordCommand.start(source, ask.move()).text());
-					yield new Recording(ask.move());
+					MoveActions.checkValidName(move);
+					CommandText.reply(source, RecordCommand.start(source, move).text());
+					yield new Recording(move);
 				}
 				case FINISH -> RecordCommand.finish(source);
 				default -> {
@@ -108,7 +109,7 @@ public final class MoveRequests {
 			String icon = mod.moves().icon(move);
 			dev.apexbot.teach.Recording recording = mod.moves().get(move);
 			return new Entry(
-				move, icon == null ? book.mainItem(move) : icon, recording == null ? 0.0F : (float)recording.seconds(), problem == null ? MoveActions.items(source, move) : "", pupils.getOrDefault(move, 0), Optional.ofNullable(problem)
+				move, icon == null ? book.mainItem(move) : icon, recording == null ? 0.0F : (float)recording.seconds(), problem == null ? MoveActions.items(source, move) : "", pupils.getOrDefault(move, 0), mod.moves().shelves().isInWorld(move), Optional.ofNullable(problem)
 			);
 		}).toList();
 		return new MoveList(Optional.empty(), moves, bots(mod));

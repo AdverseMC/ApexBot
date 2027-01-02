@@ -45,7 +45,7 @@ public final class KitRequests {
 	}
 
 	private static KitList list(final Kits kits) {
-		return new KitList(Optional.empty(), List.copyOf(kits.names()).stream().map(name -> new Entry(name, kits.icon(name), Optional.ofNullable(kits.problem(name)))).toList());
+		return new KitList(Optional.empty(), List.copyOf(kits.names()).stream().map(name -> new Entry(name, kits.icon(name), kits.shelves().isInWorld(name), Optional.ofNullable(kits.problem(name)))).toList());
 	}
 
 	private static String carryOut(final CommandSourceStack source, final Ask ask) throws CommandSyntaxException {
@@ -53,8 +53,9 @@ public final class KitRequests {
 		Kits kits = ApexBots.of(source.getServer()).kits();
 		return switch (ask.action()) {
 			case CREATE -> {
-				KitCommand.checkNewName(kits, kit);
-				yield KitCommand.create(source, kit);
+				String name = kits.shelves().newName(kit);
+				KitCommand.checkNewName(kits, name);
+				yield KitCommand.create(source, name);
 			}
 			case OVERWRITE -> {
 				KitCommand.checkExists(kits, kit);
@@ -65,7 +66,7 @@ public final class KitRequests {
 			case DELETE -> KitCommand.delete(source, kit);
 			case SET_ICON -> KitCommand.setIcon(source, kit, ask.detail());
 			case EQUIP -> KitCommand.equip(source, kit);
-			case GIVE -> KitCommand.gave(kit, KitCommand.give(source, kit, CommandArguments.someone(source, ask.detail())));
+			case GIVE -> KitCommand.gave(source, kit, KitCommand.give(source, kit, CommandArguments.someone(source, ask.detail())));
 			case LIST, PREVIEW -> throw new IllegalArgumentException("Not something to carry out: " + ask.action());
 		};
 	}

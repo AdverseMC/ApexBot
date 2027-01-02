@@ -29,9 +29,9 @@ final class MovesPage extends IconsPage<Entry> {
 		this.addButtons(new MenuButton("Teach...", 0, () -> open(new TeachScreen(this, this.selected().name()))).explain("Choose which bots use this move in their fights").main(() -> true));
 		this.addButtons(new MenuButton("Frequency...", 0, () -> open(new FrequencyScreen(this, this.selected().name()))).explain("Choose how often each bot uses this move in its fights"));
 		this.addButtons(new MenuButton("Use...", 0, () -> this.choose(
-			"Who uses " + this.selected().name(), "Use", "Those that are fighting do it as soon as it fits, whether they know it or not", Action.USE
+			"Who uses " + this.selected().title(), "Use", "Those that are fighting do it as soon as it fits, whether they know it or not", Action.USE
 		)).explain("Bots that are fighting do this move as soon as it fits, within 20 seconds"), new MenuButton("Items...", 0, () -> this.choose(
-			"Give the items for " + this.selected().name() + " to", "Give", "They keep what they have. Bots that do not know the move may throw some of the items away", Action.GIVE
+			"Give the items for " + this.selected().title() + " to", "Give", "They keep what they have. Bots that do not know the move may throw some of the items away", Action.GIVE
 		)).explain("Gives bots what they lack for this move"));
 		this.addButtons(
 			new MenuButton("Preview", 0, () -> MainMenu.ask(new Ask(Action.PREVIEW, this.selected().name(), ""))).explain("Plays this move, and shows every step of it"), this.editButton
@@ -96,8 +96,23 @@ final class MovesPage extends IconsPage<Entry> {
 	}
 
 	@Override
+	String title(final Entry move) {
+		return move.title();
+	}
+
+	@Override
+	String kind() {
+		return "move";
+	}
+
+	@Override
 	ItemStack icon(final Entry move) {
 		return MoveBox.icon(move);
+	}
+
+	@Override
+	boolean isOfWorld(final Entry move) {
+		return move.isOfWorld();
 	}
 
 	@Override

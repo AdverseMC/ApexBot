@@ -23,6 +23,8 @@ final class BotSettings {
 	boolean brain = true;
 	/** What somebody practises against this bot, until it is gone. Null for all others. */
 	@Nullable Practice practice;
+	/** How it is set up for that, in the format of {@link dev.apexbot.practice.PracticeSetups}. Null for a bot from before each had its own. */
+	@Nullable JsonObject practiceSetup;
 	/** Forgotten once the bot is gone. */
 	boolean temporary;
 	final Gamerules rules;
@@ -54,6 +56,9 @@ final class BotSettings {
 
 		if (this.practice != null) {
 			json.addProperty("practice", this.practice.id());
+			if (this.practiceSetup != null) {
+				json.add("practice_setup", this.practiceSetup);
+			}
 		}
 
 		if (this.temporary) {
@@ -96,6 +101,7 @@ final class BotSettings {
 		this.brain = !"false".equals(text(json, "brain"));
 		String savedPractice = text(json, "practice");
 		this.practice = savedPractice == null ? null : Practice.byId(savedPractice);
+		this.practiceSetup = json.get("practice_setup") instanceof JsonObject savedSetup ? savedSetup : null;
 		this.temporary = "true".equals(text(json, "temporary"));
 		if (json.get("moves") instanceof JsonArray names) {
 			JsonObject frequencies = json.get("move_frequencies") instanceof JsonObject known ? known : new JsonObject();

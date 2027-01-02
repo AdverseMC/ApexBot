@@ -9,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,7 +19,8 @@ import org.slf4j.LoggerFactory;
  * layout and lists everything there is, with explanations.
  */
 public final class Config {
-	static final String TUNING = "tuning";
+	public static final String FILE = "config.json";
+	public static final String TUNING = "tuning";
 	static final String SERVER = "server";
 	private static final String EXPLANATIONS = "explanations";
 	private static final String HELP = "_help";
@@ -26,6 +28,8 @@ public final class Config {
 
 	private final Path folder;
 	private final JsonFile file;
+	/** Of a world with bot settings of its own. Null if it has none. */
+	private @Nullable Path worldFolder;
 	private ServerSettings server = new ServerSettings();
 	private Profiles profiles;
 	private List<String> problems = List.of();
@@ -33,13 +37,23 @@ public final class Config {
 	public Config(final Path folder) {
 		this.folder = folder;
 		new JsonFile(folder.resolve("config-defaults.json")).write(defaults());
-		this.file = new JsonFile(folder.resolve("config.json"));
+		this.file = new JsonFile(folder.resolve(FILE));
 		this.use(new JsonObject());
 		if (this.file.exists()) {
 			this.reload();
 		} else {
 			this.file.write(template(this.profiles));
 		}
+	}
+
+	/** Takes effect with {@link #reload()}. @param newWorldFolder for a world with bot settings of its own, which then count instead. Null if it has none */
+	public void useWorld(final @Nullable Path newWorldFolder) {
+		this.worldFolder = newWorldFolder;
+	}
+
+	/** Whether the world has bot settings of its own. */
+	public boolean isOfWorld() {
+		return this.worldFolder != null;
 	}
 
 	/**
@@ -50,13 +64,22 @@ public final class Config {
 	 */
 	public List<String> reload() {
 		JsonObject json = this.file.read();
-		if (this.file.problem() != null) {
-			this.problems = List.of(this.file.problem());
+		String problem = this.file.problem();
+		if (problem == null && this.worldFolder != null) {
+			JsonFile ofWorld = new JsonFile(this.worldFolder.resolve(FILE));
+			JsonObject worldJson = ofWorld.read();
+			problem = ofWorld.problem();
+			json = json == null ? new JsonObject() : json;
+			json.add(TUNING, worldJson == null || worldJson.get(TUNING) == null ? new JsonObject() : worldJson.get(TUNING));
+		}
+
+		if (problem != null) {
+			this.problems = List.of(problem);
 		} else {
 			this.use(json == null ? new JsonObject() : json);
 		}
 
-		this.problems.forEach(problem -> LOGGER.warn("In config.json: {}", problem));
+		this.problems.forEach(found -> LOGGER.warn("In config.json: {}", found));
 		return this.problems;
 	}
 
@@ -73,7 +96,7 @@ public final class Config {
 
 	/** Whether the mod should do anything. For when there is no config, because it does not. */
 	public static boolean isEnabled(final Path folder) {
-		JsonObject json = new JsonFile(folder.resolve("config.json")).read();
+		JsonObject json = new JsonFile(folder.resolve(FILE)).read();
 		ServerSettings settings = new ServerSettings();
 		if (json != null) {
 			// What is wrong in it is reported when it is read for real
@@ -98,7 +121,7 @@ public final class Config {
 
 	/** Reads the file anew, to change it. What is saved is only used after {@link #reload()}. */
 	public ConfigEditor editor() {
-		return new ConfigEditor(this.folder);
+		return new ConfigEditor(this.folder, this.worldFolder);
 	}
 
 	/** The same wherever the mod has the same settings and defaults. */

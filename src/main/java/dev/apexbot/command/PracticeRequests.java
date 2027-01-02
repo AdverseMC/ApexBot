@@ -7,14 +7,17 @@ import dev.apexbot.network.PracticePackets.Action;
 import dev.apexbot.network.PracticePackets.Ask;
 import dev.apexbot.network.PracticePackets.PracticeList;
 import dev.apexbot.network.PracticePackets.State;
+import dev.apexbot.ai.ApexBot;
 import dev.apexbot.practice.Practice;
 import dev.apexbot.practice.PracticeSetting;
-import dev.apexbot.practice.PracticeSetup;
+import dev.apexbot.spawn.PracticeBots;
+import dev.apexbot.spawn.PracticeBots.Target;
 import dev.apexbot.text.Paint;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,16 +41,16 @@ public final class PracticeRequests {
 				return list(ApexBots.of(source.getServer()));
 			}
 
-			Practice practice = PracticeCommand.practice(ask.practice());
+			Target target = PracticeCommand.target(source, ask.target());
 			if (ask.action() == Action.SET) {
-				MenuRequests.tellOthers(player, set(source, practice, ask.detail()).text());
+				MenuRequests.tellOthers(player, set(source, target, ask.detail()).text());
 				return list(ApexBots.of(source.getServer()));
 			} else if (ask.action() == Action.EDIT_ITEMS) {
-				PracticeItemsMenu.open(player, practice);
+				PracticeItemsMenu.open(player, target, PracticeItemsMenu.From.MENU);
 				return null;
 			}
 
-			String done = carryOut(source, ask, practice).text();
+			String done = carryOut(source, ask, target).text();
 			CommandText.reply(source, done);
 			return new Answer(true, Paint.text(done, Paint.PLAIN).getString());
 		} catch (CommandSyntaxException e) {
@@ -55,31 +58,38 @@ public final class PracticeRequests {
 		}
 	}
 
-	private static PracticeList list(final ApexBots mod) {
-		return new PracticeList(Optional.empty(), Arrays.stream(Practice.values()).map(practice -> {
-			PracticeSetup setup = mod.practices().of(practice);
-			return new State(
-				practice.id(), mod.practiceBots().get(practice) != null, practice.settings().stream().collect(Collectors.toMap(PracticeSetting::id, setup::get)), setup.items().items()
-			);
-		}).toList());
+	static PracticeList list(final ApexBots mod) {
+		PracticeBots bots = mod.practiceBots();
+		return new PracticeList(
+			Optional.empty(),
+			Stream.concat(Arrays.stream(Practice.values()).map(Practice::id), bots.all().stream().map(ApexBot::name)).map(bots::find).map(PracticeRequests::state).toList()
+		);
 	}
 
-	private static Done set(final CommandSourceStack source, final Practice practice, final String change) throws CommandSyntaxException {
+	private static State state(final Target target) {
+		return new State(
+			target.id(), target.practice().id(), target.bot() != null, target.isWaiting(),
+			target.practice().settings().stream().collect(Collectors.toMap(PracticeSetting::id, target.setup()::get)), target.setup().items().items()
+		);
+	}
+
+	private static Done set(final CommandSourceStack source, final Target target, final String change) throws CommandSyntaxException {
 		String[] parts = change.split("=", 2);
-		PracticeSetting setting = PracticeCommand.setting(practice, parts[0]);
+		PracticeSetting setting = PracticeCommand.setting(target.practice(), parts[0]);
 		try {
-			return PracticeCommand.set(source, practice, setting, Integer.parseInt(parts[parts.length - 1]));
+			return PracticeCommand.set(source, target, setting, Integer.parseInt(parts[parts.length - 1]));
 		} catch (NumberFormatException e) {
 			throw CommandText.error("That is not a number");
 		}
 	}
 
-	private static Done carryOut(final CommandSourceStack source, final Ask ask, final Practice practice) throws CommandSyntaxException {
+	private static Done carryOut(final CommandSourceStack source, final Ask ask, final Target target) throws CommandSyntaxException {
 		return switch (ask.action()) {
-			case SPAWN -> PracticeCommand.spawn(source, practice, ApexBotCommand.findSpot(source));
-			case REMOVE -> PracticeCommand.remove(source, practice);
-			case USE_KIT -> PracticeCommand.useKit(source, practice, ask.detail());
-			case RESET -> PracticeCommand.reset(source, practice);
+			case SPAWN -> PracticeCommand.spawn(source, target.practice(), ApexBotCommand.findSpot(source));
+			case REMOVE -> PracticeCommand.remove(source, target);
+			case APPLY -> PracticeCommand.apply(source, target);
+			case USE_KIT -> PracticeCommand.useKit(source, target, ask.detail());
+			case RESET -> PracticeCommand.reset(source, target);
 			case LIST, SET, EDIT_ITEMS -> throw new IllegalArgumentException("Not something to carry out: " + ask.action());
 		};
 	}

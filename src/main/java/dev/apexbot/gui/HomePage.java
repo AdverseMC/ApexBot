@@ -55,6 +55,7 @@ final class HomePage extends Page {
 	private final StringWidget version;
 	private final MultiLineTextWidget news;
 	private final MenuButton downloadButton;
+	private final MenuButton worldButton;
 	private final MenuButton settingsButton;
 	private final List<MenuButton> links = new ArrayList<>();
 	private final MenuButton bugButton;
@@ -75,6 +76,7 @@ final class HomePage extends Page {
 				this.openLink(release.page());
 			}
 		}).main(() -> true);
+		this.worldButton = this.button("World", "Puts your kits, moves, builds and settings into this world, for maps that others download", () -> Minecraft.getInstance().gui.setScreen(new WorldScreen(screen)));
 		this.settingsButton = this.button("Settings", "How this menu looks, how bots fight, and whether the mod is on", this::openSettings);
 		for (Site site : updates.sites()) {
 			this.links.add(this.button(site.name(), "Opens the page of ApexBot on " + site.name(), () -> this.openLink(site.page())));
@@ -194,6 +196,7 @@ final class HomePage extends Page {
 		this.version.setPosition(left + (WIDTH - this.version.getWidth()) / 2, area.top() + VERSION_TOP);
 		this.placeNews();
 		this.downloadButton.setPosition(left, area.top() + DOWNLOAD_TOP);
+		this.worldButton.setPosition(left, area.bottom() - 3 * BUTTON_STEP - MenuButton.HEIGHT);
 		this.settingsButton.setPosition(left, area.bottom() - 2 * BUTTON_STEP - MenuButton.HEIGHT);
 		int linkWidth = (WIDTH - (this.links.size() - 1) * GAP) / Math.max(this.links.size(), 1);
 		for (int i = 0; i < this.links.size(); i++) {

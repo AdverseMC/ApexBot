@@ -91,14 +91,17 @@ final class BuildsPage extends BoxesPage {
 
 		this.tool = list.tool();
 		this.createButton.active = list.problem().isEmpty();
-		if (!this.boxes.isEmpty() && this.boxes.stream().map(box -> box.build().name()).toList().equals(list.builds().stream().map(Entry::name).toList())) {
+		if (!this.boxes.isEmpty() && this.boxes.stream().map(box -> key(box.build())).toList().equals(list.builds().stream().map(BuildsPage::key).toList())) {
 			// New boxes would lose what is selected with the keyboard
 			for (int i = 0; i < this.boxes.size(); i++) {
 				this.boxes.get(i).show(list.builds().get(i));
 			}
 		} else {
 			this.boxes = list.builds().stream().map(build -> new BuildBox(build, () -> build.name().equals(this.selected), () -> this.select(build.name()))).toList();
-			this.grid.show(this.boxes, emptyText(list.problem(), "There are no builds yet. Select what you have built, then save it with the button at the left."));
+			this.grid.show(
+				"build", this.boxes.stream().filter(box -> box.build().isOfWorld()).toList(), this.boxes.stream().filter(box -> !box.build().isOfWorld()).toList(),
+				emptyText(list.problem(), "There are no builds yet. Select what you have built, then save it with the button at the left.")
+			);
 		}
 
 		if (this.selected() == null) {
@@ -110,6 +113,11 @@ final class BuildsPage extends BoxesPage {
 		this.sitesOf.keySet().retainAll(running);
 		running.forEach(build -> MainMenu.ask(new Ask(Action.SITES, build, "")));
 		this.showSites();
+	}
+
+	/** Whatever decides where its box is. */
+	private static String key(final Entry build) {
+		return build.isOfWorld() + build.name();
 	}
 
 	/** Every place where one of the builds is being built. */

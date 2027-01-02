@@ -46,9 +46,21 @@ abstract class IconsPage<T> extends BoxesPage {
 		this.layout.addChild(this.panel);
 	}
 
+	/** By which the server knows it. */
 	abstract String name(T entry);
 
+	/** What people see. */
+	abstract String title(T entry);
+
+	/** What one of them is called, such as "kit". */
+	abstract String kind();
+
 	abstract ItemStack icon(T entry);
+
+	/** Whether it came with this world. Otherwise it is there for all. */
+	boolean isOfWorld(final T entry) {
+		return false;
+	}
 
 	/** Why it cannot be used. */
 	abstract Optional<String> problem(T entry);
@@ -126,11 +138,17 @@ abstract class IconsPage<T> extends BoxesPage {
 
 		// New boxes would lose what is selected with the keyboard
 		if (!isSame) {
-			this.grid.show(now.stream().map(entry -> this.box(entry, () -> this.name(entry).equals(this.selected), () -> this.select(this.name(entry)))).toList(), emptyText(problem, textIfEmpty));
+			this.grid.show(this.kind(), this.boxes(now, true), this.boxes(now, false), emptyText(problem, textIfEmpty));
 		}
 
 		this.selectedAgain();
 		this.updateButtons();
+	}
+
+	private List<IconBox> boxes(final List<T> all, final boolean isOfWorld) {
+		return all.stream().filter(entry -> this.isOfWorld(entry) == isOfWorld)
+			.map(entry -> this.box(entry, () -> this.name(entry).equals(this.selected), () -> this.select(this.name(entry))))
+			.toList();
 	}
 
 	/** Those the server has told of. */
@@ -184,7 +202,7 @@ abstract class IconsPage<T> extends BoxesPage {
 			Font font = Minecraft.getInstance().font;
 			String subtitle = IconsPage.this.subtitle(entry);
 			BigIcon.draw(graphics, IconsPage.this.icon(entry), this.getX() + MARGIN + 1, this.getY() + 5);
-			graphics.text(font, Box.shorten(IconsPage.this.name(entry), PANEL_WIDTH - NAME_LEFT - 4), this.getX() + NAME_LEFT, this.getY() + (subtitle.isEmpty() ? 14 : 8), Style.GOLD);
+			graphics.text(font, Box.shorten(IconsPage.this.title(entry), PANEL_WIDTH - NAME_LEFT - 4), this.getX() + NAME_LEFT, this.getY() + (subtitle.isEmpty() ? 14 : 8), Style.GOLD);
 			graphics.text(font, subtitle, this.getX() + NAME_LEFT, this.getY() + 19, Style.LILAC);
 			int top = this.getY() + 34;
 			int bottom = IconsPage.this.buttonsTop() - 3;

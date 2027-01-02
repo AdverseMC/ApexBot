@@ -133,13 +133,21 @@ public final class BotManager {
 		if (this.settings.get(name) instanceof BotSettings known) {
 			known.brain = true;
 			known.practice = null;
+			known.practiceSetup = null;
 		}
 	}
 
-	/** Remembers what a bot is for. What it does then is its {@link Drill}. */
-	public void setPractice(final ApexBot bot, final Practice practice) {
-		this.settingsOf(bot.name()).practice = practice;
+	/** Remembers what a bot is for. What it does then is its {@link Drill}. @param setup as it is saved */
+	public void setPractice(final ApexBot bot, final Practice practice, final JsonObject setup) {
+		BotSettings known = this.settingsOf(bot.name());
+		known.practice = practice;
+		known.practiceSetup = setup;
 		this.onChange.run();
+	}
+
+	/** Null if nothing was saved about it. */
+	public @Nullable JsonObject practiceSetupOf(final ApexBot bot) {
+		return this.settingsOf(bot.name()).practiceSetup;
 	}
 
 	/** Null if it is not for practising. */
@@ -161,6 +169,13 @@ public final class BotManager {
 	public void forgetSettings(final String name) {
 		this.settings.remove(name);
 		this.onChange.run();
+	}
+
+	/** Forgets everything that was set, also for bots that are not in the world. Call this once all of them are gone. */
+	public void startOver() {
+		this.settings.clear();
+		this.sharedDifficulty = Profiles.DEFAULT_DIFFICULTY;
+		this.globalRules.reset();
 	}
 
 	public boolean hasSettings(final String name) {

@@ -23,7 +23,7 @@ final class BuildBox extends Box {
 	private Entry build;
 
 	BuildBox(final Entry build, final BooleanSupplier isSelected, final Runnable selecting) {
-		super(WIDTH, HEIGHT, build.name(), isSelected, selecting);
+		super(WIDTH, HEIGHT, build.title(), isSelected, selecting);
 		this.build = build;
 		this.explain();
 	}
@@ -52,7 +52,7 @@ final class BuildBox extends Box {
 		}
 
 		String text = this.build.size().isEmpty() ? "The server is still reading this build" : this.build.size() + ", " + String.format(Locale.ROOT, "%,d", this.build.blocks()) + " blocks";
-		this.setTooltip(Tooltip.create(Component.literal(this.build.name() + "\n" + text + this.build.progress().map(progress -> "\n" + describe(progress)).orElse(""))));
+		this.setTooltip(Tooltip.create(Component.literal(this.build.title() + "\n" + text + this.build.progress().map(progress -> "\n" + describe(progress)).orElse(""))));
 	}
 
 	/** Such as "72 %, 20 bots", and below that "115 of 412 blocks left". */

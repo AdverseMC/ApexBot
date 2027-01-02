@@ -28,6 +28,11 @@ public final class Paint {
 	private Paint() {
 	}
 
+	/** The red heart behind health, above heads and in hit reports. */
+	public static MutableComponent heart() {
+		return Component.literal("\u2764").withStyle(ChatFormatting.RED);
+	}
+
 	/** Marks a heading. */
 	public static String title(final String text) {
 		return mark(TITLE, text);

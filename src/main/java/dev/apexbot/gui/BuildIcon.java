@@ -31,7 +31,7 @@ final class BuildIcon extends DrawnWidget {
 	private final Entry build;
 
 	BuildIcon(final Entry build) {
-		super(WIDTH, HEIGHT, Component.literal(build.name()));
+		super(WIDTH, HEIGHT, Component.literal(build.title()));
 		this.build = build;
 	}
 

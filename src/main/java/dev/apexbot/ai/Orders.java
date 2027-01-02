@@ -66,6 +66,8 @@ public final class Orders {
 	/** Closer than this, running would overshoot. */
 	private static final double WALK_DISTANCE = 2.0;
 	private static final double ARRIVED = 0.35;
+	/** What is reported then. */
+	static final String ARRIVED_TEXT = "has arrived";
 	/** Ticks without getting any closer to a place, before the bot gives up. Long enough for a detour. */
 	private static final int PATIENCE = 30 * 20;
 	private static final int SIGHT_SPOTS = 6;
@@ -191,6 +193,11 @@ public final class Orders {
 
 	public boolean isTravelling() {
 		return this.leader != null || this.place != null;
+	}
+
+	/** In a jump or on a ladder, where it has to look ahead. */
+	boolean needsEyes() {
+		return this.parkour.isCommitted() || this.climb.isActive();
 	}
 
 	private boolean isHandsOn() {
@@ -338,7 +345,7 @@ public final class Orders {
 		Vec3 way = where.subtract(this.bot.position());
 		if (!this.parkour.isCommitted() && !this.climb.isActive()) {
 			if (way.horizontalDistance() < ARRIVED && (Math.abs(way.y) < 1.0 || Navigator.isOnGroundOf(this.bot.terrain(), this.bot.position(), where))) {
-				this.finish("has arrived");
+				this.finish(ARRIVED_TEXT);
 				return false;
 			}
 
