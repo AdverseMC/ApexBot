@@ -17,6 +17,7 @@ import dev.apexbot.config.Config;
 import dev.apexbot.config.ConfigEditor;
 import dev.apexbot.config.Gamerule;
 import dev.apexbot.config.Gamerules;
+import dev.apexbot.config.JunkRules;
 import dev.apexbot.entity.FakePlayerManager;
 import dev.apexbot.health.HealthDisplay;
 import dev.apexbot.kit.Kits;
@@ -56,6 +57,7 @@ public final class ApexBots {
 	private static final String BOTS = "bots.json";
 	private static final String APPRENTICE = "apprentice.json";
 	private static final String PRACTICE = "practice.json";
+	private static final String JUNK = "junk.json";
 	/** Null without a server, and while the mod is turned off. */
 	private static @Nullable ApexBots current;
 
@@ -69,6 +71,7 @@ public final class ApexBots {
 	private final Builds builds;
 	private final Selections selections = new Selections(FOLDER.resolve("build_tool.json"));
 	private final ApprenticeRules apprentice = new ApprenticeRules(FOLDER.resolve(APPRENTICE));
+	private final JunkRules junkRules = new JunkRules(FOLDER.resolve(JUNK));
 	private final Path worldFolder;
 	private final WorldFiles worldFiles;
 	private final Placements placements = new Placements(player -> ServerPlayNetworking.send(player, new BuildPackets.Placing("")));
@@ -107,7 +110,7 @@ public final class ApexBots {
 		this.recorders = new Recorders((recorder, recording) -> RecordCommand.saveAndTell(this, recorder, recording));
 		Gamerules rules = new Gamerules(null, this::markChanged);
 		this.teams = new BotTeams(server, rules, this::markChanged);
-		this.manager = new BotManager(server, this.bodies, this.config, this.moves, rules, this.teams::rulesFor, this::markChanged);
+		this.manager = new BotManager(server, this.bodies, this.config, this.junkRules, this.moves, rules, this.teams::rulesFor, this::markChanged);
 		this.buildSites = new BuildSites(() -> this.manager.all().stream().map(bot -> bot.orders().site()).filter(Objects::nonNull));
 		this.massSpawner = new MassSpawner(server, this.bodies, this.manager, (bot, skin) -> {
 			this.nicknames.setOwnSkin(bot.player(), skin);
@@ -133,6 +136,7 @@ public final class ApexBots {
 		this.config.useWorld(isOfWorld ? this.worldFolder : null);
 		this.practices.open(folder.resolve(PRACTICE));
 		this.apprentice.open(folder.resolve(APPRENTICE));
+		this.junkRules.open(folder.resolve(JUNK));
 		this.useConfig();
 	}
 
@@ -357,6 +361,7 @@ public final class ApexBots {
 
 	private List<String> useConfig() {
 		List<String> problems = this.config.reload();
+		this.junkRules.reload();
 		this.manager.onConfigReloaded();
 		return problems;
 	}
@@ -432,6 +437,10 @@ public final class ApexBots {
 
 	public ApprenticeRules apprentice() {
 		return this.apprentice;
+	}
+
+	public JunkRules junkRules() {
+		return this.junkRules;
 	}
 
 	public Placements placements() {

@@ -1,12 +1,14 @@
 package dev.apexbot.ai;
 
 import dev.apexbot.config.Gamerule;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -64,6 +66,8 @@ public final class TaughtMoves {
 	private boolean onRequest;
 	private long requestedUntil;
 	private String last = "";
+	/** Why the move that was asked for does not fit yet. */
+	private String obstacle = "";
 
 	TaughtMoves(final ApexBot bot, final MoveBook book, final Map<String, Integer> moves) {
 		this.bot = bot;
@@ -113,6 +117,7 @@ public final class TaughtMoves {
 	/** Does this move as soon as it fits, also if the bot was not taught it. */
 	public void request(final String name) {
 		this.requested = name;
+		this.obstacle = "";
 		this.requestedUntil = this.bot.now() + REQUEST_TICKS;
 	}
 
@@ -130,6 +135,52 @@ public final class TaughtMoves {
 	/** Whether one of its moves takes such an item, so that the bot does not throw it away. */
 	boolean needs(final ItemStack item) {
 		return this.moves.keySet().stream().anyMatch(name -> this.isFor(name, item)) || this.requested != null && this.isFor(this.requested, item);
+	}
+
+	/** What all moves take that it may do, and the most that any of them takes of it. */
+	List<MovePlan.Need> needs() {
+		List<MovePlan.Need> needs = new ArrayList<>();
+		if (this.requested != null) {
+			this.addNeeds(this.requested, needs);
+		}
+
+		if (this.bot.rule(Gamerule.TAUGHT_MOVES)) {
+			this.moves.keySet().forEach(name -> this.addNeeds(name, needs));
+		}
+
+		return needs;
+	}
+
+	private void addNeeds(final String move, final List<MovePlan.Need> needs) {
+		MovePlan plan = this.book.get(move, this.bot.now());
+		if (plan == null) {
+			return;
+		}
+
+		plan.needs.forEach(need -> addNeed(need, needs));
+		if (plan.shoots) {
+			addNeed(new MovePlan.Need(new ItemStack(Items.ARROW), 1, true), needs);
+		}
+	}
+
+	private static void addNeed(final MovePlan.Need need, final List<MovePlan.Need> needs) {
+		for (int i = 0; i < needs.size(); i++) {
+			if (ItemStack.isSameItemSameComponents(needs.get(i).item(), need.item())) {
+				if (need.count() > needs.get(i).count()) {
+					needs.set(i, need);
+				}
+
+				return;
+			}
+		}
+
+		needs.add(need);
+	}
+
+	/** Whether the bot can craft something for its moves out of this. */
+	boolean isMaterial(final ItemStack item) {
+		return this.bot.rule(Gamerule.CRAFTING) && item.getComponentsPatch().isEmpty()
+			&& this.needs().stream().anyMatch(need -> this.bot.craftingBook().materialsOf(need.item().getItem()).contains(item.getItem()));
 	}
 
 	private boolean isFor(final String move, final ItemStack item) {
@@ -215,7 +266,7 @@ public final class TaughtMoves {
 		long now = this.bot.now();
 		boolean wanted = this.requested != null;
 		if (wanted && now > this.requestedUntil) {
-			this.last = this.requested + " did not fit";
+			this.last = this.requested + " did not fit" + (this.obstacle.isEmpty() ? "" : ": " + this.obstacle);
 			this.requested = null;
 			wanted = false;
 		}
@@ -268,16 +319,19 @@ public final class TaughtMoves {
 			return -1;
 		}
 
-		Clicks clicks = new Clicks(this.bot);
-		boolean hasItems = plan.items.stream().allMatch(item -> clicks.find(item, 0, Hotbar.OFFHAND + 1) >= 0 && !this.bot.player().getCooldowns().isOnCooldown(item));
-		boolean wet = !plan.needsWater || this.bot.player().isInWaterOrRain() && this.bot.find(BotItems.RIPTIDE) >= 0;
+		String problem = MoveConditions.problem(this.bot, plan, target);
+		this.obstacle = problem == null ? "" : problem;
+		if (problem != null) {
+			return -1;
+		}
+
 		Vec3 pos = this.bot.position();
 		Vec3 eyes = this.bot.player().getEyePosition();
 		boolean room = plan.rise < MAX_STEP || this.bot.terrain().isClear(pos.add(0.0, 2.0, 0.0), pos.add(0.0, 2.0 + plan.rise, 0.0), 1 + 2 * (int)plan.rise);
 		Vec3 way = target.position().subtract(pos).multiply(1.0, 0.0, 1.0);
 		// In the air, the bot cannot catch up with somebody who runs away
 		double flees = plan.rise < MAX_STEP || plan.flies ? 0.0 : Math.max(0.0, target.getKnownMovement().dot(way.normalize())) * Math.min(plan.ticksInAir, LONGEST_FLEEING);
-		return hasItems && wet && room && this.bot.terrain().isClear(eyes, target.getEyePosition(), 6) ? plan.entry(way.length() + flees) : -1;
+		return room && this.bot.terrain().isClear(eyes, target.getEyePosition(), 6) ? plan.entry(way.length() + flees) : -1;
 	}
 
 	void describe(final BotReport report) {

@@ -15,6 +15,7 @@ class MeleeBrain implements Brain {
 	private final boolean breaksWebs;
 
 	private final Sorter sorter;
+	private final MoveCrafting crafting;
 	private final Planks planks;
 	private final Junk junk;
 	private final Climb climb;
@@ -39,6 +40,7 @@ class MeleeBrain implements Brain {
 		this.escapesWebs = escapesWebs;
 		this.breaksWebs = breaksWebs;
 		this.sorter = sorter;
+		this.crafting = new MoveCrafting(bot);
 		this.planks = new Planks(bot);
 		this.junk = new Junk(bot);
 		Footwork footwork = new Footwork(bot);
@@ -107,6 +109,8 @@ class MeleeBrain implements Brain {
 		this.pearls.watchFlight();
 		if (!this.isUsingSlots()) {
 			this.sorter.tick();
+			// Before the logs are gone
+			this.crafting.tick();
 			this.planks.tick();
 			this.junk.tick();
 		}

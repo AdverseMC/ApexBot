@@ -52,8 +52,16 @@ final class Junk {
 		int blocks = 0;
 		for (int slot = 0; slot < Hotbar.MAIN_END; slot++) {
 			ItemStack stack = this.bot.item(slot);
-			if (stack.isEmpty() || this.isUseful(stack)) {
+			if (stack.isEmpty()) {
 				continue;
+			}
+
+			// Whatever somebody has chosen counts, and not what the bot would think
+			Boolean isJunk = this.bot.junkRule(stack);
+			if (isJunk != null ? !isJunk : this.isUseful(stack)) {
+				continue;
+			} else if (isJunk != null) {
+				return slot;
 			}
 
 			if (!BotItems.BUILDING_BLOCK.test(stack) || !this.bot.rule(Gamerule.BUILDING) || ++blocks > STACKS_OF_BLOCKS) {
@@ -80,7 +88,8 @@ final class Junk {
 			|| (auto || mode != CombatMode.SWORD && mode != CombatMode.CPVP) && BotItems.BUCKET.test(stack)
 			// It may be a piece of armor that was taken off while the others are repaired
 			|| BotItems.hasMending(stack)
-			|| this.bot.moves().needs(stack);
+			|| this.bot.moves().needs(stack)
+			|| this.bot.moves().isMaterial(stack);
 	}
 
 	private static boolean isAny(final List<Predicate<ItemStack>> kinds, final ItemStack stack) {

@@ -566,6 +566,15 @@ public final class ApexBot {
 		return Boolean.TRUE.equals(this.rules.get(rule));
 	}
 
+	/** What somebody has chosen about such an item: true if it is junk, false if it has to be kept, and null if that is up to the bot. */
+	@Nullable Boolean junkRule(final ItemStack item) {
+		return this.manager.junkRule(item);
+	}
+
+	CraftingBook craftingBook() {
+		return this.manager.craftingBook();
+	}
+
 	ItemStack item(final int slot) {
 		return this.player().getInventory().getItem(slot);
 	}

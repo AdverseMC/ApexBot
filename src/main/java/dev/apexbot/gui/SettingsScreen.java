@@ -40,6 +40,7 @@ final class SettingsScreen extends LayoutScreen {
 	private final CustomizePart customize;
 	private final ConfigPart config;
 	private final ApprenticePart apprentice;
+	private final JunkPart junk;
 	private final List<SettingsPart> parts;
 	private final SideList side;
 	private final ListStack lists;
@@ -53,7 +54,8 @@ final class SettingsScreen extends LayoutScreen {
 		this.customize = new CustomizePart(this);
 		this.config = new ConfigPart(this);
 		this.apprentice = new ApprenticePart(this);
-		this.parts = List.of(this.customize, this.config, this.apprentice);
+		this.junk = new JunkPart(this);
+		this.parts = List.of(this.customize, this.config, this.apprentice, this.junk);
 		this.side = new SideList(this.parts.stream().map(some -> some.name).toList(), this::chosen);
 		this.lists = new ListStack(this.parts.stream().map(SettingsPart::list).toList());
 		this.part = this.customize;
@@ -82,6 +84,10 @@ final class SettingsScreen extends LayoutScreen {
 
 	ApprenticePart apprentice() {
 		return this.apprentice;
+	}
+
+	JunkPart junk() {
+		return this.junk;
 	}
 
 	/** @param newSaving sends it to the server, which has to call {@link #setWaiting} */

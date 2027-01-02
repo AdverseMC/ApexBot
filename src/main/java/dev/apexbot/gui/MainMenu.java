@@ -7,6 +7,7 @@ import dev.apexbot.network.ApprenticePackets;
 import dev.apexbot.network.BuildPackets;
 import dev.apexbot.network.DifficultyPackets;
 import dev.apexbot.network.GamerulePackets;
+import dev.apexbot.network.JunkPackets;
 import dev.apexbot.network.KitPackets;
 import dev.apexbot.network.KitPackets.Action;
 import dev.apexbot.network.MovePackets;
@@ -79,6 +80,11 @@ public final class MainMenu implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(ApprenticePackets.Rules.TYPE, (rules, context) -> {
 			if (context.client().gui.screen() instanceof SettingsScreen screen) {
 				screen.apprentice().show(rules);
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(JunkPackets.Rules.TYPE, (rules, context) -> {
+			if (context.client().gui.screen() instanceof SettingsScreen screen) {
+				screen.junk().show(rules);
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(TeamPackets.TeamList.TYPE, (list, context) -> {

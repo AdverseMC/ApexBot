@@ -1001,61 +1001,80 @@ public final class FakeServerPlayer extends ClientSimulatedPlayer implements Bot
 	}
 
 	@Override
-	public ItemStack craftingResult(final int slot) {
-		ItemStack item = this.getInventory().getItem(slot);
-		if (item.isEmpty()) {
-			return ItemStack.EMPTY;
-		}
-
-		CraftingInput grid = CraftingInput.of(1, 1, List.of(item.copyWithCount(1)));
-		return this.level().recipeAccess().getRecipeFor(RecipeType.CRAFTING, grid, this.level()).map(recipe -> recipe.value().assemble(grid)).orElse(ItemStack.EMPTY);
+	public ItemStack craftingResult(final int width, final List<ItemStack> grid) {
+		CraftingInput input = CraftingInput.of(width, grid.size() / width, grid);
+		return this.level().recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, this.level())
+			.filter(recipe -> recipe.value().getRemainingItems(input).stream().allMatch(ItemStack::isEmpty))
+			.map(recipe -> recipe.value().assemble(input))
+			.orElse(ItemStack.EMPTY);
 	}
 
 	@Override
-	public boolean craft(final int slot, final int count) {
+	public boolean craft(final int width, final List<ItemStack> grid, final int count) {
+		ItemStack result = count < 1 ? ItemStack.EMPTY : this.craftingResult(width, grid);
+		if (result.isEmpty()) {
+			return false;
+		}
+
 		Inventory inventory = this.getInventory();
-		ItemStack from = inventory.getItem(slot);
-		ItemStack result = this.craftingResult(slot);
-		if (count < 1 || count > from.getCount() || result.isEmpty()) {
-			return false;
+		List<ItemStack> after = new ArrayList<>();
+		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+			after.add(inventory.getItem(slot).copy());
 		}
 
-		// Stacks of the same first, then empty slots, and the hotbar last
-		List<Integer> places = new ArrayList<>();
-		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
-			if (ItemStack.isSameItemSameComponents(inventory.getItem(i), result)) {
-				places.add(i);
+		for (ItemStack item : grid) {
+			if (!item.isEmpty() && !takeOut(after, item, count)) {
+				return false;
 			}
 		}
 
-		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
-			int place = (i + Inventory.getSelectionSize()) % Inventory.INVENTORY_SIZE;
-			if (inventory.getItem(place).isEmpty() || place == slot && count == from.getCount()) {
-				places.add(place);
-			}
-		}
-
-		int made = count * result.getCount();
-		int room = 0;
-		for (int place : places) {
-			room += result.getMaxStackSize() - (place == slot ? 0 : inventory.getItem(place).getCount());
-		}
-
-		if (room < made) {
+		if (!putIn(after, result, count * result.getCount())) {
 			return false;
 		}
 
-		inventory.removeItem(slot, count);
-		for (int place : places) {
-			int before = inventory.getItem(place).getCount();
-			int added = Math.min(made, result.getMaxStackSize() - before);
-			if (added > 0) {
-				inventory.setItem(place, result.copyWithCount(before + added));
-				made -= added;
+		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+			if (!ItemStack.matches(after.get(slot), inventory.getItem(slot))) {
+				inventory.setItem(slot, after.get(slot));
 			}
 		}
 
 		return true;
+	}
+
+	private static boolean takeOut(final List<ItemStack> slots, final ItemStack item, final int count) {
+		int missing = count;
+		for (ItemStack stack : slots) {
+			if (missing > 0 && ItemStack.isSameItemSameComponents(stack, item)) {
+				int taken = Math.min(missing, stack.getCount());
+				stack.shrink(taken);
+				missing -= taken;
+			}
+		}
+
+		return missing == 0;
+	}
+
+	/** On stacks of the same first, then into empty slots, and into the hotbar last. */
+	private static boolean putIn(final List<ItemStack> slots, final ItemStack item, final int count) {
+		int missing = count;
+		for (ItemStack stack : slots) {
+			if (missing > 0 && ItemStack.isSameItemSameComponents(stack, item)) {
+				int added = Math.min(missing, stack.getMaxStackSize() - stack.getCount());
+				stack.grow(added);
+				missing -= added;
+			}
+		}
+
+		for (int i = 0; i < slots.size() && missing > 0; i++) {
+			int slot = (i + Inventory.getSelectionSize()) % slots.size();
+			if (slots.get(slot).isEmpty()) {
+				int added = Math.min(missing, item.getMaxStackSize());
+				slots.set(slot, item.copyWithCount(added));
+				missing -= added;
+			}
+		}
+
+		return missing == 0;
 	}
 
 	private boolean fits(final ItemStack stack, final int slot) {

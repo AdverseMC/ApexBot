@@ -15,6 +15,9 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.component.Consumable;
+import net.minecraft.world.item.component.UseCooldown;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BaseRailBlock;
@@ -144,6 +147,20 @@ final class MovePlan {
 			return this.kind == Kind.USE && BotItems.RIPTIDE.test(this.item());
 		}
 
+		/** A trident with Channeling that is thrown, and not just used to hit. */
+		boolean callsLightning() {
+			return this.kind == Kind.USE && this.item().is(Items.TRIDENT) && !this.launches() && this.item().getEnchantments().keySet().stream().anyMatch(enchantment -> enchantment.is(Enchantments.CHANNELING));
+		}
+
+		/** A burning arrow. Without the fire, it would not even set off a TNT minecart. */
+		boolean shootsFire() {
+			return this.kind == Kind.CART || this.kind == Kind.USE && BotItems.FLAME_BOW.test(this.item());
+		}
+
+		boolean pours() {
+			return this.kind == Kind.PLACE && BotItems.WATER.test(this.item());
+		}
+
 		/** Something that flies off at once, so its way depends on how the bot moves right then. */
 		boolean isThrow() {
 			return this.kind == Kind.USE && this.act.ticks() <= 1;
@@ -173,20 +190,31 @@ final class MovePlan {
 		}
 	}
 
+	/**
+	 * Something it takes.
+	 *
+	 * @param count how many of them are used up in one go, or 1 for a tool
+	 */
+	record Need(ItemStack item, int count, boolean isUsedUp) {
+	}
+
 	final String name;
 	final List<Beat> beats = new ArrayList<>();
 	final List<Step> steps = new ArrayList<>();
 	final List<Teleport> teleports = new ArrayList<>();
 	/** Everything it takes, one of each. */
 	final List<ItemStack> items = new ArrayList<>();
+	/** The same, and how many of each. */
+	final List<Need> needs = new ArrayList<>();
+	/** With a bow or a crossbow, so it takes arrows. */
+	final boolean shoots;
+	final boolean usesBow;
 	/** How far up it goes. */
 	final double rise;
 	/** The longest time between two moments on the ground. */
 	final int ticksInAir;
 	/** The bot can join in at any beat before this one: until then, they only came closer. */
 	final int firstStep;
-	/** A trident with Riptide is part of it, so it only works in rain or water. */
-	final boolean needsWater;
 	/** The furthest they were from the opponent. */
 	final double furthest;
 	/** It is done with an elytra, by {@link Flight}. */
@@ -253,14 +281,53 @@ final class MovePlan {
 			}
 		}
 
+		this.items.forEach(item -> {
+			int count = this.countUsed(item);
+			this.needs.add(new Need(item, Math.max(count, 1), count > 0));
+		});
+		this.usesBow = this.items.stream().anyMatch(BotItems.BOW);
+		this.shoots = this.usesBow || this.items.stream().anyMatch(BotItems.CROSSBOW);
 		this.mergeSpins();
 		this.mergeCarts();
 		this.findTeleports(frames);
 		this.steps.replaceAll(step -> step.kind() == Kind.CHARGE ? step.as(Kind.CHARGE, step, this.closest(step)) : step);
 		this.flies = this.steps.stream().anyMatch(step -> step.kind() == Kind.CHARGE) || this.beats.stream().anyMatch(Beat::gliding);
-		this.needsWater = this.steps.stream().anyMatch(Step::launches);
 		this.furthest = this.beats.stream().mapToDouble(Beat::distance).max().orElse(0.0);
 		this.firstStep = this.steps.isEmpty() ? 0 : Math.min(this.steps.getFirst().tick(), this.beats.size() - 1);
+	}
+
+	/** How many of an item are gone afterwards. Rather too few than too many, because a bot without enough does not even begin. */
+	private int countUsed(final ItemStack item) {
+		int count = 0;
+		int last = Integer.MIN_VALUE / 2;
+		UseCooldown cooldown = item.get(DataComponents.USE_COOLDOWN);
+		for (Step step : this.steps) {
+			// Clicks during the cooldown did nothing
+			if (ItemStack.isSameItemSameComponents(item, step.item()) && isUsedUp(step) && (cooldown == null || step.tick() - last >= cooldown.ticks())) {
+				last = step.tick();
+				count++;
+			}
+		}
+
+		return count;
+	}
+
+	private static boolean isUsedUp(final Step step) {
+		ItemStack item = step.item();
+		if (item.isDamageableItem() || item.getItem() instanceof BucketItem) {
+			return false;
+		}
+
+		return switch (step.kind()) {
+			case PLACE -> true;
+			case CLICK -> BotItems.CRYSTAL.test(item) || BotItems.CART.test(item) || BotItems.GLOWSTONE.test(item);
+			case USE -> {
+				Consumable eaten = item.get(DataComponents.CONSUMABLE);
+				boolean isGone = item.getMaxStackSize() > 1 || item.has(DataComponents.POTION_CONTENTS);
+				yield isGone && !(item.getItem() instanceof BlockItem) && (eaten == null || step.act().ticks() >= eaten.consumeTicks());
+			}
+			default -> false;
+		};
 	}
 
 	/** @throws IllegalArgumentException saying why it is no use in a fight */

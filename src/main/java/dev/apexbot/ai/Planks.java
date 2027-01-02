@@ -1,6 +1,7 @@
 package dev.apexbot.ai;
 
 import dev.apexbot.config.Gamerule;
+import java.util.List;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
@@ -35,8 +36,8 @@ final class Planks {
 			ItemStack logs = this.bot.item(slot);
 			if (BotItems.LOG.test(logs) && !this.bot.moves().needs(logs)) {
 				ItemStack planks = this.planksFrom(slot);
-				int count = BotItems.PLANKS.test(planks) ? this.roomFor(logs, planks) : 0;
-				if (count > 0 && this.bot.controls().craft(slot, count)) {
+				int count = BotItems.PLANKS.test(planks) && !Boolean.TRUE.equals(this.bot.junkRule(planks)) ? this.roomFor(logs, planks) : 0;
+				if (count > 0 && this.bot.controls().craft(1, List.of(logs.copyWithCount(1)), count)) {
 					return;
 				}
 			}
@@ -48,7 +49,7 @@ final class Planks {
 		Item log = this.bot.item(slot).getItem();
 		if (log != this.knownLog) {
 			this.knownLog = log;
-			this.knownPlanks = this.bot.controls().craftingResult(slot);
+			this.knownPlanks = this.bot.controls().craftingResult(1, List.of(this.bot.item(slot).copyWithCount(1)));
 		}
 
 		return this.knownPlanks;

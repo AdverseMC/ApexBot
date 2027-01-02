@@ -86,11 +86,14 @@ public final class MoveBook {
 			return List.of();
 		}
 
-		Clicks clicks = new Clicks(bot);
 		List<ItemStack> result = new ArrayList<>();
-		for (ItemStack item : plan.items) {
-			if (clicks.find(item, 0, Hotbar.OFFHAND + 1) < 0) {
-				ItemStack fresh = item.copyWithCount(item.getMaxStackSize());
+		for (MovePlan.Need need : plan.needs) {
+			int has = MoveConditions.count(bot, need.item());
+			int stackSize = need.item().getMaxStackSize();
+			// If it has none, it gets some to spare
+			int missing = has == 0 ? Math.max(need.count(), stackSize) : need.count() - has;
+			for (; missing > 0; missing -= stackSize) {
+				ItemStack fresh = need.item().copyWithCount(Math.min(missing, stackSize));
 				fresh.setDamageValue(0);
 				result.add(fresh);
 			}

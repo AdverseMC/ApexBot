@@ -8,6 +8,7 @@ import dev.apexbot.api.BotBody;
 import dev.apexbot.config.Config;
 import dev.apexbot.config.Gamerule;
 import dev.apexbot.config.Gamerules;
+import dev.apexbot.config.JunkRules;
 import dev.apexbot.config.Profiles;
 import dev.apexbot.config.ServerSettings;
 import dev.apexbot.crowd.NearestPlayers;
@@ -26,12 +27,14 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.scores.Team;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -48,6 +51,8 @@ public final class BotManager {
 	private final MinecraftServer server;
 	private final BotBodies bodies;
 	private final Config config;
+	private final JunkRules junkRules;
+	private final CraftingBook craftingBook;
 	private final Gamerules globalRules;
 	private final Function<ServerPlayer, Gamerules> sharedRules;
 	private final Runnable onChange;
@@ -77,11 +82,13 @@ public final class BotManager {
 	 * @param onChange called whenever a setting has changed
 	 */
 	public BotManager(
-		final MinecraftServer server, final BotBodies bodies, final Config config, final Recordings moves, final Gamerules globalRules, final Function<ServerPlayer, Gamerules> sharedRules, final Runnable onChange
+		final MinecraftServer server, final BotBodies bodies, final Config config, final JunkRules junkRules, final Recordings moves, final Gamerules globalRules, final Function<ServerPlayer, Gamerules> sharedRules, final Runnable onChange
 	) {
 		this.server = server;
 		this.bodies = bodies;
 		this.config = config;
+		this.junkRules = junkRules;
+		this.craftingBook = new CraftingBook(server);
 		this.onChange = onChange;
 		this.moveBook = new MoveBook(moves);
 		this.globalRules = globalRules;
@@ -303,6 +310,15 @@ public final class BotManager {
 		return this.config.profiles();
 	}
 
+	/** See {@link JunkRules#get}. */
+	@Nullable Boolean junkRule(final ItemStack item) {
+		return this.junkRules.isEmpty() ? null : this.junkRules.get(BuiltInRegistries.ITEM.getKey(item.getItem()).toString());
+	}
+
+	CraftingBook craftingBook() {
+		return this.craftingBook;
+	}
+
 	ServerSettings settings() {
 		return this.config.server();
 	}
@@ -412,6 +428,7 @@ public final class BotManager {
 	public void onDataReloaded() {
 		this.terrains.values().forEach(Terrain::forgetBlockTypes);
 		this.fireproofTerrains.values().forEach(Terrain::forgetBlockTypes);
+		this.craftingBook.forget();
 	}
 
 	// ---- Who fights whom ----

@@ -32,6 +32,7 @@ public final class WorldFiles {
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss");
 	private static final String PRACTICE = "practice.json";
 	private static final String APPRENTICE = "apprentice.json";
+	private static final String JUNK = "junk.json";
 
 	private final Path own;
 	private final Path world;
@@ -78,7 +79,7 @@ public final class WorldFiles {
 			return new Amount(kits == null ? 0 : kits.size(), size(folder.resolve("kits.json")));
 		}
 
-		List<Path> files = kind == Kind.SETTINGS ? Stream.of(Config.FILE, PRACTICE, APPRENTICE).map(folder::resolve).filter(Files::exists).toList() : List.copyOf(files(folder, kind).values());
+		List<Path> files = kind == Kind.SETTINGS ? Stream.of(Config.FILE, PRACTICE, APPRENTICE, JUNK).map(folder::resolve).filter(Files::exists).toList() : List.copyOf(files(folder, kind).values());
 		return new Amount(kind == Kind.SETTINGS ? Math.min(files.size(), 1) : files.size(), files.stream().mapToLong(WorldFiles::size).sum());
 	}
 
@@ -147,7 +148,7 @@ public final class WorldFiles {
 			for (Kind kind : kinds) {
 				int count = this.ofWorld(kind).count;
 				if (kind == Kind.SETTINGS) {
-					List.of(Config.FILE, PRACTICE, APPRENTICE).forEach(change::delete);
+					List.of(Config.FILE, PRACTICE, APPRENTICE, JUNK).forEach(change::delete);
 				} else {
 					// A damaged file counts as none, but has to go too
 					change.delete(iconFile(kind));
@@ -304,6 +305,7 @@ public final class WorldFiles {
 		boolean hasChanged = replace(to, Config.FILE, after, change);
 		hasChanged |= replace(to, PRACTICE, read(from.resolve(PRACTICE)), change);
 		hasChanged |= replace(to, APPRENTICE, read(from.resolve(APPRENTICE)), change);
+		hasChanged |= replace(to, JUNK, read(from.resolve(JUNK)), change);
 		if (hasChanged) {
 			tally.count(Kind.SETTINGS);
 		} else {

@@ -39,7 +39,7 @@ record RuleLook(Item icon, String text) {
 			case PATHFINDING -> new RuleLook(Items.COMPASS, "Walk around obstacles.");
 			case DOORS -> new RuleLook(Items.OAK_DOOR, "Open doors in their way.");
 			case BUILDING -> new RuleLook(Items.BRICK, "Use blocks to reach a target.");
-			case CRAFTING -> new RuleLook(Items.OAK_PLANKS, "Craft logs into planks.");
+			case CRAFTING -> new RuleLook(Items.CRAFTING_TABLE, "Craft what they need.");
 			case CLEANUP -> new RuleLook(Items.BUCKET, "Drop what they do not need.");
 			case FRIENDLY_FIRE -> new RuleLook(Items.ARROW, "Teammates can hurt each other.");
 		};

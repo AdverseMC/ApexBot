@@ -38,7 +38,7 @@ final class TeamRow extends DrawnList.Row {
 			button(0, "Attack...", "Its bots fight other teams or players", () -> page.attack(name)),
 			button(1, "Members...", "Choose who is in this team", () -> BoxesPage.open(new MembersScreen(page, name))),
 			button(2, "Spawn bots...", "New bots appear where you stand, and join this team", () -> page.spawn(name)),
-			button(0, "Stop", "Its bots stop fighting. If somebody still hits them, they hit back, unless you turn off the gamerule Fight back", () -> page.stop(name)),
+			button(0, "Stop", "Its bots stop fighting. If somebody still hits them, they hit back, unless you turn off the gamerule Revenge", () -> page.stop(name)),
 			button(1, "Give kit...", "Replaces everything its members have with a kit", () -> BoxesPage.open(new ChooseKitScreen(page, name, page.screen.kits().kits()))),
 			button(2, "Edit...", "Edit this team", () -> BoxesPage.open(new EditTeamScreen(page, this.team)))
 		);
